@@ -137,7 +137,7 @@ shipped artifact.
 | `--out-dir <dir>` | directory for the output *and* its intermediate objects |
 | `--src-dir <dir>` | source root for discovery and import resolution (default: `.`). **Repeatable** — the first is the discovery root, all of them resolve imports |
 | `--entry <file>` | the file declaring `main()`, instead of discovering it |
-| `-L <dir>` | package dir: its `.fly.h` headers resolve imports, its `.a`/`.lib` archives are linked |
+| `-L <dir>` | package dir: its `.fly.h` headers resolve imports, its `.a`/`.lib` archives are linked. **Repeatable** — one per library directory: every directory resolves imports and is linked, in the order given (up to 0.15.2 only the last one was read) |
 | `--runtime-lib-dir <dir>` | dir holding `fly_std_lib.a` / `fly_runtime_lib.a` (default: `<exe>/../lib`) |
 | `--mingw-sysroot <dir>` | mingw/UCRT sysroot for Windows linking (default: `<exe>/mingw`) |
 | `--llvm-lib-dir <dir>` | dir holding `LLVM-20.lib` for programs using the LLVM-C API (default: `<exe>/llvm/lib`) |

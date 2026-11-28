@@ -216,7 +216,7 @@ stage 3 follows it:
 | Guard | Script | What it catches |
 |---|---|---|
 | Fixpoint | `stage3` | the compiler generating different code depending on which compiler built it. |
-| Library boundary | `test_abi` | a function the library defines that a program cannot reach through its header: each probe under `ci/lib_probes` has a library and a program, both compiled by the self-host, and the program checks every value it gets back. The probes under `ci/abi_probes`, whose library is compiled by the seed (a calling-convention mismatch between two releases), are suspended in the 0.16 series: the seed spells the symbols differently, so its library does not link into a program of this tree. |
+| Library boundary | `test_abi` | a function the library defines that a program cannot reach through its header: each probe under `ci/lib_probes` has a library and a program, both compiled by the self-host, and the program checks every value it gets back; a probe with several libraries (`lib_<x>/`) builds each into its own directory and gives the program one `-L` per library. The probes under `ci/abi_probes`, whose library is compiled by the seed (a calling-convention mismatch between two releases), are suspended in the 0.16 series: the seed spells the symbols differently, so its library does not link into a program of this tree. |
 | Leaks | `test_leaks` | an ownership defect in codegen. Each probe loops millions of times over one pattern and fails above a 20 MB peak. |
 | Semantics | `test_sema` | a compile-time check that went missing. Each probe under `ci/sema_probes` is a program that must be rejected with a specific diagnostic, or an edge case that must keep compiling. |
 | Tools | `test_lsp`, `test_registry`, `test_tools` | the shipped companion binaries. |

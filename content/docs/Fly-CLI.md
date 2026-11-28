@@ -99,7 +99,7 @@ incompatibly is a diagnosed error — no axis silently rewrites another.
 |---|---|
 | *(default)* | executable |
 | `--lib`, `--lib-static` | one merged object + the declaration artifacts (see below); the archive is built on top |
-| `--lib-dyn`, `--lib-dynamic` | dynamic library (`.so`/`.dylib`/`.dll`), implies PIC |
+| `--lib-dyn`, `--lib-dynamic` | dynamic library + the declaration artifacts, implies PIC. `-o dyn` writes `dyn.so` (Linux), `dyn.dylib` (macOS) or `dyn.dll` (Windows): the system's extension is added unless `-o` already carries it. See [Dynamic libraries](#dynamic-libraries) |
 | `--header` | only the declaration artifacts, no object |
 
 ### What a library ships
@@ -137,14 +137,45 @@ shipped artifact.
 | `--out-dir <dir>` | directory for the output *and* its intermediate objects |
 | `--src-dir <dir>` | source root for discovery and import resolution (default: `.`). **Repeatable** — the first is the discovery root, all of them resolve imports |
 | `--entry <file>` | the file declaring `main()`, instead of discovering it |
-| `-L <dir>` | package dir: its `.fly.h` headers resolve imports, its `.a`/`.lib` archives are linked. **Repeatable** — one per library directory: every directory resolves imports and is linked, in the order given (up to 0.15.2 only the last one was read) |
+| `-L <dir>` | package dir: its `.fly.h` headers resolve imports, its `.a`/`.lib` archives and its dynamic libraries (`.so`, `.dylib` or `.dll`, the target system's) are linked; where the directory holds an archive and a dynamic library of one name, the archive is linked. **Repeatable** — one per library directory: every directory resolves imports and is linked, in the order given (up to 0.15.2 only the last one was read, and no dynamic library was linked) |
 | `--runtime-lib-dir <dir>` | dir holding `fly_std_lib.a` / `fly_runtime_lib.a` (default: `<exe>/../lib`) |
 | `--mingw-sysroot <dir>` | mingw/UCRT sysroot for Windows linking (default: `<exe>/mingw`) |
 | `--llvm-lib-dir <dir>` | dir holding `LLVM-20.lib` for programs using the LLVM-C API (default: `<exe>/llvm/lib`) |
 | `--link-lib <name>` | link a native library (`-lname`) |
 | `--keep-object` | keep the object of a linked build (`<output>.o`) next to the output instead of deleting it |
-| `--rpath <dir>` | a run-time library search path of the executable, repeatable; `$ORIGIN` is the executable's directory (`@loader_path` on macOS). Windows has none: a DLL is found next to the executable |
+| `--rpath <dir>` | a run-time library search path of the executable, repeatable; `$ORIGIN` is the executable's directory (`@loader_path` on macOS), and is searched without asking when a dynamic library is linked. Windows has none: a DLL is found next to the executable |
 | `--tls` | link the **real** TLS backend (OpenSSL on Linux, Schannel on Windows) instead of the no-op stub |
+
+### Dynamic libraries
+
+`--lib-dyn` builds a directory into a dynamic library and one `.fly.h` per
+public module. A program uses it as it uses an archive: it names the directory
+with `-L`, the headers resolve its imports and the library is linked.
+
+```
+fly --lib-dyn -o dyn --out-dir out --src-dir lib     # out/dyn.so (.dylib, .dll) + out/dyn.fly.h
+fly --src-dir prog -o app --out-dir out -L out       # out/app, linked against out/dyn.so
+```
+
+- **At run time the library is found next to the executable**, on the three
+  systems: Windows looks there by itself, and on Linux and macOS a program
+  linked against a dynamic library searches its own directory (`$ORIGIN`,
+  `@loader_path`). `--rpath` adds other directories — `--rpath '$ORIGIN/../lib'`
+  for a `bin/` + `lib/` layout — and the system's own means still apply (`PATH`,
+  `LD_LIBRARY_PATH`, `DYLD_LIBRARY_PATH`).
+- The library is recorded under its file name (the `SONAME` on Linux,
+  `@rpath/<name>` on macOS): it can be moved with the program, not renamed.
+- On Windows no import library is written: the linker reads the `.dll`.
+- **Limit:** a dynamic library carries its own copy of the standard library and
+  of the runtime. Values, strings and failures cross the boundary; **an object
+  must be deleted on the side that created it** — on Windows an object created
+  by the library and deleted by the program corrupts the heap, and objects the
+  library never deletes are not reported at the end of `main`. An archive
+  (`--lib`) has no such limit.
+
+Up to 0.15.2 a program could not link what `--lib-dyn` built: `-L` linked
+archives only, and on Linux and macOS the library was written without an
+extension.
 
 With no `-o`, the output is named after what the build starts from:
 
@@ -381,7 +412,7 @@ Target[] targets = {
 | `entry` | `string` | the file declaring `main()` (`--entry`), when the tree has more than one |
 | `os` | `string` | `"linux"`, `"windows"` or `"macos"`: the target is built only on that host (`skipped` elsewhere) |
 | `artifact` | `string` | the exact output name: a static library becomes `<artifact>.a` (`.lib` on Windows) with no `lib` prefix, and its `.fly.h` headers land next to it |
-| `libDirs` | `string[]` | package directories (`-L`): their headers resolve imports and their archives are linked |
+| `libDirs` | `string[]` | package directories (`-L`): their headers resolve imports and their archives and dynamic libraries are linked |
 | `linkLibs` | `string[]` | native libraries for this target only |
 | `flags` | `string[]` | further compiler arguments, one per element, passed as they are |
 | `dir` | `string` | the subdirectory of the output directory the artifact lands in (a library's headers too), e.g. `"bin"` or `"lib"` for an installable layout |

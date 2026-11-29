@@ -142,6 +142,13 @@ syntax with the type parameter bound to a concrete type, so — exactly as in C+
 headers or Rust's rlib metadata — no compiled form of a template can be shipped
 in its place.
 
+A `public` class is declared with every field, since the layout of its objects
+needs them all, and with its `public` and `protected` methods and constructors.
+From 0.16.0 each member is written with its modifiers (`private`, `protected`,
+`static`, `const`, `final`, `abstract`), and the class with `abstract` or
+`final`: a program reading the header is held to the same rules as one compiled
+with the library's source. `private` methods and constructors are left out.
+
 Only the templates travel that way; everything else in the module stays a
 declaration, and no name is emitted twice. When a template's body calls a
 non-public declaration of its own module, that declaration travels with it and

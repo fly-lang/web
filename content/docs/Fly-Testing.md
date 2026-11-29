@@ -166,7 +166,8 @@ Three things to know:
   which file is meant, and the suite gets an error naming both files.
 
 The rule is about code compiled from source with the suite; a library linked from a `-L`
-directory shows only what its header declares. The full rules of `private`, `protected`
+directory shows only what its header declares (of a `public` class: every field, and
+the `public` and `protected` methods). The full rules of `private`, `protected`
 and the missing modifier are in the
 [Language Reference](@/docs/Fly-Language-Reference.md#11-1-visibility-modifiers).
 

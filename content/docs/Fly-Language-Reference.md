@@ -2863,7 +2863,8 @@ different directories (`a/p.fly`, `b/p.fly`), by the path that tells them
 apart. A `private` name and a name the whole namespace sees are still one
 name defined twice, and an error ([10.1](#10-1-namespace-declaration)).
 
-A library's header (`.fly.h`) declares only what is `public`. One exception: a
+A library's header (`.fly.h`) declares only the functions and types that are
+`public`. One exception: a
 `private` function that a public generic function or class uses is shipped in
 the header as source, with the `header-private` warning, because the code that
 instantiates the generic must be able to call it. Its symbol carries the file
@@ -2971,6 +2972,25 @@ void main() {
 function, a parameter or local variable, a type, or a member of an interface,
 struct or suite it is an error: none of them has subclasses to open a member to.
 
+**The same through a library** (from 0.16.0). A program that takes a library
+from a `-L` directory reads its header instead of its source, and gets the
+same answers. The header of a `public` class lists every field, because the
+layout of an object needs them all, and the `public` and `protected` methods
+and constructors, each with the modifiers it was declared with: `private`,
+`protected`, `static`, `const`, `final`, `abstract` (and `abstract` or `final`
+on the class). So a `private` field of a library class is refused with the
+message above, a `protected` member is open to a class the program derives
+from it, a static member is reached through the class, a `const` field cannot
+be assigned, a `final` method cannot be overridden. A `private` method or
+constructor is not in the header at all.
+
+Up to 0.15.x (the v0.15.2 seed included) a header wrote a field without any
+modifier, a method without `static` or `final`, a class without `abstract` or
+`final`, and no `protected` method: through `-L` a program read and wrote the
+`private` fields of a library class, could not call a `protected` method from
+a subclass nor reach a static field, and was allowed what `const`, `final`
+and `abstract` forbid.
+
 **Inside a suite, no visibility applies** (from 0.16.0). The code of a `suite`
 declaration ([9.8.2](#9-8-2-suite-declaration)) may use every declaration of
 its own namespace and of the namespaces its file imports, whatever the
@@ -3037,7 +3057,9 @@ The freedom has three limits.
   overloads that differ in their parameters are told apart by the arguments.
 
 The rule covers code compiled from source with the suite. A library taken from
-a `-L` directory shows what its header declares, to a suite as to any program.
+a `-L` directory shows what its header declares, to a suite as to any program:
+the fields and the `public` and `protected` methods of its `public` classes,
+which a suite may use whatever their modifier, and nothing else.
 
 Up to 0.15.x (the v0.15.2 seed included) most of these checks did not exist, so
 a suite could reach what it wanted for that reason; as each check arrived in

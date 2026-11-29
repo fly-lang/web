@@ -1868,6 +1868,12 @@ A lib directory therefore contains `.fly.h` files and archives and nothing else.
 A consumer passes it with `-L <dir>`: the headers resolve its imports, the
 archives are linked.
 
+A `public` class is declared with all its fields and with its `public` and
+`protected` methods, each with its modifiers (from 0.16.0), so the reader
+checks visibility, `const`, `final` and `abstract` as it does on source. A
+static field of such a class is the archive's variable: the reader declares
+it and never defines it.
+
 A header does not describe a class's memory layout. Two compilers that lay out a
 class differently can therefore disagree across a header; this is why the
 bootstrap ships a guard for exactly that boundary (`test_abi`).

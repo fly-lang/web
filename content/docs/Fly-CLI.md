@@ -58,7 +58,7 @@ them resolve imports. That is how a program links against a source tree it does
 not live in:
 
 ```sh
-fly --src-dir tools/lsp --src-dir compiler/lib
+fly --src-dir tools/admin --src-dir app
 ```
 
 ### `--entry`: a second executable from the same tree
@@ -66,13 +66,13 @@ fly --src-dir tools/lsp --src-dir compiler/lib
 `--entry <file>` names the file declaring `main()` outright, so discovery never
 runs.
 
-Without it, the command above would fail: `compiler/lib` also declares a
-`main()`, and two entry points in the discovery set is an error. With it, only
-the named file is the entry; the rest of every source root is still reachable
-through its import closure.
+Without it, the command above fails when `app` also declares a `main()`: two
+entry points in the discovery set is an error. With it, only the named file is
+the entry; the rest of every source root is still reachable through its import
+closure.
 
 ```sh
-fly --entry tools/lsp/lib/FlyLsp.fly --src-dir tools/lsp --src-dir compiler/lib -o fly-lsp
+fly --entry tools/admin/Admin.fly --src-dir tools/admin --src-dir app -o admin
 ```
 
 `--entry` is incompatible with `--lib`/`--lib-dyn`: a library has no entry.
@@ -442,7 +442,7 @@ Target[] targets = {
     { name = "std", lib = "static", artifact = "fly_std_lib", srcDirs = { "std/lib" }, libDirs = { "@out" } },
     { name = "runtime", os = "linux", lib = "static", artifact = "fly_runtime_lib",
       files = { "runtime/lib/RuntimeLinux.fly" } },
-    { name = "fly-lsp", srcDirs = { "tools/lsp", "compiler/lib" }, entry = "tools/lsp/lib/FlyLsp.fly",
+    { name = "admin", srcDirs = { "tools/admin", "app" }, entry = "tools/admin/Admin.fly",
       libDirs = { "@out" }, flags = { "--runtime-lib-dir", "@out" } }
 }
 ```
@@ -503,11 +503,17 @@ Libraries do not get one (two libraries would define it twice).
 #### Fly builds itself with `fly build`
 
 The Fly repository has its own `Manifest.fly`: `fly build --profile dist` builds
-runtime, TLS archives, standard library, compiler, `fly-lsp` and `fly-registry`,
+runtime, TLS archives, standard library and compiler,
 laid out as a release: `bin/` with the executables, the
 linker, the debugger and (on Windows) the mingw sysroot, `lib/` with the
 archives, their headers and the LLVM shared libraries, copied from the LLVM the
-bootstrap downloads. The executables find `lib/` through `$ORIGIN/../lib`, so
+bootstrap downloads. From 0.16.0 the two tools are packages of their own inside
+the repository - `tools/lsp` and `tools/registry`, each with its `Manifest.fly` -
+built after the root with the same command and the same `--out-dir`, run in the
+tool's directory. They link what the root built instead of compiling it again:
+the standard library and, for `fly-lsp`, the compiler's front end, which the
+root manifest also builds as a library (`lib/compiler`, a directory no build
+reads unless it names it, and which a release leaves out). The executables find `lib/` through `$ORIGIN/../lib`, so
 the result is a toolchain of its own. From 0.16 that is how Fly is built: stage 2
 of the bootstrap is `fly build --profile dist --out-dir build/stage2` and stage 3
 the compiler once more with the result, compared byte for byte; the CI checks at
@@ -651,7 +657,8 @@ is involved anywhere.
 
 The toolchain ships three more executables next to `fly`, built or bundled by
 the same pipeline and covered by the same test suites: `fly-lsp` and
-`fly-registry` are compiled by the self-hosted compiler; `lldb` (with
+`fly-registry` are Fly packages of the repository (`tools/lsp`,
+`tools/registry`), compiled by the self-hosted compiler; `lldb` (with
 `lldb-dap`) comes from the project's own LLVM build.
 
 ### `fly-lsp` — the language server
@@ -687,6 +694,15 @@ will report.
 Method calls resolve through the receiver's static type, so `p.getX()`, `p.x`,
 `this.x` and static access all navigate — including members inherited from a
 base class.
+
+A file is compiled with the **project** it belongs to: the directory of the
+nearest `Manifest.fly` above it, else the workspace folder the editor
+announced, else the file's own directory. From 0.16.0 the server also reads the
+library directories the project's manifest gives its targets (`libDirs`), as a
+build passes them with `-L`: a relative entry is taken from the manifest's
+directory; `@out/…` and `@fly/…` are looked for in the toolchain `fly-lsp` runs
+from, since the output directory of a build is known to the build alone (which
+is where the tools of the Fly repository find the compiler library they link).
 
 **Current limits**, stated rather than hidden: the server compiles from **disk**,
 so unsaved edits are analysed only after a save; a receiver that is itself a

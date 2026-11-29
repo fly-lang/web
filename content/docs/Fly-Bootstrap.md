@@ -149,11 +149,17 @@ for a fast local build.
 build/stage1/bin/fly build --profile dist --out-dir build/stage2 --keep-objects
 ```
 
-It builds every target of `Manifest.fly` — runtime, TLS archives, standard
-library, compiler, `fly-lsp`, `fly-registry` — and copies the LLVM pieces stage
+run three times: on the root `Manifest.fly`, then in `tools/lsp` and in
+`tools/registry`, the two tools being packages of their own with their
+`Manifest.fly` and the same output directory. The root builds every target of
+its manifest — runtime, TLS archives, standard library, compiler, and the
+compiler's front end as a library (`lib/compiler`) — and the tools link those
+libraries: `fly-lsp` no longer compiles the compiler's sources a second time.
+The root build also copies the LLVM pieces stage
 0 downloaded (the LLVM shared library, `ld.lld`, `lldb`, the compiler-rt
 builtins, on Windows the mingw sysroot), laid out as `bin/` and `lib/`.
-`build/stage2/{bin,lib}` is exactly what a release packages. The profile is
+`build/stage2/{bin,lib}` is exactly what a release packages, `lib/compiler`
+left out. The profile is
 `dist-debug` when the build embeds DWARF (CI on every push), `dist` for a
 release; its prefix map writes the repository, the `lib/` of the compiling
 `fly` and the output directory as `.`, `lib` and `out`, so nothing that ships

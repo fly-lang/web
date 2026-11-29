@@ -44,6 +44,15 @@ The walk **never descends** into hidden directories (`.git`, `.fly`, …) or
 directories named `build` — stray `.fly` files in build outputs cannot break
 discovery.
 
+Nothing else is left out without a word (from 0.16.0): a directory the walk
+cannot list, or an entry it cannot reach, stops the build with
+`error: cannot read directory '<path>'` (`error: cannot read '<path>'`), and
+`fly fmt` reports it and exits with 2. On Windows a source file may lie under
+a path longer than 260 characters — the limit of the system calls the runtime
+used up to 0.15.x, which went on without the file; no setting of the machine
+is needed. Two limits of Windows itself remain: the current directory and the
+executable a process is started from must stay within 260 characters.
+
 `--src-dir` is **repeatable**. The **first** one is the discovery root; all of
 them resolve imports. That is how a program links against a source tree it does
 not live in:

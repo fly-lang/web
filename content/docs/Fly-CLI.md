@@ -66,8 +66,20 @@ through its import closure.
 fly --entry tools/lsp/lib/FlyLsp.fly --src-dir tools/lsp --src-dir compiler/lib -o fly-lsp
 ```
 
-`--entry` is incompatible with `--lib`/`--lib-dyn` and with `--test`/`--suite`,
-which select their inputs by their own rule.
+`--entry` is incompatible with `--lib`/`--lib-dyn`: a library has no entry.
+
+With `--test` or `--suite`, `--entry` names **one suite file**, built on its
+own (from 0.16.0; up to 0.15.x the combination was refused). The executable
+holds that suite alone, whatever other suites lie under the source roots:
+
+```sh
+fly --suite --entry test/MathSuite.fly --src-dir . -o math_suite
+```
+
+A suite built this way reads what it **imports**, looked for under every
+source root, and nothing else: no other file declaring a suite is ever read,
+and a suite file with no `namespace` does not bring in the other files with no
+namespace. This is the build `fly test` runs for each suite of a project.
 
 ---
 
@@ -136,7 +148,7 @@ shipped artifact.
 | `-o <file>` | output name (default: named after the entry — see below) |
 | `--out-dir <dir>` | directory for the output *and* its intermediate objects |
 | `--src-dir <dir>` | source root for discovery and import resolution (default: `.`). **Repeatable** — the first is the discovery root, all of them resolve imports |
-| `--entry <file>` | the file declaring `main()`, instead of discovering it |
+| `--entry <file>` | the file declaring `main()`, instead of discovering it; with `--test`/`--suite`, the one suite file to build |
 | `-L <dir>` | package dir: its `.fly.h` headers resolve imports, its `.a`/`.lib` archives and its dynamic libraries (`.so`, `.dylib` or `.dll`, the target system's) are linked; where the directory holds an archive and a dynamic library of one name, the archive is linked. **Repeatable** — one per library directory: every directory resolves imports and is linked, in the order given (up to 0.15.2 only the last one was read, and no dynamic library was linked) |
 | `--runtime-lib-dir <dir>` | dir holding `fly_std_lib.a` / `fly_runtime_lib.a` (default: `<exe>/../lib`) |
 | `--mingw-sysroot <dir>` | mingw/UCRT sysroot for Windows linking (default: `<exe>/mingw`) |
@@ -493,7 +505,7 @@ Run from the directory holding the manifest.
 | `fly init [--name N] [--version V]` | scaffold `Manifest.fly` + `src/main.fly` |
 | `fly build [--target N] [--out-dir D] [--keep-objects]` | build every target, or one; `--out-dir` writes the output to `D` instead of `target/<profile>`, `--keep-objects` leaves each executable's object (`<name>.o`) next to it |
 | `fly run [--bin N]` | build, then run the (named) executable target |
-| `fly test` | build and run the project's suites (the `*Suite.fly` files), each into `target/test/<its path below the project>` |
+| `fly test` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `target/test/<its path below the project>` |
 | `fly clean` | remove the profile's output directory |
 | `fly lock` | resolve dependencies and write `Lock.fly` |
 | `fly add <name> [--git URL] [--tag T \| --branch B \| --rev R] [--dev]` | add a dependency and re-lock |
@@ -568,9 +580,23 @@ executable and their own fingerprint (from 0.16.0; up to 0.15.x every suite was
 named by its file name alone, and two such suites replaced each other's
 executable and were compiled again at every run).
 
+Each suite is a build of its own: its file is the only entry, so its
+executable holds, and runs, that suite alone. What the suite imports is looked
+for in the whole project, from the manifest's directory down — a suite in
+`tests/` imports the namespaces of `src/` — and no other suite's file is read.
+A suite needs no `namespace`: it sees what it imports, and a suite file
+without one does not bring in the project's other files with no namespace. So
+a suite builds and runs the same whatever suites lie next to it or below it.
+(From 0.16.0. Up to 0.15.x a suite was compiled with its own directory as the
+source directory and every suite file below it: its executable also ran its
+neighbours and the suites of the directories below, it could not import a
+namespace from a directory beside its own, and a suite above two suite files
+of one name did not compile.)
+
 Each target, and each suite of `fly test`, gets a **fingerprint** under
 `<outdir>/.fly/<key>.fp` (`target/test/.fly/x/FooSuite.fp` for a suite): a hash of
-its sources (every source root, staged files and the package module included),
+its sources (every source root, staged files and the package module included;
+for a suite, every source of the project),
 its flags, the package's name and version, the lockfile and the compiler's own
 identity — content hashes only, never mtimes. A target whose fingerprint is unchanged is skipped;
 `--force` rebuilds regardless. Because debug and release have separate output

@@ -1621,6 +1621,12 @@ be `0`), inherits the environment and **waits**. Returns the child's exit code
 (0–255), `128 + signo` if it was killed by a signal, or `-1` if the spawn
 failed.
 
+On Windows the executable and the arguments make one command line, which the
+system limits to 32767 characters (the end of the line included): a longer one
+is a failed spawn, `-1` (from 0.16.0; up to 0.15.x a line longer than 8192
+bytes crashed the caller). On Windows a program that does not exist is `-1`
+too; on Linux and macOS it is `127`, from the child.
+
 #### `run`
 ```fly
 public int run(const string path)

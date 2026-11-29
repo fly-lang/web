@@ -2503,6 +2503,11 @@ void compute() {
 }
 ```
 
+A `test` block is code of the function that holds it: it uses what that
+function can use (the private members of its class, the private functions of
+its file, its namespace) and nothing more. The freedom of a suite
+([9.8.2](#9-8-2-suite-declaration)) does not extend to it.
+
 #### 9.8.2 `suite` Declaration
 
 A `suite` is a declaration that groups related tests. It is declared like a class (same modifiers and member syntax) but uses the `suite` keyword and has **no constructors**.
@@ -2529,6 +2534,14 @@ public suite MathTests {
 A method whose name ends in `Test` is a test method and runs automatically;
 `setup()` and `teardown()` run once before and after them; any other method is a
 helper. See the [Testing](@/docs/Fly-Testing.md) guide.
+
+**A suite is not subject to visibility** (from 0.16.0). A suite exists to use
+the code that ships, the parts that code hides included, so inside a `suite`
+declaration no visibility check applies: a `private` or `protected` member of
+a class, a `private` function or type of another file, and a function or type
+without a modifier of another namespace are all usable. What a suite reaches
+is still what its file names: the namespace it declares, if any, and the
+namespaces it imports. See [11.1](#11-1-visibility-modifiers).
 
 #### 9.8.3 `case` Label (inside a suite method)
 
@@ -2957,6 +2970,78 @@ void main() {
 `protected` is written only on the methods and attributes of a class. On a
 function, a parameter or local variable, a type, or a member of an interface,
 struct or suite it is an error: none of them has subclasses to open a member to.
+
+**Inside a suite, no visibility applies** (from 0.16.0). The code of a `suite`
+declaration ([9.8.2](#9-8-2-suite-declaration)) may use every declaration of
+its own namespace and of the namespaces its file imports, whatever the
+modifier: a `private` or `protected` member (field, method, constructor,
+static or not), a `private` function or type of another file, a function or
+type without a modifier of another namespace. The names are written as they
+would be if they were public: bare, through the import prefix, or by the full
+path.
+
+```fly
+// lib/shapes.fly
+namespace lib.shapes
+
+private int hush() {            // this file only
+    return 11
+}
+
+int inner() {                   // lib.shapes only
+    return 5
+}
+
+public class Box {
+    private int secret
+    private Box(const int v) {
+        this.secret = v
+    }
+    protected int half() {
+        return this.secret / 2
+    }
+}
+```
+
+```fly
+// test/ShapesSuite.fly
+import lib.shapes
+
+suite ShapesSuite {
+
+    void boxTest() {
+        case "what lib.shapes hides": {
+            shapes.Box b = new shapes.Box(8)            // a private constructor
+            int v = b.secret + b.half()                 // a private field, a protected method
+            delete b
+            int n = shapes.hush() + shapes.inner()      // private to its file; without a modifier
+        }
+    }
+}
+```
+
+The freedom has three limits.
+
+- It belongs to the **suite declaration**: a function declared beside the
+  suite in the same file is ordinary code, under every rule above, and so is
+  a `test` block ([9.8.1](#9-8-1-inline-test-block)), which is code of the
+  function that holds it.
+- A suite reaches **what it imports**. The default namespace has no name, so
+  no `import` reaches it, and a suite that declares no namespace is not part
+  of it: code that a suite must test declares a `namespace`.
+- A name must still say **one thing**. When two files of a namespace each
+  have a `private` function of the same name and parameter types, or a
+  `private` type of the same name, a suite that writes that name gets an
+  error naming both files (`'pick' is private to 'one.fly' and to 'two.fly':
+  inside a suite the name does not say which file is meant`). Private
+  overloads that differ in their parameters are told apart by the arguments.
+
+The rule covers code compiled from source with the suite. A library taken from
+a `-L` directory shows what its header declares, to a suite as to any program.
+
+Up to 0.15.x (the v0.15.2 seed included) most of these checks did not exist, so
+a suite could reach what it wanted for that reason; as each check arrived in
+0.16.0 it applied inside a suite as anywhere else.
 
 ### 11.2 Constant Modifier
 

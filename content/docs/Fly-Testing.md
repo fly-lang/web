@@ -24,7 +24,9 @@ The system has two complementary halves:
   test mode.
 
 The guiding principle is that tests are *documentation of the implementation*, not of the
-public interface — so they have read-only access to everything, including private symbols.
+public interface. A `test {}` block sees what the function around it sees, its private
+state included; a `suite` is not subject to visibility at all (see
+[Visibility](#visibility) below).
 
 ---
 
@@ -124,6 +126,49 @@ suite MathSuite {
     }
 }
 ```
+
+### Visibility
+
+Inside a `suite` declaration no visibility check applies (from 0.16.0). A suite may use
+every declaration of the namespace it declares, if any, and of the namespaces its file
+imports:
+
+- a `private` or `protected` member of a class: field, method, constructor, static or not;
+- a `private` function or type of another file;
+- a function or type without a modifier of another namespace.
+
+```fly
+import lib.shapes
+
+suite ShapesSuite {
+
+    void boxTest() {
+        case "the private state of a Box": {
+            shapes.Box b = new shapes.Box(8)        // a private constructor
+            assert.assertEqI(b.secret, 8, 1)        // a private field
+            assert.assertEqI(shapes.hush(), 11, 2)  // a function private to its file
+            delete b
+        }
+    }
+}
+```
+
+Three things to know:
+
+- The freedom is the suite's own. A function declared in the suite's file outside the
+  `suite { … }` is ordinary code, and so is a `test {}` block, which follows the rules of
+  the function it sits in.
+- A suite reaches what it **imports**. The files with no `namespace` (the default
+  namespace) cannot be imported, and a suite with no namespace is not one of them: give the
+  code under test a `namespace`.
+- When two files of a namespace each have a `private` function with the same name and
+  parameter types (or a `private` type of the same name), the name alone does not say
+  which file is meant, and the suite gets an error naming both files.
+
+The rule is about code compiled from source with the suite; a library linked from a `-L`
+directory shows only what its header declares. The full rules of `private`, `protected`
+and the missing modifier are in the
+[Language Reference](@/docs/Fly-Language-Reference.md#11-1-visibility-modifiers).
 
 ### Method roles
 

@@ -181,6 +181,19 @@ interface, struct or suite it is an error. From 0.16.0 both `private` and
 was parsed and ignored (every access compiled), and a `private` static member
 could be reached from outside its class.
 
+**A suite is not subject to visibility, from 0.16.0.** Inside a `suite`
+declaration none of the three checks above applies: a `private` or `protected`
+member, a `private` function or type of another file and a function or type
+without a modifier of another namespace are usable, in the namespace the suite
+declares and in those its file imports. The freedom belongs to the suite
+declaration: a function beside it in the same file and a `test {}` block are
+ordinary code. A name that is private to two files of a namespace (same
+parameter types, for a function) is an error inside a suite too (`'pick' is
+private to 'one.fly' and to 'two.fly': inside a suite the name does not say
+which file is meant`). Code with no `namespace` is outside a suite's reach:
+the default namespace cannot be imported. Up to 0.15.x (the v0.15.2 seed
+included) a suite reached all of this only because the checks were missing.
+
 **`this` is only a receiver in a constructor, from 0.16.0.** In a constructor
 and in an instance field initializer `this` may read or set a field and call a
 method (`this.x`, `this.x = v`, `this.m()`); assigning it, passing it as an

@@ -153,6 +153,22 @@ for the source files of one namespace that share a base name (`a/p.fly` and
 uses a `private` function (the `header-private` warning) and the programs using
 it must be compiled by the same release line.
 
+**A declaration without a modifier is per namespace, from 0.16.0.** A function
+or a type (class, struct, interface, enum) declared outside a class without a
+modifier can be used only in its namespace; `public` is what opens it to the
+others. A call or a type use from a file of another namespace is an error that
+names the namespace (`'inner' is not public in namespace 'lib.util': a function
+or type without a modifier can be used only in its namespace`), whether the
+name is written through an import prefix, by its full path, or bare after
+`import ns.name` or `import ns.*`. A namespace is its full name (`lib` and
+`lib.util` are two), and the files with no `namespace` are one namespace like
+any other. The check is on the written name: a value of such a type returned
+by a `public` function can be used, with its `public` members, from any
+namespace. Up to 0.15.x (the v0.15.2 seed included) the missing modifier was
+not checked inside a build: every namespace could call the function or name
+the type. Across packages nothing changes: a library header declares only what
+is `public`.
+
 **`protected` is per class hierarchy, from 0.16.0.** A `protected` field or
 method (constructors included) is reachable from the class that declares it and
 from every class derived from it, through any receiver; anywhere else it is an

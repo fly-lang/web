@@ -542,7 +542,7 @@ T identity<T>(T v) {
 Functions can have different visibility levels:
 
 ```fly
-// Default visibility (package-private)
+// No modifier: visible in its namespace only
 void defaultFunction() {}
 
 // Private function: visible in this file only
@@ -2785,7 +2785,11 @@ Control the accessibility of declarations.
 | `private`   | The file (a function, a type); the class (a member) | Functions, classes, members   |
 | `protected` | Within the class and every class derived from it | Methods and attributes of a class |
 | `public`    | Accessible from anywhere                       | Functions, classes, members   |
-| (default)   | Package-private (same namespace)               | Functions, classes            |
+| (none)      | The namespace (a function, a type)             | Functions, classes            |
+
+For a function or a type declared outside a class the three levels nest:
+`private` is the file, no modifier is the namespace, `public` is every
+namespace.
 
 **Examples:**
 ```fly
@@ -2802,7 +2806,7 @@ public class PublicAPI {
     public void exportedMethod() {}
 }
 
-// Default visibility
+// No modifier: this namespace only
 void packageFunction() {}
 class DefaultClass {}
 ```
@@ -2857,6 +2861,66 @@ Up to 0.15.x (the v0.15.2 seed included) `private` at the top level was
 accepted and not checked: every file that could see the namespace could use the
 name, and two `private` functions of the same name in two files of a namespace
 were one symbol defined twice.
+
+**No modifier, checked by the compiler.** A function or a type (class, struct,
+interface, enum) declared outside a class without a modifier is visible in its
+**namespace**: every file of that namespace can use it, with no import
+([10.1](#10-1-namespace-declaration)), and no file of another namespace can.
+Only `public` opens a declaration to the other namespaces. The error names the
+namespace, and it does not depend on how the name is written: through an import
+prefix (`util.inner()`), by the full path (`lib.util.inner()`), or bare after
+`import lib.util.inner` or `import lib.util.*`. An import brings a name in
+scope; it does not make it public.
+
+```fly
+// lib/util.fly
+namespace lib.util
+
+int inner() {               // no modifier: lib.util only
+    return 5
+}
+
+class Plain {               // no modifier: lib.util only
+    public int v
+}
+
+public int open() {
+    return inner()          // ok: same namespace
+}
+```
+
+```fly
+// main.fly
+namespace app
+
+import lib.util
+
+void main() {
+    int a = util.open()                 // ok: open is public
+    int b = util.inner()                // error: 'inner' is not public in namespace 'lib.util'
+    util.Plain p = new util.Plain()     // error: 'Plain' is not public in namespace 'lib.util'
+}
+```
+
+A namespace is its full name: `lib` and `lib.util` are two namespaces, and
+neither sees what the other declares without a modifier. The files with no
+`namespace` are one namespace, the default one, under the same rule: they see
+each other's declarations, and need `public` on what they use from a named
+namespace.
+
+The rule looks at where a **name** is written: a call of the function; the
+type of a variable, a parameter, a field or a return value; `new`; a cast; a
+base class; a type argument (`List<util.Plain>`); the receiver of a static
+member or of an enum entry (`util.Plain.count()`, `util.Mode.ON`). A value
+whose type has no modifier can still travel: when a `public` function of
+`lib.util` returns a `Plain`, another namespace may use that value and its
+`public` members without ever writing `Plain`. The members of a class follow
+their own rule, below. Code that a generic function or class of `lib.util`
+contains is code of `lib.util`, whichever namespace instantiates it.
+
+Up to 0.15.x (the v0.15.2 seed included) a declaration without a modifier
+could be used from every namespace of the same build. Across packages the rule
+already held, because a library's header declares only what is `public`.
 
 **Member access, checked by the compiler.** A `private` member (field, method,
 constructor, static or not) is reachable only from the methods of the class that

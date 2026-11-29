@@ -1868,11 +1868,21 @@ A lib directory therefore contains `.fly.h` files and archives and nothing else.
 A consumer passes it with `-L <dir>`: the headers resolve its imports, the
 archives are linked.
 
-A `public` class is declared with all its fields and with its `public` and
-`protected` methods, each with its modifiers (from 0.16.0), so the reader
-checks visibility, `const`, `final` and `abstract` as it does on source. A
-static field of such a class is the archive's variable: the reader declares
-it and never defines it.
+A `public` class is declared with all its fields and with every method and
+constructor that is not `private`, each with its modifiers (from 0.16.0), so
+the reader checks visibility, `const`, `final` and `abstract` as it does on
+source. A static field of such a class is the archive's variable: the reader
+declares it and never defines it.
+
+The methods a header lists are exactly the ones with a slot of the class's
+method table, in the same order (from 0.16.0): a method takes a slot unless it
+is a constructor or `private`, and those two are called directly
+(`CodeGenClass.takesSlot`, `HeaderGen.emitMembers`). The library that builds
+the table and the program that numbers its slots from the header therefore
+agree, and so does a class the program derives from a library class. Up to
+0.15.x every method and constructor took a slot while the header listed only
+the `public` ones, so a non-public method declared before a `public` one
+shifted every later slot for the reader.
 
 A header does not describe a class's memory layout. Two compilers that lay out a
 class differently can therefore disagree across a header; this is why the

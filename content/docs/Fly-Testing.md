@@ -167,7 +167,7 @@ Three things to know:
 
 The rule is about code compiled from source with the suite; a library linked from a `-L`
 directory shows only what its header declares (of a `public` class: every field, and
-the `public` and `protected` methods). The full rules of `private`, `protected`
+the methods that are not `private`). The full rules of `private`, `protected`
 and the missing modifier are in the
 [Language Reference](@/docs/Fly-Language-Reference.md#11-1-visibility-modifiers).
 

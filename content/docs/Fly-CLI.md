@@ -143,11 +143,15 @@ headers or Rust's rlib metadata — no compiled form of a template can be shippe
 in its place.
 
 A `public` class is declared with every field, since the layout of its objects
-needs them all, and with its `public` and `protected` methods and constructors.
-From 0.16.0 each member is written with its modifiers (`private`, `protected`,
-`static`, `const`, `final`, `abstract`), and the class with `abstract` or
-`final`: a program reading the header is held to the same rules as one compiled
-with the library's source. `private` methods and constructors are left out.
+needs them all, and with every method and constructor that is not `private`,
+in the order the class declares them. From 0.16.0 each member is written with
+its modifiers (`private`, `protected`, `static`, `const`, `final`, `abstract`),
+and the class with `abstract` or `final`: a program reading the header is held
+to the same rules as one compiled with the library's source. `private` methods
+and constructors are left out: they are called only from inside the class, and
+never through its method table. A class whose constructors are all `private`
+is given one line, `private Name()`, so that the reader does not take it for a
+class with the default constructor.
 
 Only the templates travel that way; everything else in the module stays a
 declaration, and no name is emitted twice. When a template's body calls a

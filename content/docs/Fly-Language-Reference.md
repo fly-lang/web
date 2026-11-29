@@ -2972,24 +2972,71 @@ void main() {
 function, a parameter or local variable, a type, or a member of an interface,
 struct or suite it is an error: none of them has subclasses to open a member to.
 
+**A `private` method is never overridden** (from 0.16.0). It belongs to its
+class alone: a call of it always runs that class's method, whatever the object
+is. A subclass may declare a method with the same name and parameters, and the
+two are separate methods, each class calling its own. What a `private` method
+cannot do is take the place of a method its class inherits — from a base class
+or from an interface — because a call through the base would run one method
+and a call through the class the other:
+
+```fly
+class Base {
+    public Base() {
+    }
+    private int secret() {
+        return 1
+    }
+    public int run() {
+        return this.secret()        // always Base's secret()
+    }
+}
+
+class Derived : Base {
+    public Derived() {
+    }
+    private int secret() {          // ok: a method of Derived, not an override
+        return 2
+    }
+    private int run() {             // error: private method 'run' cannot
+        return 3                    //        override 'run' of 'Base'
+    }
+}
+```
+
+Up to 0.15.x (the v0.15.2 seed included) a `private` method was overridden
+like any other: in the example `run()` on a `Derived` returned 2, and a
+`private run()` replaced the inherited one.
+
 **The same through a library** (from 0.16.0). A program that takes a library
 from a `-L` directory reads its header instead of its source, and gets the
 same answers. The header of a `public` class lists every field, because the
-layout of an object needs them all, and the `public` and `protected` methods
-and constructors, each with the modifiers it was declared with: `private`,
-`protected`, `static`, `const`, `final`, `abstract` (and `abstract` or `final`
-on the class). So a `private` field of a library class is refused with the
-message above, a `protected` member is open to a class the program derives
-from it, a static member is reached through the class, a `const` field cannot
-be assigned, a `final` method cannot be overridden. A `private` method or
-constructor is not in the header at all.
+layout of an object needs them all, and every method and constructor that is
+not `private`, each with the modifiers it was declared with: `protected`,
+`static`, `const`, `final`, `abstract` (and `abstract` or `final` on the
+class). So a `private` field of a library class is refused with the message
+above, a `protected` member is open to a class the program derives from it, a
+static member is reached through the class, a `const` field cannot be
+assigned, a `final` method cannot be overridden, and a method or constructor
+without a modifier is called as it is from source. A `private` method or
+constructor is not in the header at all: calling it is `no function or method
+named … matches this call`. A class whose constructors are all `private` says
+so in its header, and `new` on it is refused as it is from source.
+
+The methods a header lists are the ones a subclass can override, in the order
+the class declares them. A program may therefore derive a class from a library
+class and override its methods, wherever the library class declares its
+`private` ones.
 
 Up to 0.15.x (the v0.15.2 seed included) a header wrote a field without any
 modifier, a method without `static` or `final`, a class without `abstract` or
-`final`, and no `protected` method: through `-L` a program read and wrote the
-`private` fields of a library class, could not call a `protected` method from
-a subclass nor reach a static field, and was allowed what `const`, `final`
-and `abstract` forbid.
+`final`, and only the `public` methods: through `-L` a program read and wrote
+the `private` fields of a library class, could not call a `protected` method
+from a subclass nor reach a static field, and was allowed what `const`,
+`final` and `abstract` forbid. A library class that declared a method or a
+constructor that was not `public` before a `public` method was unusable
+through its header: the call ran another method, with no diagnostic, and a
+class with only `private` constructors could be created with `new`.
 
 **Inside a suite, no visibility applies** (from 0.16.0). The code of a `suite`
 declaration ([9.8.2](#9-8-2-suite-declaration)) may use every declaration of
@@ -3058,7 +3105,7 @@ The freedom has three limits.
 
 The rule covers code compiled from source with the suite. A library taken from
 a `-L` directory shows what its header declares, to a suite as to any program:
-the fields and the `public` and `protected` methods of its `public` classes,
+the fields of its `public` classes and their methods that are not `private`,
 which a suite may use whatever their modifier, and nothing else.
 
 Up to 0.15.x (the v0.15.2 seed included) most of these checks did not exist, so

@@ -1884,6 +1884,22 @@ agree, and so does a class the program derives from a library class. Up to
 the `public` ones, so a non-public method declared before a `public` one
 shifted every later slot for the reader.
 
+A header declares the non-public types it names (from 0.16.0). Before any
+header is written, `HeaderGen.neededTypes` walks every module of the library:
+it starts from what a header writes in any case — the `public` classes, enums
+and functions, and the text of the templates — and collects each class,
+struct, interface or enum that is not `public` and is named there by a field,
+a signature or a base, then reads the declaration of each one found in the
+same way. A name is looked up in its own file first and then in the other
+files of the namespace, where a `private` type does not count. Each header
+then declares, beside its `public` types, the needed ones its file holds, with
+their own modifier. The reading side needed no change: a type without a
+modifier in a header is checked where its name is written
+(`Resolver.checkNsAccess`), a `private` one is kept out of the namespace
+table, and the diagnostic names the source file the header describes
+(`SemaBuilder.sourceFileName`). Up to 0.15.x a header named such a type and
+never declared it.
+
 A header does not describe a class's memory layout. Two compilers that lay out a
 class differently can therefore disagree across a header; this is why the
 bootstrap ships a guard for exactly that boundary (`test_abi`).

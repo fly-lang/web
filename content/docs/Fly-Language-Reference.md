@@ -2863,8 +2863,11 @@ different directories (`a/p.fly`, `b/p.fly`), by the path that tells them
 apart. A `private` name and a name the whole namespace sees are still one
 name defined twice, and an error ([10.1](#10-1-namespace-declaration)).
 
-A library's header (`.fly.h`) declares only the functions and types that are
-`public`. One exception: a
+A library's header (`.fly.h`) declares the functions and types that are
+`public`. Two exceptions. A type that is not `public` and that a declaration
+of the header names — in a field, a signature, a base — is declared too, with
+its own modifier, and stays as closed to the program as it is from source
+(from 0.16.0, see [11.1](#11-1-access-modifiers)). And a
 `private` function that a public generic function or class uses is shipped in
 the header as source, with the `header-private` warning, because the code that
 instantiates the generic must be able to call it. Its symbol carries the file
@@ -2934,7 +2937,9 @@ contains is code of `lib.util`, whichever namespace instantiates it.
 
 Up to 0.15.x (the v0.15.2 seed included) a declaration without a modifier
 could be used from every namespace of the same build. Across packages the rule
-already held, because a library's header declares only what is `public`.
+already held, because a library's header declared only what is `public`; from
+0.16.0 a header may declare a type without a modifier that it has to name, and
+the rule is applied to it as it is to source.
 
 **Member access, checked by the compiler.** A `private` member (field, method,
 constructor, static or not) is reachable only from the methods of the class that
@@ -3027,6 +3032,57 @@ The methods a header lists are the ones a subclass can override, in the order
 the class declares them. A program may therefore derive a class from a library
 class and override its methods, wherever the library class declares its
 `private` ones.
+
+**A type that is not `public`, through a library** (from 0.16.0). A `public`
+class may have a field whose type is a class, a struct or an enum of the
+library that is not `public`; a `public` function or a listed method may take
+or return one; a `public` class may derive from one. All of this is accepted
+from source, and it is through `-L`: the header declares every such type, with
+the modifier it has — none, or `private` — and with its members as it declares
+those of a `public` class, and then the types that one names in turn. Types
+that nothing in a header names are not declared.
+
+```fly
+// lib/shapes.fly
+namespace lib.shapes
+
+class Helper {              // no modifier: its namespace
+    public int k
+    public Helper() {
+        this.k = 5
+    }
+}
+
+private struct Size {       // private: its file
+    int w
+    int h
+}
+
+public class Shape {
+    Helper helper
+    Size size
+    public Shape() {
+        this.helper = new Helper()
+    }
+    public Helper help() {
+        return this.helper
+    }
+    public void free() {
+        delete this.helper
+    }
+}
+```
+
+A program of another namespace uses a `Shape` through `-L` as it does from
+source. It may use the value `s.help()` hands out, and its `public` members
+(`s.help().k`); it may not write the type's name: `shapes.Helper` is `'Helper'
+is not public in namespace 'lib.shapes'`, and `shapes.Size` is `'Size' is
+private to 'shapes.fly'`, the two messages of the source. A struct field lies
+inside the object, so the program needs the struct's own fields to place the
+ones that follow it; that is why the declaration is complete.
+
+Up to 0.15.x (the v0.15.2 seed included) the header named such a type without
+declaring it, and no program could read it (`unknown type 'Helper'`).
 
 Up to 0.15.x (the v0.15.2 seed included) a header wrote a field without any
 modifier, a method without `static` or `final`, a class without `abstract` or

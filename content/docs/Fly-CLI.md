@@ -153,9 +153,20 @@ never through its method table. A class whose constructors are all `private`
 is given one line, `private Name()`, so that the reader does not take it for a
 class with the default constructor.
 
+A header also declares, from 0.16.0, each type that is not `public` and that
+one of its declarations names: the type of a field, a parameter or a return
+type of a listed method or of a `public` function, a base class or an
+interface, a type a template's text names — and the types those name in turn.
+Such a type keeps the modifier it has (none, or `private`) and is written like
+a `public` one, in the header of the file that declares it. The program needs
+it to read the header at all, and to lay out an object that holds a struct of
+that type; it still cannot write the type's name, which is refused with the
+message of the source build. A non-public type that nothing in a header names
+is not declared. Up to 0.15.x such a header could not be read (`unknown type`).
+
 Only the templates travel that way; everything else in the module stays a
 declaration, and no name is emitted twice. When a template's body calls a
-non-public declaration of its own module, that declaration travels with it and
+non-public function of its own module, that function travels with it and
 the compiler warns, naming it — it is private code becoming readable in a
 shipped artifact.
 

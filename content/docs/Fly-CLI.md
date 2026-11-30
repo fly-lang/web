@@ -40,9 +40,9 @@ namespace brings in every other file without one (from 0.16.0); std
 namespaces resolve against the `.fly.h` headers next to the compiler (and any
 `-L` package dir) and link from their archives.
 
-The walk **never descends** into hidden directories (`.git`, `.fly`, …) or
-directories named `build` — stray `.fly` files in build outputs cannot break
-discovery.
+The walk **never descends** into a directory whose name starts with a dot
+(`.fly`, `.git`, …) — so what Fly writes cannot break discovery. Up to 0.15.x it
+also skipped every directory named `build`, which the bootstrap of Fly used.
 
 Nothing else is left out without a word (from 0.16.0): a directory the walk
 cannot list, or an entry it cannot reach, stops the build with
@@ -546,7 +546,7 @@ the standard library and, for `fly-lsp`, the compiler's front end, which the
 root manifest also builds as a library (`lib/compiler`, a directory no build
 reads unless it names it, and which a release leaves out). The executables find `lib/` through `$ORIGIN/../lib`, so
 the result is a toolchain of its own. From 0.16 that is how Fly is built: stage 2
-of the bootstrap is `fly build --profile dist --out-dir build/stage2` and stage 3
+of the bootstrap is `fly build --profile dist --out-dir .fly/bootstrap/stage2` and stage 3
 the compiler once more with the result, compared byte for byte; the CI checks at
 every build (`test_fly_build`) that the stage-2 `fly` starts and compiles a
 program with nothing on `PATH` or in the loader path and no option. Since 0.15.2 that `Manifest.fly` is
@@ -788,8 +788,8 @@ my-project/
 - **`fly clean`** removes `.fly/` (`fly clean --profile P`: `.fly/P` alone).
   `Lock.fly` and the shared `~/.fly` stay.
 - **The source walk** never enters a directory whose name starts with a dot —
-  so neither `.fly/` nor a `.state/` below an `--out-dir` — nor one named
-  `build`. The fingerprint of a build reads the same sources.
+  so neither `.fly/` nor a `.state/` below an `--out-dir`. The fingerprint of a
+  build reads the same sources.
 
 Before 0.16.0 the output went to `target/<profile>` and `target/test`, and a
 build's state to `<output>/.fly`. A `target/` left by an older Fly is no longer

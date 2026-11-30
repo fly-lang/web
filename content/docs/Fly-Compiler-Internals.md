@@ -1982,7 +1982,7 @@ A `fly` binary locates everything relative to **its own executable**:
 
 There is no install prefix baked into the binary, so an installation can be
 moved or unpacked anywhere. The bootstrap relies on the same rule: stage 1 hard
-links the seed as `build/stage1/bin/fly0` so that it resolves `build/stage1/lib`
+links the seed as `.fly/bootstrap/stage1/bin/fly0` so that it resolves `.fly/bootstrap/stage1/lib`
 instead of its own.
 
 ### 19.6 The intrinsic namespaces: `fly.llvm` and `fly.runtime`

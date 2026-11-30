@@ -77,11 +77,11 @@ machine without a seed.
 ```text
 stage 0   download          seed fly (0.15.2 on 0.16.x)  +  LLVM 20.1.8
               │
-stage 1   seed fly build    runtime → std → compiler+driver  ──link──▶  build/stage1/bin/fly
+stage 1   seed fly build    runtime → std → compiler+driver  ──link──▶  .fly/bootstrap/stage1/bin/fly
               │             then stage1 fly rebuilds the std
               │             then: test_runtime, test_std, test_compiler   (run by stage1 fly)
               │
-stage 2   stage1 fly build  runtime, std, compiler+driver, tools  ──▶  build/stage2/{bin,lib}
+stage 2   stage1 fly build  runtime, std, compiler+driver, tools  ──▶  .fly/bootstrap/stage2/{bin,lib}
           (profile dist)    + the LLVM pieces: the release, laid out
                             then: every suite + ABI, semantic, leak, debugger guards
               │
@@ -90,13 +90,13 @@ stage 3   stage2 fly build  the compiler object again, compared byte for byte wi
 
 ### Stage 0 — provisioning
 
-Downloads two things into `build/`, and needs no system package manager:
+Downloads two things into `.fly/bootstrap/`, and needs no system package manager:
 
-- **The fork LLVM** (`fly-lang/llvm-project`, 20.1.8) → `build/llvm`: the LLVM
+- **The fork LLVM** (`fly-lang/llvm-project`, 20.1.8) → `.fly/bootstrap/llvm`: the LLVM
   shared library, `ld.lld`, `llvm-config`, the compiler-rt builtins that every
   Fly executable links, and the `lldb` debugger set. On Windows it also
   provides the llvm-mingw UCRT sysroot, so no Visual Studio is required.
-- **The pinned seed** → `build/stage0`.
+- **The pinned seed** → `.fly/bootstrap/stage0`.
 
 ### Stage 1 — the seed builds the self-host
 
@@ -104,12 +104,12 @@ Downloads two things into `build/`, and needs no system package manager:
 built: `fly build` on the repository's own `Manifest.fly`, one target at a
 time, with the profile `stage1` (`stage1-debug` when the build embeds DWARF).
 The seed's `fly build` writes `target/<profile>` below the directory it runs
-in and has no `--out-dir`, so it runs in a working copy under `build/`:
-`build/stage1/work` holds a copy of `compiler/`, `std/` and `runtime/` and of
-the manifest, and the output lands in `build/stage1/work/target/<profile>`.
-Building Fly writes nothing outside `build/` (from 0.16.0; before, stage 1 left
-a `target/` in the checkout). After each target the script copies the result
-into `build/stage1`, where the next target finds its headers:
+in and has no `--out-dir`, so it runs in a working copy under `.fly/bootstrap/`:
+`.fly/bootstrap/stage1/work` holds a copy of `compiler/`, `std/` and `runtime/` and of
+the manifest, and the output lands in `.fly/bootstrap/stage1/work/target/<profile>`.
+Building Fly writes nothing outside `.fly/` (from 0.16.0; up to 0.15.x the
+bootstrap wrote `build/`, and stage 1 left a `target/` in the checkout). After each target the script copies the result
+into `.fly/bootstrap/stage1`, where the next target finds its headers:
 
 1. **runtime** — target `runtime-<os>`: `runtime/lib/Runtime<Platform>.fly`
    into `fly_runtime_lib`, then `tls-stub` and the real TLS backend
@@ -118,15 +118,15 @@ into `build/stage1`, where the next target finds its headers:
    one `.fly.h` header per public module.
 3. **compiler** — target `fly`: the entry `Driver.fly` (the only `main()`)
    pulls the entire compiler through its imports into **one** object, which
-   `fly build` links with std, runtime and LLVM into `build/stage1/bin/fly`.
+   `fly build` links with std, runtime and LLVM into `.fly/bootstrap/stage1/bin/fly`.
    The build is monolithic on purpose: as a separate static archive, the
    compiler's generic instantiations were de-duplicated by the linker against
    the driver's, which corrupted memory.
 4. **std again** — the `fly` just linked runs `fly build --target std` itself
-   and replaces the std in `build/stage1/lib`. The seed's build only served to
+   and replaces the std in `.fly/bootstrap/stage1/lib`. The seed's build only served to
    link that compiler.
 5. **LLVM pieces** — the same `fly` runs the copy targets of `Manifest.fly`
-   with `--out-dir build/stage1`: on Linux always the compiler-rt builtins and,
+   with `--out-dir .fly/bootstrap/stage1`: on Linux always the compiler-rt builtins and,
    with `FLY_BUNDLE_LLVM=1`, the LLVM shared library, the linker and `lldb`
    (`llvm-windows` on Windows), laid out as stage 2 lays them out. The seed
    knows no copy targets.
@@ -138,7 +138,7 @@ the layout. Stage 2 is `fly build` all the way: see below.
 
 The compiler reads its version from the `fly.meta.package` module that
 `fly build` generates from `Manifest.fly`. Stage 1 copies the one the seed
-wrote for the compiler to `build/stage1/.fly/gen/fly`, where stage 2 keeps its
+wrote for the compiler to `.fly/bootstrap/stage1/.state/gen/fly`, where stage 2 keeps its
 own, and the compiler suites compile the compiler sources with the copy that
 belongs to the stage under test.
 
@@ -151,7 +151,7 @@ for a fast local build.
 `STAGE=2`. From 0.16 the stage is one command, run by the stage 1 `fly`:
 
 ```sh
-build/stage1/bin/fly build --profile dist --out-dir build/stage2 --keep-objects
+.fly/bootstrap/stage1/bin/fly build --profile dist --out-dir .fly/bootstrap/stage2 --keep-objects
 ```
 
 run three times: on the root `Manifest.fly`, then in `tools/lsp` and in
@@ -163,19 +163,19 @@ libraries: `fly-lsp` no longer compiles the compiler's sources a second time.
 The root build also copies the LLVM pieces stage
 0 downloaded (the LLVM shared library, `ld.lld`, `lldb`, the compiler-rt
 builtins, on Windows the mingw sysroot), laid out as `bin/` and `lib/`.
-`build/stage2/{bin,lib}` is exactly what a release packages, `lib/compiler`
+`.fly/bootstrap/stage2/{bin,lib}` is exactly what a release packages, `lib/compiler`
 left out. The profile is
 `dist-debug` when the build embeds DWARF (CI on every push), `dist` for a
 release; its prefix map writes the repository, the `lib/` of the compiling
 `fly` and the output directory as `.`, `lib` and `out`, so nothing that ships
 holds a path of the build machine. The executables' objects are kept
-(`--keep-objects`) and set aside in `build/stage2/obj` for stage 3. The
+(`--keep-objects`) and set aside in `.fly/bootstrap/stage2/obj` for stage 3. The
 guards follow (below).
 
 ### Stage 3 — the fixpoint
 
-`build/stage2/bin/fly` builds the compiler target once more, with the same
-profile, into `build/stage3` (whose `lib/` starts as a copy of stage 2's), and
+`.fly/bootstrap/stage2/bin/fly` builds the compiler target once more, with the same
+profile, into `.fly/bootstrap/stage3` (whose `lib/` starts as a copy of stage 2's), and
 the object must be byte-identical to the one stage 2 produced. If it differs, the compiler's
 output depends on which compiler built it: a defect no suite can see, because a
 suite runs a single compiler. CI runs it on every build.
@@ -196,7 +196,7 @@ The provenance of every shipped artifact, as of the next release (0.14.8):
 
 The seed still builds a standard library at stage 1, but only to link the
 stage 1 compiler, which it also compiles. As soon as that compiler exists it
-rebuilds the standard library in `build/stage1/lib`, and everything after it
+rebuilds the standard library in `.fly/bootstrap/stage1/lib`, and everything after it
 — the stage 1 suites and all of stage 2 — uses a library laid out the way the
 self-hosted compiler lays out classes.
 
@@ -276,22 +276,24 @@ per-artifact build script: a single target is `fly build --target <name>`.
 ### Layout
 
 ```text
-build/
+.fly/bootstrap/
   llvm/            fork LLVM (stage 0)
   stage0/          the seed: bin/fly + lib/
-  stage1/          bin/fly0 (the seed, hard-linked), bin/fly, lib/, .fly/gen/fly/package.fly
+  stage1/          bin/fly0 (the seed, hard-linked), bin/fly, lib/, .state/gen/fly/package.fly
     work/          the copy of the sources the seed builds, and its target/stage1[-debug]/
-  stage2/          bin/, lib/   ← the release; obj/ (the objects stage 3 compares), .fly/ (build state)
+  stage2/          bin/, lib/   ← the release; obj/ (the objects stage 3 compares), .state/ (build state)
   stage3/          the compiler again, built by stage 2
   test/            suite binaries and probe output
 ```
 
-Nothing else is written in the checkout, and `.gitignore` names `build/` alone
-for it.
+The bootstrap lives in `.fly/bootstrap/`, beside what any `fly build` of the
+repository writes in `.fly/<profile>` (the repository is a Fly project too), so
+nothing else is written in the checkout and `.gitignore` names `.fly/` alone for
+it (from 0.16.0; up to 0.15.x this was `build/`).
 
 A `fly` binary finds its libraries at `<exe>/../lib`. That is why stage 1 hard
-links the seed as `build/stage1/bin/fly0`: the seed then picks up
-`build/stage1/lib` rather than its own.
+links the seed as `.fly/bootstrap/stage1/bin/fly0`: the seed then picks up
+`.fly/bootstrap/stage1/lib` rather than its own.
 
 ---
 

@@ -407,14 +407,14 @@ refuses to overwrite an existing manifest.
 
 ### Manifest schema
 
-The fields are those of `fly.meta.Manifest`; every one is optional except
-`name` and `version`. Object collections are array literals of `new T(...)`
-with **positional** arguments, and trailing arguments may be omitted.
+The fields are those of `fly.meta.Manifest`, and every one is optional. Object
+collections are array literals of `new T(...)` with **positional** arguments,
+and trailing arguments may be omitted.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `name` | `string` | package name (`[a-z0-9_-]`) |
-| `version` | `string` | `MAJOR.MINOR.PATCH` |
+| `name` | `string` | package name: lower-case letters, digits, `-` and `_` |
+| `version` | `string` | the package's version, in the form its author chooses: letters, digits, `.`, `-` and `_` (`1.2.3`, `2026.11`, `1.0.0.RC1-SNAPSHOT_linux`) |
 | `description`, `license`, `homepage`, `repository` | `string` | metadata |
 | `flyVersion` | `string` | the toolchain version the project expects |
 | `registry` | `string` | default registry alias |
@@ -424,9 +424,39 @@ with **positional** arguments, and trailing arguments may be omitted.
 | `profiles` | `Profile[]` | build profiles, named form (from 0.15.2) |
 | `dependencies`, `devDependencies` | `Dependency[]` | see below |
 
-> The `fly.meta` schema also declares `repositories`, `test`, `workspace` and
-> `hooks`. The current reader **does not consume them yet**: declaring them is
-> accepted but has no effect.
+#### A manifest is checked against the schema (0.16.0)
+
+`fly build`, `fly run`, `fly test` and every other command that reads the
+manifest check what it writes against `fly.meta`, and stop on the first
+manifest that does not respect it, naming each place:
+
+```text
+Manifest.fly:7:28: error: unknown field 'srcDir' in a target
+error: Manifest.fly is not valid
+```
+
+- **A field the schema does not declare** — in the manifest, in a target or in
+  a profile — is an error. Before 0.16.0 it was left out without a word: a
+  mistyped `srcDir` built a project that was not the one written.
+- **A value has the shape of its field**: a string, a list of strings
+  (`{ "a", "b" }`), `true` or `false`, and `0` to `3` for `optLevel`.
+- **`lib` and `os` take their own values** (`"static"`, `"dynamic"`, `"both"`;
+  `"linux"`, `"windows"`, `"macos"`): `os = "window"` used to skip the target on
+  every host.
+- **A name is written once**: a field of the manifest, of a target or of a
+  profile; and two targets, two profiles or two dependencies do not share a
+  name. Each of them needs one.
+- **`name` and `version`**, when written, hold the characters the table above
+  gives.
+
+The manifest of a dependency is read by the same rules: a fetched package whose
+manifest is not valid stops the resolution, with its first issue.
+[`fly-lsp`](#fly-lsp-the-language-server) publishes the same errors on the
+manifest while it is edited.
+
+The schema holds what Fly reads and nothing else: `repositories`, `tst`,
+`workspace` and `hooks`, which `fly.meta` declared before 0.16.0 and no command
+read, are no longer part of it.
 
 #### Targets and profiles, named form (0.15.2)
 
@@ -709,9 +739,10 @@ for every file made each program of a tree meet the `main` of all the others:
 | any other file — an example, a probe | the directory of its program: the nearest directory, from the file's own up to the project's, that holds a file declaring `main()`; when none does, the file's own directory |
 
 The project's `Manifest.fly` itself is read, not compiled: opened in the editor
-it is checked as `fly build` reads it — its syntax — and a valid manifest
-reports nothing (before 0.16.0 the server analysed it as a source, and a
-manifest was reported as errors).
+it is checked as `fly build` reads it — its syntax, and its fields against the
+[schema](#a-manifest-is-checked-against-the-schema-0-16-0) — and a valid
+manifest reports nothing (before 0.16.0 the server analysed it as a source, and
+a manifest was reported as errors).
 
 A manifest that names no target says nothing about where the sources are: every
 file below it is compiled with the project. The answer depends on the files

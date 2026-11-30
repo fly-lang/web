@@ -632,9 +632,9 @@ $ fly build
   its library targets (`lib = "static"`, `"dynamic"` or `"both"`), all of them,
   and none of its executables. A package with no library target stops the build:
   `error: dependency 'json' has no library target`.
-- **Under the project's output**: `target/<profile>/deps/<name>/` holds the
+- **Under the project's output**: `.fly/<profile>/deps/<name>/` holds the
   headers and the archive of each dependency, per project and per profile.
-  Removing `target/` removes them.
+  `fly clean` removes them.
 - **In order**: a package is built after the ones it depends on, and is given
   their libraries. The dev-dependencies of the project take part in `fly test`
   alone; those of a dependency are never built.
@@ -695,10 +695,10 @@ Run from the directory holding the manifest.
 | Command | Meaning |
 |---|---|
 | `fly init [--name N] [--version V]` | scaffold `Manifest.fly` + `src/main.fly` |
-| `fly build [--target N] [--out-dir D] [--keep-objects]` | build every target, or one; `--out-dir` writes the output to `D` instead of `target/<profile>`, `--keep-objects` leaves each executable's object (`<name>.o`) next to it |
+| `fly build [--target N] [--out-dir D] [--keep-objects]` | build every target, or one; `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves each executable's object (`<name>.o`) next to it |
 | `fly run [--bin N]` | build, then run the (named) executable target |
-| `fly test` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `target/test/<its path below the project>` |
-| `fly clean` | remove the profile's output directory |
+| `fly test` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>` |
+| `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays |
 | `fly lock` | resolve dependencies and write `Lock.fly` |
 | `fly add <name> [--git URL] [--tag T \| --branch B \| --rev R] [--dev]` | add a dependency and re-lock |
 | `fly remove <name>` | drop a dependency and re-lock |
@@ -754,15 +754,56 @@ the manifest**, so a manifest edit invalidates it.
 with no `Lock.fly`, or one that is no longer the lock of the manifest, they
 resolve, fetch and write it, then build.
 
+### Where Fly writes
+
+Everything `fly build`, `fly run`, `fly test` and `fly lock` write for a
+project goes into **one directory, `.fly/`**, next to `Manifest.fly` — the one
+directory a project's `.gitignore` needs (`.fly/`). The one exception is
+`Lock.fly`, which stays next to the manifest because it is committed: it is
+what makes a build tomorrow use the versions of today.
+
+```text
+my-project/
+  Manifest.fly
+  Lock.fly                 written by fly lock (and by a build that relocks); committed
+  src/
+  .fly/                    everything else; ignore it
+    debug/                 the output of a profile (--profile, --release → release/)
+      app                  an executable target (app.exe on Windows)
+      lib/  bin/           a target's `dir`
+      deps/json/           the dependencies, built as libraries
+      .state/              the build's own state: fingerprints, staged files, generated sources
+    release/
+    test/                  fly test: one executable per suite, by its path
+      x/FooSuite
+      .state/
+~/.fly/                    shared by every project of the user
+  cache/                   fetched packages (git and registry); FLYLANG_CACHE moves it
+  registry/                the storage of a fly-registry you run; --storage or FLY_HOME moves it
+```
+
+- **`--out-dir D`** writes a build's output to `D` instead of `.fly/<profile>`,
+  anywhere — the project's own directory included; its state goes to
+  `D/.state`.
+- **`fly clean`** removes `.fly/` (`fly clean --profile P`: `.fly/P` alone).
+  `Lock.fly` and the shared `~/.fly` stay.
+- **The source walk** never enters a directory whose name starts with a dot —
+  so neither `.fly/` nor a `.state/` below an `--out-dir` — nor one named
+  `build`. The fingerprint of a build reads the same sources.
+
+Before 0.16.0 the output went to `target/<profile>` and `target/test`, and a
+build's state to `<output>/.fly`. A `target/` left by an older Fly is no longer
+written nor read.
+
 ### Build layout and incremental builds
 
-Output goes to `target/<profile>` (plus `/<triple>` when cross-compiling), and
-`target/test` for test binaries.
+Output goes to `.fly/<profile>` (plus `/<triple>` when cross-compiling), and
+`.fly/test` for test binaries.
 
 `fly test` names each suite by the path of its file below the project, without
-`.fly`, and `target/test` mirrors the project's directories: `x/FooSuite.fly`
-builds `target/test/x/FooSuite` (`FooSuite.exe` on Windows), a suite file next
-to the manifest builds `target/test/<name>`. The result lines carry the same
+`.fly`, and `.fly/test` mirrors the project's directories: `x/FooSuite.fly`
+builds `.fly/test/x/FooSuite` (`FooSuite.exe` on Windows), a suite file next
+to the manifest builds `.fly/test/<name>`. The result lines carry the same
 name:
 
 ```text
@@ -790,7 +831,7 @@ namespace from a directory beside its own, and a suite above two suite files
 of one name did not compile.)
 
 Each target, and each suite of `fly test`, gets a **fingerprint** under
-`<outdir>/.fly/<key>.fp` (`target/test/.fly/x/FooSuite.fp` for a suite): a hash of
+`<outdir>/.state/<key>.fp` (`.fly/test/.state/x/FooSuite.fp` for a suite): a hash of
 its sources (every source root, staged files and the package module included;
 for a suite, every source of the project),
 its flags, the package's name and version, the lockfile and the compiler's own

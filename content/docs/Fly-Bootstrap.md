@@ -102,9 +102,14 @@ Downloads two things into `build/`, and needs no system package manager:
 
 `STAGE=1`. From 0.16 the seed builds the tree the way any Fly project is
 built: `fly build` on the repository's own `Manifest.fly`, one target at a
-time, with the profile `stage1` (`stage1-debug` when the build embeds DWARF)
-into `target/<profile>`. After each target the script copies the result into
-`build/stage1`, where the next target finds its headers:
+time, with the profile `stage1` (`stage1-debug` when the build embeds DWARF).
+The seed's `fly build` writes `target/<profile>` below the directory it runs
+in and has no `--out-dir`, so it runs in a working copy under `build/`:
+`build/stage1/work` holds a copy of `compiler/`, `std/` and `runtime/` and of
+the manifest, and the output lands in `build/stage1/work/target/<profile>`.
+Building Fly writes nothing outside `build/` (from 0.16.0; before, stage 1 left
+a `target/` in the checkout). After each target the script copies the result
+into `build/stage1`, where the next target finds its headers:
 
 1. **runtime** — target `runtime-<os>`: `runtime/lib/Runtime<Platform>.fly`
    into `fly_runtime_lib`, then `tls-stub` and the real TLS backend
@@ -275,12 +280,14 @@ build/
   llvm/            fork LLVM (stage 0)
   stage0/          the seed: bin/fly + lib/
   stage1/          bin/fly0 (the seed, hard-linked), bin/fly, lib/, .fly/gen/fly/package.fly
+    work/          the copy of the sources the seed builds, and its target/stage1[-debug]/
   stage2/          bin/, lib/   ← the release; obj/ (the objects stage 3 compares), .fly/ (build state)
   stage3/          the compiler again, built by stage 2
   test/            suite binaries and probe output
-target/
-  stage1/          what `fly build` produced at stage 1 (stage1-debug/ with DWARF)
 ```
+
+Nothing else is written in the checkout, and `.gitignore` names `build/` alone
+for it.
 
 A `fly` binary finds its libraries at `<exe>/../lib`. That is why stage 1 hard
 links the seed as `build/stage1/bin/fly0`: the seed then picks up

@@ -417,7 +417,8 @@ and trailing arguments may be omitted.
 | `version` | `string` | the package's version, in the form its author chooses: letters, digits, `.`, `-` and `_` (`1.2.3`, `2026.11`, `1.0.0.RC1-SNAPSHOT_linux`) |
 | `description`, `license`, `homepage`, `repository` | `string` | metadata |
 | `flyVersion` | `string` | the toolchain version the project expects |
-| `registry` | `string` | default registry alias |
+| `registries` | `Registry[]` | the registries dependencies are fetched from, each `{ name = "...", url = "..." }` (from 0.16.0, see [Dependencies](#dependencies)) |
+| `registry` | `string` | the registry of a dependency that names none: the name of one of `registries` |
 | `authors` | `string[]` | |
 | `linkLibs` | `string[]` | native libraries to link (`-lname`) |
 | `targets` | `Target[]` | `new Target(name, path, lib)` — `lib` is `""` for an executable, else `"static"`, `"dynamic"` or `"both"`; or the named form below |
@@ -456,7 +457,7 @@ manifest while it is edited.
 
 The schema holds what Fly reads and nothing else: `repositories`, `tst`,
 `workspace` and `hooks`, which `fly.meta` declared before 0.16.0 and no command
-read, are no longer part of it.
+read, are no longer part of it (registries are declared with `registries`).
 
 #### Targets and profiles, named form (0.15.2)
 
@@ -552,16 +553,92 @@ program with nothing on `PATH` or in the loader path and no option. Since 0.15.2
 the only place the version is written: `fly --version` reads it through
 `fly.meta.package`.
 
+### Dependencies
+
 A `Dependency` is `new Dependency(name, version, registry, git, tag, branch,
 rev, path)` and the fields that matter depend on the kind:
 
 ```fly
+Registry[] registries = {
+    { name = "central", url = "https://pkg.example.org" },
+    { name = "corp", url = "https://fly.corp.example" }
+}
+string registry = "central"
+
 Dependency[] dependencies = {
-    new Dependency("json", "^1.2.0"),                                   // registry
+    new Dependency("json", "^1.2.0"),                                   // registry: the default one
+    new Dependency("billing", "2.4.1", "corp"),                         // registry: the one it names
     new Dependency("util", "", "", "https://github.com/acme/util", "v1.0"),  // git tag
     new Dependency("local", "", "", "", "", "", "", "../local")         // path
 }
 ```
+
+#### Registries (0.16.0)
+
+A dependency that names neither a git repository nor a path comes from a
+**registry**, a server such as [`fly-registry`](#fly-registry-the-package-registry-server).
+The manifest says where its registries are, each under a short name:
+
+- `registries` lists them: `{ name = "central", url = "https://..." }`.
+- `registry` names the one a dependency uses when it names none.
+- A dependency names another one in its third argument.
+
+The address is written once, and the project carries with it where its packages
+are found. The manifest is checked: a `registry`, or the registry of a
+dependency, that is not one of `registries` is an error, and so is a registry
+dependency in a manifest with no default `registry`:
+
+```text
+Manifest.fly:6:35: error: dependency 'json' names no registry, git or path, and the manifest has no default 'registry'
+Manifest.fly:7:9: error: registry 'corp' is not one of 'registries'
+```
+
+Every dependency of a build, also those of its dependencies, is fetched from the
+registries of the project being built.
+
+Before 0.16.0 there was no field to declare a registry in, and a registry
+dependency could not be resolved.
+
+#### Versions and requirements (0.16.0)
+
+A version is of one of two kinds:
+
+| Kind | Form | Examples |
+|---|---|---|
+| **canonical** | numbers and dots alone | `1`, `1.2`, `1.2.3`, `1.2.3.4` (a leading `v` is dropped: `v1.2.3`) |
+| **free** | anything else its author writes | `1.0.0-RC1`, `2026.11-beta`, `nightly` |
+
+A canonical version has an order, number by number, a missing number counting
+0: `1.2.3.4` is higher than `1.2.3`, which is `1.2.3.0`. A free version has
+none: it is equal to the same text and to nothing else.
+
+The version requirement of a registry dependency is:
+
+| Requirement | Takes |
+|---|---|
+| `*`, or left out | the highest canonical version |
+| `1.2.3` | that version |
+| `^1.2.3` | the highest canonical version from 1.2.3 up to, not including, 2.0.0 (`^0.2.3`: below 0.3.0) |
+| `~1.2.3` | from 1.2.3 up to, not including, 1.3.0 |
+| `>=1.0`, `>1.0`, `<=2.0`, `<2.0`, joined by `,` | the highest canonical version in the interval (`>=1.0,<2.0`) |
+| `1.x`, `1.*` | the highest 1.something |
+| a free version, in full: `1.0.0-RC1`, `nightly` | that very version |
+
+**No operator selects a free version.** With `1.0.0-RC1`, `1.0.0`, `1.0.0.1`
+and `nightly` in the registry:
+
+```fly
+new Dependency("json", "^1.0")         // 1.0.0.1: the highest compatible canonical one
+new Dependency("json", "1.0.0-RC1")    // exactly 1.0.0-RC1
+new Dependency("json", "nightly")      // exactly nightly
+new Dependency("json", "^1.0.0-RC1")   // error: an operator on a version that is not numbers and dots
+```
+
+An operator works on the order of versions, and a free version has none: this
+is how Cargo and pip treat pre-releases, extended to any free form. The same
+holds for the tags of git dependencies: canonical tags are ordered and the
+highest one required wins; two different free tags of one package are a
+conflict.
 
 ### Commands
 

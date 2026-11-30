@@ -250,7 +250,8 @@ suite <Name>: <N> cases, <P> passed, <F> failed
 ```
 
 A case that leaves class objects alive gets a `warning:` line under its result
-(from 0.16.0): a warning only, the case still passes. At the end the suite's
+(from 0.16.0): a warning only, the case still passes; what a static field holds
+is not counted. At the end the suite's
 `main` prints the end-of-program report by class, on stderr, like any program
 (Language Reference §6.6).
 

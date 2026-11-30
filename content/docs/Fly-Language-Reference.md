@@ -909,7 +909,33 @@ All other methods require a return type (`void` for methods that return nothing)
 
 **`const` fields** are read-only. A `static const` field takes its value from its initializer and is never assigned. An instance `const` field without an initializer is set once, by a constructor of the class that declares it, on its own object (`this.v = …`, `v = …`, or as a receiver of a multi-assignment, `a, v = f()`). Every other write is an error: another method, another object (`o.v = …`), a subclass constructor (`super.v = …`), a field that has an initializer, `+=`, `++`/`--` and `delete`. The error is the same as for a `const` local: `cannot assign to 'v': it is declared 'const'`.
 
-**Field initializers.** A field may be declared with an initializer (`int count = 4`). An **instance** field's initializer runs when the object is created: after the object is zeroed and before any constructor, for every field that has one, inherited fields first and then the class's own, in declaration order, whether or not the constructor calls `super(...)`. So a constructor already sees the initialized values. An initializer may read the fields declared before it, with `this` as a receiver only (see above). If it fails (a call that `fail`s), the `new` fails and releases the object (see [A `new` that fails](#class-heap-allocated-released-with-delete)). A **`static`** field's initializer must be a constant: a literal, an enum entry, a `static const` field, or the operators and casts over them (`static const int B = A * 2 + 1`, `static const byte W = (byte)300`). It becomes the field's initial value, and no code runs for it before `main`. Any other value is a compile error (`static field 'n' needs a constant initializer`): assign it in code. Initializers are checked like a declaration's (`int f = "abc"` is an error). All of this is from 0.16.0. Up to 0.15.x an initializer was ignored and the field started at its zero value.
+**Field initializers.** A field may be declared with an initializer (`int count = 4`). An **instance** field's initializer runs when the object is created: after the object is zeroed and before any constructor, for every field that has one, inherited fields first and then the class's own, in declaration order, whether or not the constructor calls `super(...)`. So a constructor already sees the initialized values. An initializer may read the fields declared before it, with `this` as a receiver only (see above). If it fails (a call that `fail`s), the `new` fails and releases the object (see [A `new` that fails](#class-heap-allocated-released-with-delete)). A **`static`** field's initializer that is a constant — a literal, an enum entry, a `static const` field, or the operators and casts over them (`static const int B = A * 2 + 1`, `static const byte W = (byte)300`) — is the field's initial value, and no code runs for it. Any other one (`static List<int> xs = new List<int>()`, `static int n = compute()`) runs on the first use, as described below. An initializer may call a method declared after it, and initializers are checked like a declaration's (`int f = "abc"` is an error). All of this is from 0.16.0. Up to 0.15.x an initializer was ignored and the field started at its zero value.
+
+**Static initializers that are not constants.** They run **on first use**: the first read or write of such a field of a class runs every such initializer of that class, once, in declaration order. Nothing runs before `main`, and a class nobody uses runs nothing. Reading a static field with a constant initializer, or with none, starts nothing; a write is a use like a read (the initializers run, then the value is stored).
+
+```fly
+class Registry {
+    static int version = 3                          // a constant: the initial value
+    static List<string> names = new List<string>()  // runs on first use
+    static int loaded = load()                      // runs right after `names`
+
+    static int load() {
+        names.add("default")       // `names` is declared before `loaded`: already set
+        return 1
+    }
+}
+
+void main() {
+    int v = Registry.version       // nothing runs
+    int n = Registry.loaded        // `names`, then `loaded`
+}
+```
+
+- **Order among classes and modules** is the order of use: an initializer that reads a static field of another class, in the same file or in another module, has that class initialized first. The initializers of a library class run in the library, also for a program that uses it through `-L` (a static or a dynamic library).
+- **A failing initializer** makes the access that started it fail, like a call: `handle` catches it, and unhandled it reaches `main` (`error <code>: <message>` and the exit code). The fields initialized before it keep their values; the next access to such a field of the class runs the failed initializer again, then the ones after it.
+- **Cycles.** A field is never read before its initializer ran. An initializer that reaches a field of its class whose own initializer has not run yet — through a method it calls, or through another class whose initializer reads it back — fails with code `2990`, `static initialization cycle: <Class>`, a failure like any other. Reading a field declared before it is always fine.
+- **Threads.** One thread runs the initializers of a class; a thread that uses the class meanwhile waits for it.
+- **At the end of the program** the object a static field refers to is released with everything else and is not reported as not deleted (see [§6.6](#6-6-allocation-and-lifetime)).
 
 **Examples:**
 ```fly
@@ -1369,6 +1395,7 @@ warning: 2 objects not deleted (32 B)
 - The count includes what a leaked object owns or holds. A generic class is named with its type arguments (`fly.data.List<string>`); a class compiled by an earlier release (a package built with 0.15.x) has no type information and is counted as `(a class built by an earlier compiler)`.
 - **Release.** Each leaked object is then released as `delete` would: its `free()` runs and its owning and holding fields go with it. An object is released before the objects it owns or holds, so a `free()` still finds them; objects that hold each other (a `new shared` cycle) are released once each. A `BufWriter` nobody closed writes out its buffered bytes. A `free()` that fails here is reported after the list: as `error <code>: <message>`, which sets the exit code, when `main` ended cleanly; as `  also: error …` after the failure of a `main` that failed. Through `fly.os.env.exit` it is reported and the exit code stays the one given to `exit`.
 - **When.** When `main` returns or ends with an unhandled `fail`, and also when the program ends through `fly.os.env.exit`. Not after a run-time trap (`error 134`, `error 2989`…) or a crash: a broken program is not walked.
+- **Static fields.** The object a static field refers to, and what that object owns or holds, lives to the end of the program by design: it is not counted, whether an initializer or the code stored it (from 0.16.0), and it is released with the rest, its `free()` included. An object reached only through an array or a collection that a static field holds is counted: a collection does not own its elements.
 - **Test suites.** A suite's generated `main` reports at its end like any program, and each `case` that leaves objects alive gets a line under its result — a warning, the case still passes (see the Testing page).
 - **Not covered.** Strings and arrays (released automatically), raw `fly.mem` blocks, structs (stack). The Fly toolchain itself (compiler, `fly-lsp`, `fly-registry`) does not delete its syntax trees yet and turns the report off for itself.
 
@@ -3214,6 +3241,8 @@ void main() {
     int total = Counter.getTotal()   // total = 1
 }
 ```
+
+Inside its class a static field is named bare (`totalCount`) or through the class (`Counter.totalCount`); elsewhere through the class. Its initializer is the field's initial value when it is a constant, and runs on the first use otherwise (see Field initializers in [§6.4](#6-4-class-members)).
 
 ### 11.4 Combining Modifiers
 

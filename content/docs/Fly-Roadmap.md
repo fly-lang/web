@@ -169,7 +169,8 @@ Done:
   multi-assignment is checked like any other write.
 - **Field initializers run**: an instance field's when the object is created,
   before any constructor; a struct's wherever a value of it is made; a static
-  field's is a constant folded into its initial value.
+  field's is a constant folded into its initial value, or runs on the first use
+  of the class's static fields.
 
 To do: no implicit conversion to `bool`, constant overflow as a
 compile-time error, and the remaining clean-ups — see the

@@ -1875,6 +1875,19 @@ the reader checks visibility, `const`, `final` and `abstract` as it does on
 source. A static field of such a class is the archive's variable: the reader
 declares it and never defines it.
 
+A static field whose initializer is not a constant is initialized on first use
+(from 0.16.0). The object that defines the class holds three variables,
+`<ns>.<T>.staticinit.done`, `.owner` and `.next`, and two routines:
+`staticinit.<ns>.<T>(err, k)`, the entry, and an internal body that runs the
+initializers in declaration order from `next` on. Every access to such a field
+reads `done` and calls the entry while it is 0 (`CodeGenClass.emitStaticGuard`,
+`emitStaticInitFns`); the entry takes the class for the calling thread, runs the
+body and marks the class done when it did not fail. A header writes such a
+field with `= 0` instead of its initializer, and the reader then checks the
+archive's `done` and calls the archive's entry. What the static fields hold is
+handed to the object heap before it counts the objects not deleted
+(`CodeGenClass.staticRootsFn`, `CodeGenModule.staticMarkFn`).
+
 The methods a header lists are exactly the ones with a slot of the class's
 method table, in the same order (from 0.16.0): a method takes a slot unless it
 is a constructor or `private`, and those two are called directly

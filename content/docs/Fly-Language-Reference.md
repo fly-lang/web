@@ -506,6 +506,8 @@ int,int minMax(const int a, const int b) {
 
 The `const` modifier on a parameter is **optional**. A `const` parameter is read-only inside the body (an input); a non-`const` parameter may be written and is the mechanism used for output parameters (including the hidden parameter generated for return values). A parameter may also declare a **default value** with `= <literal>`.
 
+A parameter without `const` that the body never writes is reported by the `missing-const` warning (from 0.16.0; see [CLI — Warnings](@/docs/Fly-CLI.md)): the callee could write the caller's variable, so a parameter it only reads belongs as `const`. `const` protects the parameter itself, so writing a field or an element through it (`p.x = 1`) is allowed and does not count as a write.
+
 **Syntax:**
 ```
 Parameters ::= Parameter ( ',' Parameter )*
@@ -3199,7 +3201,7 @@ a suite could reach what it wanted for that reason; as each check arrived in
 
 The `const` modifier marks values as immutable.
 
-> **Status:** 0.14.6 does not reject an assignment to a `const` variable or parameter; 0.14.7 does — see [Conformance](@/docs/Fly-Conformance.md). `const` protects the variable itself, not the fields of an object it refers to.
+> **Status:** an assignment to a `const` variable or parameter is rejected from v0.14.9 — see [Conformance](@/docs/Fly-Conformance.md). `const` protects the variable itself, not the fields of an object it refers to.
 
 **Examples:**
 ```fly

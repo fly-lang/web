@@ -147,7 +147,8 @@ Done:
   belongs to `new unique` (one owner) and `new shared` (reference counted), with
   `weak` references to break cycles.
 - **Warnings** (`unused-variable`, `unused-import`, `shadow`, `lossy-conversion`,
-  `non-exhaustive-switch`) with `--warnings-as-errors`; the tree builds with it.
+  `non-exhaustive-switch`, `missing-const`) with `--warnings-as-errors`; the tree
+  builds with it.
 - **Conversions**: narrowing and signed-to-unsigned need a cast, also for
   arguments; mixed signed/unsigned comparisons are errors.
 - **No `switch` fall-through**; **unambiguous precedence** — mixing `&&` with

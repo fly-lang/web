@@ -231,8 +231,9 @@ distinguish overloads.
 
 From 0.15.0 the self-hosted compiler reports unused variables and imports,
 shadowed names, integer-to-float conversions that may round, and a `switch` over
-an enum that misses values (see the CLI reference). Up to 0.14.x it emitted no
-language warning.
+an enum that misses values (see the CLI reference); from 0.16.0 also a parameter
+without `const` that the body never writes (`missing-const`). Up to 0.14.x it
+emitted no language warning.
 
 Two command-line options are accepted but have no effect yet: `--ftime-report`
 and `--mthread-model`. In 0.14.6 they are ignored silently; from 0.14.7 the

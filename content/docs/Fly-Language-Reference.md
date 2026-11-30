@@ -3042,6 +3042,29 @@ Up to 0.15.x (the v0.15.2 seed included) a `private` method was overridden
 like any other: in the example `run()` on a `Derived` returned 2, and a
 `private run()` replaced the inherited one.
 
+**An override declares `const` as the method it overrides** (from 0.16.0).
+`const` on a parameter decides how the argument travels: a `const` one by
+value, a non-`const` one by reference, since the callee may write it back into
+the caller's variable (§5.2). A call through a base class or an interface is
+built from the method it names, so each parameter of an override, or of a
+method implementing an interface method, must be `const` exactly when the
+overridden one is:
+
+```fly
+interface Sink {
+    void put(Box b)
+}
+
+class Log : Sink {
+    public void put(const Box b) {  // error: parameter 'b' differs in 'const' from
+    }                               //        the method it overrides of 'Sink'
+}
+```
+
+Up to 0.15.x (the v0.15.2 seed included) the difference was not checked: the
+override read its arguments one indirection off, a write through them was lost
+and the program could end with `invalid memory access`.
+
 **The same through a library** (from 0.16.0). A program that takes a library
 from a `-L` directory reads its header instead of its source, and gets the
 same answers. The header of a `public` class lists every field, because the

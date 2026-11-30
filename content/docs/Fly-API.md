@@ -1434,6 +1434,24 @@ Path manipulation utilities.
 import fly.os.path
 ```
 
+**Separators.** Every function writes the paths it returns with `/`, on every
+system. On Windows it also reads `\` as a separator, so a path the system gives
+(`C:\proj\app`) and one a program writes (`../greet`) are handled alike, and a
+drive (`C:/`) or a network path (`//server/share`) is a root that `..` does not
+climb above. On Linux and macOS `\` is an ordinary character of a name: `a\b`
+is one file name. Windows accepts `/` in every path.
+
+| On Windows | Gives |
+|---|---|
+| `absolute("../greet")`, working directory `C:\proj\app` | `C:/proj/greet` |
+| `normalize("C:\proj\app\..\greet")` | `C:/proj/greet` |
+| `basename("C:\proj\app")` | `app` |
+| `dirname("C:\x")` | `C:/` |
+| `rel("C:\proj", "C:\proj\app")` | `app` |
+
+Before 0.16.0 only `dirname` and `isAbsolute` read `\`, and the other functions
+took a whole `C:\proj\app` as one component.
+
 ### Composition
 
 #### `join`
@@ -1528,7 +1546,7 @@ Returns the number of path components.
 ```fly
 public byte sep()
 ```
-Returns the platform path separator byte (`/` on Unix).
+Returns the separator the functions of `fly.os.path` write: `/`, on every system.
 
 ---
 
@@ -1539,6 +1557,8 @@ Returns the platform path separator byte (`/` on Unix).
 public bool isAbsolute(const string path)
 public bool isRelative(const string path)
 ```
+A path is absolute when it starts with `/` or with a drive (`C:`, `C:/...`),
+and on Windows also with `\`.
 
 #### `isFile` / `isDir` / `isSym`
 ```fly

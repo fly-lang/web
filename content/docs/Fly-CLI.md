@@ -697,7 +697,20 @@ base class.
 
 A file is compiled with the **project** it belongs to: the directory of the
 nearest `Manifest.fly` above it, else the workspace folder the editor
-announced, else the file's own directory. From 0.16.0 the server also reads the
+announced, else the file's own directory. From 0.16.0, under a manifest, the
+server compiles a file with what the toolchain would be given to build it —
+the files with no `namespace` being one namespace, read together, a single root
+for every file made each program of a tree meet the `main` of all the others:
+
+| The file | Is compiled with |
+|---|---|
+| is under a source directory of one of the manifest's targets (`srcDirs`, the directory of its `files` or of its `path`) | the project; its default namespace is taken from that target's directories alone |
+| declares a `suite` | the project, on its own and in test mode, as `fly test` builds a suite: it reads what it imports and never another suite's file |
+| any other file — an example, a probe | the directory of its program: the nearest directory, from the file's own up to the project's, that holds a file declaring `main()`; when none does, the file's own directory |
+
+A manifest that names no target says nothing about where the sources are: every
+file below it is compiled with the project. The answer depends on the files
+alone, never on which one was opened first. From 0.16.0 the server also reads the
 library directories the project's manifest gives its targets (`libDirs`), as a
 build passes them with `-L`: a relative entry is taken from the manifest's
 directory; `@out/…` and `@fly/…` are looked for in the toolchain `fly-lsp` runs

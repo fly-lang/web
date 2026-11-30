@@ -599,6 +599,54 @@ registries of the project being built.
 Before 0.16.0 there was no field to declare a registry in, and a registry
 dependency could not be resolved.
 
+#### Building with dependencies (0.16.0)
+
+`fly build`, `fly run` and `fly test` build the dependencies of the project
+before its targets, and give them to every compile: a source imports the
+namespaces of a dependency as it imports those of the standard library.
+
+```fly
+// Manifest.fly
+Dependency[] dependencies = { new Dependency("json", "^1.0") }
+Target[] targets = { { name = "app", srcDirs = { "src" } } }
+```
+
+```fly
+// src/main.fly
+import json.parser
+
+void main() {
+    parser.parse("{}")
+}
+```
+
+```text
+$ fly build
+  wrote Lock.fly
+  dependency json 1.0.3
+  fly json
+  fly app
+```
+
+- **A dependency is a library.** Each package is built from its own manifest:
+  its library targets (`lib = "static"`, `"dynamic"` or `"both"`), all of them,
+  and none of its executables. A package with no library target stops the build:
+  `error: dependency 'json' has no library target`.
+- **Under the project's output**: `target/<profile>/deps/<name>/` holds the
+  headers and the archive of each dependency, per project and per profile.
+  Removing `target/` removes them.
+- **In order**: a package is built after the ones it depends on, and is given
+  their libraries. The dev-dependencies of the project take part in `fly test`
+  alone; those of a dependency are never built.
+- **Where a package is read from**: a path dependency where it is (a path is
+  relative to the manifest that writes it), a git or registry one in the cache.
+- **Incremental**: a dependency is built again when its sources change, and the
+  targets of the project with it; with nothing changed everything is
+  `up-to-date`.
+
+Before 0.16.0 the build did not look at the dependencies: `fly lock` resolved
+them and nothing built them.
+
 #### Versions and requirements (0.16.0)
 
 A version is of one of two kinds:
@@ -697,10 +745,14 @@ graph with **minimal version selection** and writes `Lock.fly`. Like the
 manifest it is Fly source (a class extending `fly.meta.Lockfile`), read back
 with the same parser. It is machine-generated: commit it, do not edit it.
 
-Each locked package records its name, version, source (`git+<url>` or
-`registry+<name>`), the resolved `rev`/`tag`, a checksum and its own
-dependencies. The lockfile also stores a checksum **of the manifest**, so a
-manifest edit invalidates it.
+Each locked package records its name, version, source (`git+<url>`,
+`registry+<url>` or `path+<dir>`), the resolved `rev`/`tag` and a checksum.
+The dev-dependencies are locked too. The lockfile also stores a checksum **of
+the manifest**, so a manifest edit invalidates it.
+
+`fly build`, `fly run` and `fly test` do not need `fly lock` to be run first:
+with no `Lock.fly`, or one that is no longer the lock of the manifest, they
+resolve, fetch and write it, then build.
 
 ### Build layout and incremental builds
 

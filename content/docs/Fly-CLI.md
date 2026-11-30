@@ -708,6 +708,11 @@ for every file made each program of a tree meet the `main` of all the others:
 | declares a `suite` | the project, on its own and in test mode, as `fly test` builds a suite: it reads what it imports and never another suite's file |
 | any other file — an example, a probe | the directory of its program: the nearest directory, from the file's own up to the project's, that holds a file declaring `main()`; when none does, the file's own directory |
 
+The project's `Manifest.fly` itself is read, not compiled: opened in the editor
+it is checked as `fly build` reads it — its syntax — and a valid manifest
+reports nothing (before 0.16.0 the server analysed it as a source, and a
+manifest was reported as errors).
+
 A manifest that names no target says nothing about where the sources are: every
 file below it is compiled with the project. The answer depends on the files
 alone, never on which one was opened first. From 0.16.0 the server also reads the

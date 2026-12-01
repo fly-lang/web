@@ -162,6 +162,9 @@ Done:
   every program can read its own manifest (`fly.meta.package`), and all three
   bootstrap stages are `fly build` on the repository's own manifest — the
   result is a self-contained toolchain.
+- **`fly.meta` ships with the standard library**: the manifest schema is a
+  module of `std/lib` like `fly.str`, so `import fly.meta.*` names a module the
+  installed toolchain has.
 - **`protected` is checked**: a protected member is reachable from its class and
   every class derived from it, and is written only on class methods and
   attributes; `private` and `protected` also guard static members.

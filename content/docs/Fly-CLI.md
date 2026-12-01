@@ -408,7 +408,9 @@ refuses to overwrite an existing manifest.
 
 ### Manifest schema
 
-The fields are those of `fly.meta.Manifest`, and every one is optional. Object
+The fields are those of `fly.meta.Manifest`, and every one is optional. From
+0.16.0 `fly.meta` is a module of the standard library (`std/lib/meta.fly`), so
+the toolchain ships its header in `lib/` ([API](@/docs/Fly-API.md#fly-meta)). Object
 collections are array literals of `new T(...)` with **positional** arguments,
 and trailing arguments may be omitted.
 

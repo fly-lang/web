@@ -1,6 +1,6 @@
 +++
 title = "Fly API"
-description = "Reference for the Fly standard library — fly.str, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.net, fly.targz, fly.log, fly.assert, fly.bridge — with the conventions every module follows."
+description = "Reference for the Fly standard library — fly.str, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.net, fly.targz, fly.log, fly.meta, fly.assert, fly.bridge — with the conventions every module follows."
 template = "docs-page.html"
 weight = 4
 +++
@@ -3448,6 +3448,35 @@ unhandled `fail`.
 > `--trace-calls` emits calls to them by symbol. Renaming them or changing
 > their signatures breaks the instrumentation (the compiler's CodeGenTraceSuite
 > pins the symbols).
+
+---
+
+## fly.meta
+
+The schema of a project's `Manifest.fly` (from 0.16.0 a module of the library, `std/lib/meta.fly`; before, it was compiled by its test alone and the toolchain did not ship it). A manifest is a class extending `fly.meta.Manifest` whose fields are filled with literal initialisers:
+
+```fly
+import fly.meta.*
+
+class Manifest : fly.meta.Manifest {
+    string name = "hello"
+    string version = "0.1.0"
+    Target[] targets = { new Target("hello", "src/main.fly", "") }
+}
+```
+
+The classes are data only: fields, no methods, no initialisers.
+
+| Class | Models |
+|---|---|
+| `Manifest` | the whole manifest: metadata, `registries`, `targets`, `profiles`, `dependencies`, `devDependencies` |
+| `Target` | an executable or a library: sources, output name and directory, libraries, copies, run-time paths |
+| `Profile` | a named set of build settings |
+| `Dependency` | a dependency from a registry, a git repository or a path |
+| `Registry` | a registry dependencies are fetched from (`name`, `url`) |
+| `Lockfile`, `LockedPackage` | `Lock.fly`, written by the package manager |
+
+The meaning of each field is in [The manifest](@/docs/Fly-CLI.md#manifest-schema). `fly.meta.package` is a different module: the one `fly build` generates for an executable, with the `name()`, `version()` and `description()` of its manifest.
 
 ---
 

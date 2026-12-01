@@ -213,6 +213,14 @@ the project's sources because `N` is the file's own namespace. Up to 0.15.x
 a file of `N` that used a sibling's class without `import N.C` failed with
 `unknown type 'C'`. Code the seed compiles keeps its imports.
 
+**`void` is only a return type, from 0.16.0.** `void` is written as the return
+type of a function or a method and nowhere else: a variable, a parameter, a
+field, an array element, a generic argument or one value of a multi-return
+declared `void` is an error (`'void' is not the type of a value: it is written
+only as the return type of a function or method`). Up to 0.15.x (the v0.15.2
+seed included) `void x` and `void a` compiled with only an unused-variable
+warning; the seed crashes on some of these forms instead of rejecting them.
+
 **Redeclaration versus shadowing.** Declaring a name twice in the same scope is
 an error; declaring it again in a nested block shadows the outer variable and
 is allowed.

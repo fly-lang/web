@@ -294,7 +294,7 @@ bool isActive = true
 string name = "Fly"
 ```
 
-> `void` is written as the return type of functions that do not produce a value: `void main() { … }`. A return type is **mandatory** on every function and method (see [Section 5.1](#5-1-function-declaration)).
+> `void` is written as the return type of functions that do not produce a value: `void main() { … }`. A return type is **mandatory** on every function and method (see [Section 5.1](#5-1-function-declaration)). `void` is never the type of a value: a variable, a parameter, a field, an array element, a generic argument or one value of a multi-return declared `void` is a compile error (from 0.16.0).
 
 #### 3.1.4 Numeric Conversions
 

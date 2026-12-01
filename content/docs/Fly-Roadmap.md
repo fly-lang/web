@@ -162,6 +162,8 @@ Done:
   every program can read its own manifest (`fly.meta.package`), and all three
   bootstrap stages are `fly build` on the repository's own manifest — the
   result is a self-contained toolchain.
+- **`void` is only a return type**: a variable, a parameter, a field, an array
+  element or a generic argument declared `void` is an error.
 - **The probes are suites**: the programs that check what the compiler must
   refuse, the run-time traps, the object report and the library boundary live
   in `compiler/probes`, and the suites of `compiler/test/probes` run them on

@@ -7,7 +7,7 @@ weight = 2
 
 # Compiler Internals
 
-> **Which compiler this describes.** Fly has two implementations of the same design: the C++ seed (`release/0.13.X`) and the self-hosted compiler written in Fly (`release/0.14.X`, under `compiler/lib/{ast,parser,sema,codegen}`, the driver under `compiler/driver` from 0.16.0). Sections 1–18 describe the AST and Sema model both share; class names are identical in the two (`ASTFunction`, `SemaType`, `Resolver`, …), and the C++ spellings used in the examples (`ASTExpr*`, `nullptr`, `llvm::SmallVector`) correspond to Fly class references and `fly.data.List` in the self-host. Section 19 describes the self-hosted toolchain. The checks each implementation actually enforces are listed in [Conformance](@/docs/Fly-Conformance.md); the build is described in [Building Fly](@/docs/Fly-Bootstrap.md).
+> **Which compiler this describes.** Fly has two implementations of the same design: the C++ seed (`release/0.13.X`) and the self-hosted compiler written in Fly (`release/0.14.X`, under `compiler/lib/{ast,parser,sema,codegen}`, the driver under `driver/lib` from 0.16.0). Sections 1–18 describe the AST and Sema model both share; class names are identical in the two (`ASTFunction`, `SemaType`, `Resolver`, …), and the C++ spellings used in the examples (`ASTExpr*`, `nullptr`, `llvm::SmallVector`) correspond to Fly class references and `fly.data.List` in the self-host. Section 19 describes the self-hosted toolchain. The checks each implementation actually enforces are listed in [Conformance](@/docs/Fly-Conformance.md); the build is described in [Building Fly](@/docs/Fly-Bootstrap.md).
 >
 > `ASTDeleteStmt` is documented below for completeness: the node exists in both trees, but the language has no `delete` statement and the parser never produces it.
 
@@ -1856,7 +1856,7 @@ This reference reflects the Fly compiler as of the LLVM 20 migration. It covers 
 
 This section describes the self-hosted toolchain (`release/0.14.X`): which
 libraries exist, how they are produced, how a `fly` binary finds them, and how a
-program is linked. The implementation is `compiler/driver/ToolChain.fly`
+program is linked. The implementation is `driver/lib/ToolChain.fly`
 (`compiler/lib/driver/` up to 0.15.2);
 how the libraries themselves are built during the bootstrap is described in
 [Building Fly](@/docs/Fly-Bootstrap.md).

@@ -162,6 +162,10 @@ Done:
   every program can read its own manifest (`fly.meta.package`), and all three
   bootstrap stages are `fly build` on the repository's own manifest — the
   result is a self-contained toolchain.
+- **The driver is a package beside the compiler**: `driver/lib` and
+  `driver/test` next to `compiler/lib` and `compiler/test`; `fly` is the driver
+  linked with the compiler library, the same library `fly-lsp` links, so the
+  compiler's sources are compiled once per build.
 - **`fly.meta` ships with the standard library**: the manifest schema is a
   module of `std/lib` like `fly.str`, so `import fly.meta.*` names a module the
   installed toolchain has.

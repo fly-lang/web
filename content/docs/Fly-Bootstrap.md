@@ -105,7 +105,7 @@ built: `fly build` on the repository's own `Manifest.fly`, one target at a
 time, with the profile `stage1` (`stage1-debug` when the build embeds DWARF).
 The seed's `fly build` writes `target/<profile>` below the directory it runs
 in and has no `--out-dir`, so it runs in a working copy under `.fly/bootstrap/`:
-`.fly/bootstrap/stage1/work` holds a copy of `compiler/`, `std/` and `runtime/` and of
+`.fly/bootstrap/stage1/work` holds a copy of `compiler/`, `driver/`, `std/` and `runtime/` and of
 the manifest, and the output lands in `.fly/bootstrap/stage1/work/target/<profile>`.
 Building Fly writes nothing outside `.fly/` (from 0.16.0; up to 0.15.x the
 bootstrap wrote `build/`, and stage 1 left a `target/` in the checkout). After each target the script copies the result
@@ -116,12 +116,14 @@ into `.fly/bootstrap/stage1`, where the next target finds its headers:
    (`tls-schannel` or `tls-openssl-<os>`) as separate archives.
 2. **std** — target `std`: the whole `std/lib` directory as one library and
    one `.fly.h` header per public module.
-3. **compiler** — target `fly`: the entry `Driver.fly` (the only `main()`)
-   pulls the entire compiler through its imports into **one** object, which
-   `fly build` links with std, runtime and LLVM into `.fly/bootstrap/stage1/bin/fly`.
-   The build is monolithic on purpose: as a separate static archive, the
-   compiler's generic instantiations were de-duplicated by the linker against
-   the driver's, which corrupted memory.
+3. **compiler** — target `fly`. From 0.16.0 the `fly` program is the driver
+   (`driver/lib`, whose `Driver.fly` holds the only `main()`) linked with the
+   compiler library (`compiler/lib`, target `compiler`). The seed cannot link
+   it that way: an archive it writes leaves some generic helpers undefined.
+   So stage 1 gives the seed a manifest whose `fly` target compiles both trees
+   into **one** object, which `fly build` links with std, runtime and LLVM
+   into `.fly/bootstrap/stage1/bin/fly`. That rewrite goes with the next seed
+   (fly-lang/fly#308).
 4. **std again** — the `fly` just linked runs `fly build --target std` itself
    and replaces the std in `.fly/bootstrap/stage1/lib`. The seed's build only served to
    link that compiler.
@@ -157,9 +159,10 @@ for a fast local build.
 run three times: on the root `Manifest.fly`, then in `tools/lsp` and in
 `tools/registry`, the two tools being packages of their own with their
 `Manifest.fly` and the same output directory. The root builds every target of
-its manifest — runtime, TLS archives, standard library, compiler, and the
-compiler's front end as a library (`lib/compiler`) — and the tools link those
-libraries: `fly-lsp` no longer compiles the compiler's sources a second time.
+its manifest — runtime, TLS archives, standard library, the compiler as a
+library (`lib/compiler`), and `fly`, the driver linked with that library — and
+the tools link those libraries: the compiler's sources are compiled once, for
+`fly` and `fly-lsp` alike (from 0.16.0).
 The root build also copies the LLVM pieces stage
 0 downloaded (the LLVM shared library, `ld.lld`, `lldb`, the compiler-rt
 builtins, on Windows the mingw sysroot), laid out as `bin/` and `lib/`.
@@ -174,9 +177,10 @@ guards follow (below).
 
 ### Stage 3 — the fixpoint
 
-`.fly/bootstrap/stage2/bin/fly` builds the compiler target once more, with the same
-profile, into `.fly/bootstrap/stage3` (whose `lib/` starts as a copy of stage 2's), and
-the object must be byte-identical to the one stage 2 produced. If it differs, the compiler's
+`.fly/bootstrap/stage2/bin/fly` builds the compiler library and the `fly` program once
+more, with the same profile, into `.fly/bootstrap/stage3` (whose `lib/` starts as a copy
+of stage 2's). The library archive and the driver's object must be byte-identical to the
+ones stage 2 produced. If they differ, the compiler's
 output depends on which compiler built it: a defect no suite can see, because a
 suite runs a single compiler. CI runs it on every build.
 
@@ -282,7 +286,7 @@ per-artifact build script: a single target is `fly build --target <name>`.
   stage1/          bin/fly0 (the seed, hard-linked), bin/fly, lib/, .state/gen/fly/package.fly
     work/          the copy of the sources the seed builds, and its target/stage1[-debug]/
   stage2/          bin/, lib/   ← the release; obj/ (the objects stage 3 compares), .state/ (build state)
-  stage3/          the compiler again, built by stage 2
+  stage3/          the compiler library and fly again, built by stage 2
   test/            suite binaries and probe output
 ```
 

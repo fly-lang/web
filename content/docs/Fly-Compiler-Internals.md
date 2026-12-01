@@ -40,11 +40,20 @@ deleting a pool deletes its members, the last built first.
 - The lists a node holds are its own: owning fields, or deleted by its
   `free()` when the parser handed them over.
 
+- A module cache (`ASTModuleCache`, used by `fly-lsp`) owns the modules it
+  stores, with their pools. A module replaced by a newer parse is retired, not
+  deleted: the analysis that read it may still be alive. Its owner calls
+  `dropRetired()` once that analysis is gone.
+- `fly-lsp` keeps its last analysis for navigation in an `LspRun`: the open
+  file's module, the `SemaContext` and what the context was built with. The next
+  analysis deletes it, and then the modules the cache retired.
+
 A pooled object is never `new unique` while a pool is active: the pool would
-delete it a second time. With this, `fly` deletes what it allocates, and the
-report of objects not deleted at the end of `main` is on for the compiler too.
-Up to 0.15.x nothing of this was deleted (the compiler left about 2.2 million
-objects compiling itself) and the compiler turned the report off.
+delete it a second time. With this, `fly`, `fly-lsp` and `fly-registry` delete
+what they allocate, and the report of objects not deleted at the end of `main`
+is on for them too. Up to 0.15.x nothing of this was deleted (the compiler left
+about 2.2 million objects compiling itself, `fly-lsp` about 125,000 in a short
+editor session) and the toolchain turned the report off.
 
 ## 2. AST Fundamentals
 | Component | Location | Notes |

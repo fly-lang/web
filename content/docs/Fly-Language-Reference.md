@@ -1399,7 +1399,7 @@ warning: 2 objects not deleted (32 B)
 - **When.** When `main` returns or ends with an unhandled `fail`, and also when the program ends through `fly.os.env.exit`. Not after a run-time trap (`error 134`, `error 2989`…) or a crash: a broken program is not walked.
 - **Static fields.** The object a static field refers to, and what that object owns or holds, lives to the end of the program by design: it is not counted, whether an initializer or the code stored it (from 0.16.0), and it is released with the rest, its `free()` included. An object reached only through an array or a collection that a static field holds is counted: a collection does not own its elements.
 - **Test suites.** A suite's generated `main` reports at its end like any program, and each `case` that leaves objects alive gets a line under its result — a warning, the case still passes (see the Testing page).
-- **Not covered.** Strings and arrays (released automatically), raw `fly.mem` blocks, structs (stack). From 0.16.0 the compiler (`fly`) deletes what it allocates and reports like any program; `fly-lsp` and `fly-registry` still turn the report off for themselves.
+- **Not covered.** Strings and arrays (released automatically), raw `fly.mem` blocks, structs (stack). From 0.16.0 the toolchain (`fly`, `fly-lsp`, `fly-registry`) deletes what it allocates and reports like any program.
 
 ### 6.7 Generics
 

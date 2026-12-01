@@ -21,6 +21,31 @@ This document describes every Abstract Syntax Tree (AST) construct produced by t
 
 Only after these stages does CodeGen consult the Sema graph (`CodeGen*` pointers on Sema classes are initially `nullptr`).
 
+### Who deletes the trees (from 0.16.0)
+
+The AST nodes, the Sema nodes, the symbols, the tokens and the source locations
+refer to each other in every direction: a type is used by many expressions, a
+symbol sits in several tables, a Sema node points back to its AST node. None of
+them owns another. Each one derives from `Pooled` and joins, when it is built,
+the **pool** that is active at that moment (`compiler/lib/basic/Pool.fly`);
+deleting a pool deletes its members, the last built first.
+
+- A `Parser` makes the pool of its file and hands it to the `ASTModule` it
+  returns (`ASTModule.getPool()`): whoever drops the module deletes that pool.
+  The `Frontend` deletes the pools of the files a compile parsed when the
+  compile ends; a parser whose tree is used only while it lives (`fly fmt`, the
+  manifest and lock file readers) keeps it with `keepTree` and deletes it.
+- A `SemaContext` owns the pool of one Sema run: what the resolver and the code
+  generator build joins it, and goes with the context.
+- The lists a node holds are its own: owning fields, or deleted by its
+  `free()` when the parser handed them over.
+
+A pooled object is never `new unique` while a pool is active: the pool would
+delete it a second time. With this, `fly` deletes what it allocates, and the
+report of objects not deleted at the end of `main` is on for the compiler too.
+Up to 0.15.x nothing of this was deleted (the compiler left about 2.2 million
+objects compiling itself) and the compiler turned the report off.
+
 ## 2. AST Fundamentals
 | Component | Location | Notes |
 |-----------|----------|-------|

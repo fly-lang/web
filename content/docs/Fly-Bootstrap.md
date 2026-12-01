@@ -225,15 +225,33 @@ the seed compiles that runtime and cannot lower the atomics itself.
 ## Guards
 
 Some defects are invisible to ordinary suites, which compile valid programs
-with a single compiler. Stage 2 therefore ends with dedicated guards, and
-stage 3 follows it:
+with a single compiler and run their cases inside one process. Two kinds of
+check cover them.
+
+**The probe suites** (from 0.16.0). A probe is a whole program under
+`compiler/probes/<family>/<name>/`, a directory no build reads. The suites of
+`compiler/test/probes` compile each probe with the `fly` under test, as a
+process of its own, run the program it makes, and check what only shows from
+outside. They run with the compiler's suites, at stage 1 and at stage 2:
+
+| Suite | Probes | What it catches |
+|---|---|---|
+| `SemaProbeSuite` | `sema/reject`, `sema/accept`, `sema/warn` | a compile-time check that went missing: a program that must be rejected with a specific diagnostic, an edge case that must keep compiling, the warnings a program must get. The seed judges the reject probes too; a probe it is known to accept carries a `seed-accepts.txt`. |
+| `TrapProbeSuite` | `traps` | a run-time trap that went missing: the program must stop with its exit code, message and position. |
+| `HeapProbeSuite` | `heap` | the object report at the end of `main`, compared exactly. |
+| `LibProbeSuite` | `lib` | a function a library defines that a program cannot reach through its header: each probe has a library and a program compiled apart; several libraries (`lib_<x>/`) each get a directory and a `-L`; `dyn/` is built with `--lib-dyn` next to the program; `reject_<x>/` must not compile against the libraries; `suite/` runs against them. |
+
+Up to 0.15.x these were the scripts `test_sema`, `test_traps`, `test_heap` and
+part of `test_abi`, written twice, in PowerShell and in bash, over `ci/*_probes`.
+
+**The guards.** What a suite cannot drive stays a script, at the end of
+stage 2, and stage 3 follows it:
 
 | Guard | Script | What it catches |
 |---|---|---|
 | Fixpoint | `stage3` | the compiler generating different code depending on which compiler built it. |
-| Library boundary | `test_abi` | a function the library defines that a program cannot reach through its header: each probe under `ci/lib_probes` has a library and a program, both compiled by the self-host, and the program checks every value it gets back; a probe with several libraries (`lib_<x>/`) builds each into its own directory and gives the program one `-L` per library; a library directory named `dyn/` is built with `--lib-dyn` next to the program, which links the dynamic library through `-L` and finds it there when it runs. The probes under `ci/abi_probes`, whose library is compiled by the seed (a calling-convention mismatch between two releases), are suspended in the 0.16 series: the seed spells the symbols differently, so its library does not link into a program of this tree. |
-| Leaks | `test_leaks` | an ownership defect in codegen. Each probe loops millions of times over one pattern and fails above a 20 MB peak. |
-| Semantics | `test_sema` | a compile-time check that went missing. Each probe under `ci/sema_probes` is a program that must be rejected with a specific diagnostic, or an edge case that must keep compiling. |
+| Seed library boundary | `test_abi` | a calling-convention mismatch between two releases: each probe under `ci/abi_probes` has a library compiled by the seed and a program compiled by the self-host. Suspended in the 0.16 series: the seed spells the symbols differently, so its library does not link into a program of this tree. |
+| Leaks | `test_leaks` | an ownership defect in codegen. Each probe loops millions of times over one pattern and fails above a 20 MB peak, measured from outside the program. |
 | Tools | `test_lsp`, `test_registry`, `test_tools` | the shipped companion binaries. |
 | Debugger | `test_dbg` | the bundled `lldb` starts and drives a program. |
 

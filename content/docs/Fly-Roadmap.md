@@ -162,6 +162,10 @@ Done:
   every program can read its own manifest (`fly.meta.package`), and all three
   bootstrap stages are `fly build` on the repository's own manifest — the
   result is a self-contained toolchain.
+- **The probes are suites**: the programs that check what the compiler must
+  refuse, the run-time traps, the object report and the library boundary live
+  in `compiler/probes`, and the suites of `compiler/test/probes` run them on
+  every system alike, in place of a PowerShell and a bash script each.
 - **The driver is a package beside the compiler**: `driver/lib` and
   `driver/test` next to `compiler/lib` and `compiler/test`; `fly` is the driver
   linked with the compiler library, the same library `fly-lsp` links, so the

@@ -1680,6 +1680,16 @@ void main() {
 }
 ```
 
+#### `execCaptureAll`
+```fly
+public int execCaptureAll(const string path, const pointer h, const string outPath, const string errPath)
+```
+Like `execCapture`, with the child's **stderr captured too**: stdout goes to
+`outPath` and stderr to `errPath`, each created and truncated (from 0.16.0).
+For a caller that must tell the two streams apart, such as a compiler's
+diagnostics or a program's run-time errors. Same return contract as `exec`; on
+Windows a process that crashed returns its exception code.
+
 ---
 
 ## fly.os.time

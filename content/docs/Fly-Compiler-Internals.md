@@ -30,11 +30,12 @@ them owns another. Each one derives from `Pooled` and joins, when it is built,
 the **pool** that is active at that moment (`compiler/lib/basic/Pool.fly`);
 deleting a pool deletes its members, the last built first.
 
-- A `Parser` makes the pool of its file and hands it to the `ASTModule` it
-  returns (`ASTModule.getPool()`): whoever drops the module deletes that pool.
-  The `Frontend` deletes the pools of the files a compile parsed when the
-  compile ends; a parser whose tree is used only while it lives (`fly fmt`, the
-  manifest and lock file readers) keeps it with `keepTree` and deletes it.
+- A `Parser` makes the pool of its file and gives it to the `ASTModule` it
+  returns (`ASTModule.getPool()`), but keeps deleting it itself: the tree goes
+  with the parser (`fly fmt`, the lock file reader, a test). A caller that
+  keeps the module past the parser takes the tree with `takeTree(m)`, and then
+  deletes `m.getPool()` itself: the `Frontend` when the compile ends, a module
+  cache, the manifest reader, `fly-lsp`.
 - A `SemaContext` owns the pool of one Sema run: what the resolver and the code
   generator build joins it, and goes with the context.
 - The lists a node holds are its own: owning fields, or deleted by its
@@ -47,6 +48,10 @@ deleting a pool deletes its members, the last built first.
 - `fly-lsp` keeps its last analysis for navigation in an `LspRun`: the open
   file's module, the `SemaContext` and what the context was built with. The next
   analysis deletes it, and then the modules the cache retired.
+
+Code that builds nodes or symbols by hand, outside a parse or a Sema run (a
+test case), opens a pool for the time it needs them: `Pool scope = openPool()`
+(an owner: the pool goes, with its members, at the end of the block).
 
 A pooled object is never `new unique` while a pool is active: the pool would
 delete it a second time. With this, `fly`, `fly-lsp` and `fly-registry` delete

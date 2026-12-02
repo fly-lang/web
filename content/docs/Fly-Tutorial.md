@@ -370,8 +370,23 @@ void main() {
 class releases what it owns, such as a container's buffer — then releases the
 object and sets `x` to `null`. A `new` that is never deleted is reported at the
 end of `main`: leaving the scope releases nothing, and neither does a failure.
-`delete` does not release the object's fields: its `free()` deletes them. Using a
-reference after `delete` stops on the null-reference check.
+`delete` does not release the object's fields: the class's destructor
+`-ClassName()` deletes them, and `delete` runs it (then the base classes'
+destructors). Using a reference after `delete` stops on the null-reference check.
+
+```fly
+class Bag {
+    List<int> items
+
+    public Bag() {
+        this.items = new List<int>()
+    }
+
+    -Bag() {
+        delete this.items
+    }
+}
+```
 
 ---
 

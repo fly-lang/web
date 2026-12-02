@@ -896,6 +896,22 @@ Classes can contain fields (attributes) and methods.
 
 **Constructors** are methods whose name is **exactly the class name** and which declare **no return type**. They are the one exception to the mandatory-return-type rule and run when the object is created with `new` (see [§6.5](#6-5-object-creation)).
 
+**Destructors** (from 0.16.0) are written `-ClassName()`: a dash and exactly the class name, no parameters, no return type and no modifier. A class has at most one, and only a class has one (not a struct, an interface or an enum). `delete x` runs it, never a call: it holds the logic that deletes the objects the class owns (see [Destructors](#destructors-classname)).
+
+```fly
+public class Tree {
+    Node root
+
+    public Tree() {
+        this.root = new Node()
+    }
+
+    -Tree() {
+        delete this.root
+    }
+}
+```
+
 **`this`** is available inside any instance method and refers to the current object. Use `this.field` to access members.
 
 **In a constructor `this` is only a receiver** (from 0.16.0). In a constructor, and in an instance field initializer, `this` may be used to read or set a field and to call a method — `this.x`, `this.x = v`, `this.m()` — and nothing else. The object is not complete yet, and a constructor that fails releases it (see [A `new` that fails](#class-heap-allocated-released-with-delete)), so a copy of `this` kept elsewhere would point at released memory. Any other use is a compile error, `'this' can only be a receiver (this.x, this.m()) in a constructor or a field initializer`: assigned (`Reg.last = this`, `Node self = this`), passed as an argument (`list.add(this)`, `f(this)`), placed in an array value (`{this}`), compared. As the object of a `fail` it has an error of its own (see [Fail Statement](#9-7-2-fail-statement)). In every other method `this` is an ordinary value. A program that registers a new object does it after the `new`, where the object is complete:
@@ -1020,17 +1036,17 @@ void process() {
 A `new` on a `class` allocates on the **heap** — from 0.16.0 the runtime's own **object heap**, which knows every live object (see [Objects never deleted](#objects-never-deleted-the-report-at-the-end-of-main) below); up to 0.15.x the system `malloc`. The object belongs to the program until **`delete x`** releases it, which:
 
 1. does nothing when `x` is `null`;
-2. calls the class's `free()` method, when it declares one with no parameters (its own or inherited) — that is where a class releases what it owns: the objects in its fields, a buffer;
+2. runs the **destructor** of the object's class, then those of its base classes (from 0.16.0, see [Destructors](#destructors-classname)) — that is where a class releases what it owns: the objects in its fields, a buffer. A class with no destructor in its hierarchy has its `free()` method called instead, when it declares one with no parameters (its own or inherited), as up to 0.15.x;
 3. releases the object itself. Steps 2 and 3 follow the class the object was created with, not the type of `x` (from 0.16.0);
 4. sets `x` to `null`, so a second `delete x` is harmless and a later use of `x` stops on the null-reference trap instead of reading freed memory.
 
-`delete` never releases the object's fields by itself: the class's `free()` deletes them, or the caller does before the `delete` (from 0.16.0; up to 0.15.x the fields filled with `new unique`, `new shared` or `weak` went with the object).
+`delete` never releases the object's fields by itself: the class's destructor (or `free()`) deletes them, or the caller does before the `delete` (from 0.16.0; up to 0.15.x the fields filled with `new unique`, `new shared` or `weak` went with the object).
 
 Deleting through **another** reference an object that is already gone — `Node b = a`, `delete a`, `delete b` — stops the program (from 0.16.0): `error 134: double delete of a 'Node' at main.fly:4:5`, exit code 134. The object heap no longer counts the object as live, so the second `delete` is caught before it runs anything.
 
 The target must be a variable, a parameter or a field holding a class or interface reference; it cannot be `this`, a `struct` or a `const` variable.
 
-**A `new` that fails.** When a field initializer, a constructor argument or the constructor itself fails, the object is only half built. From 0.16.0 the `new` gives its memory back before the failure goes on. The class's `free()` does **not** run: the object was never built. Its fields are not released either: a constructor that fails after it set one deletes it itself, before the `fail`. Up to 0.15.x the object was left behind. A constructor cannot hand `this` to the error (`fail 1, this` is a compile error, see [Fail Statement](#9-7-2-fail-statement)); when a method it calls does, the object travels in the error instead, and the `handle` that consumes the failure deletes it. An element of a sized array that fails stops the declaration the same way (see [Arrays](#arrays-reference-counted-freed-automatically)); with more than one dimension the rows already built go too, the last one first, each from its last element.
+**A `new` that fails.** When a field initializer, a constructor argument or the constructor itself fails, the object is only half built. From 0.16.0 the `new` gives its memory back before the failure goes on. Its destructor (or `free()`) does **not** run: the object was never built. Its fields are not released either: a constructor that fails after it set one deletes it itself, before the `fail`. Up to 0.15.x the object was left behind. A constructor cannot hand `this` to the error (`fail 1, this` is a compile error, see [Fail Statement](#9-7-2-fail-statement)); when a method it calls does, the object travels in the error instead, and the `handle` that consumes the failure deletes it. An element of a sized array that fails stops the declaration the same way (see [Arrays](#arrays-reference-counted-freed-automatically)); with more than one dimension the rows already built go too, the last one first, each from its last element.
 
 ```fly
 public class Box {
@@ -1044,20 +1060,20 @@ public class Box {
         }
     }
 
-    public void free() {
+    -Box() {
         delete this.inner
     }
 }
 ```
 
-**A `free()` that fails.** `free()` may fail like any method (a `fail`, a failing call, an index out of range), and from 0.16.0 that is an ordinary failure, checked and propagated: a `handle` catches it, or `main` reports it and exits with its code. Up to 0.15.x it was not checked after `delete`, and it was dropped during a cleanup.
+**A destructor or `free()` that fails.** A destructor or `free()` may fail like any method (a `fail`, a failing call, an index out of range), and from 0.16.0 that is an ordinary failure, checked and propagated: a `handle` catches it, or `main` reports it and exits with its code. Up to 0.15.x it was not checked after `delete`, and it was dropped during a cleanup.
 
-- **`delete x`:** the object is still released and `x` set to `null`; then the failure goes on from the `delete`, as from a failing call. The statement after it does not run.
+- **`delete x`:** the base destructors still run, the object is still released and `x` set to `null`; then the failure goes on from the `delete`, as from a failing call. The statement after it does not run. When a base destructor fails too, the first failure is the `delete`'s and the later one is attached to it.
 - **The release at the end of `main`** of the objects never deleted (see [below](#objects-never-deleted-the-report-at-the-end-of-main)): when `main` ended cleanly, the first `free()` that fails is reported like an unhandled failure and sets the exit code; the other objects are still released.
 - **Two failures at once.** A `free()` that fails while another failure is already in flight — the deletion of the elements already built of a sized array that failed, the release at the end of a `main` that failed — does not replace it. The **first** failure stays the failure (its code, its message, its object, the exit code); each later one is **attached** to it, like Java's suppressed exceptions. Nothing is dropped and nothing is overwritten. Unhandled, `main` reports the first failure and then each attached one, in order (`  also: error 43: free`); a `handle` that consumes the failure consumes the attached ones too (their messages freed, their objects deleted).
 - **The error's object:** when a `handle` (or `main`) deletes the object of a `fail …, obj` and its `free()` fails, that is a new failure, starting after the `handle` as if a statement there had failed.
 
-A `free()` that fails does not stop the release of its object, nor that of the other objects released with it.
+A destructor or `free()` that fails does not stop the release of its object, nor that of the other objects released with it.
 
 ```fly
 import fly.data.List
@@ -1093,7 +1109,7 @@ From 0.16.0 every object is created with `new` and released by an explicit `dele
   }
   ```
 
-- **Fields.** An object's fields are the class's to release: its `free()` deletes them (and calls `super.free()` when a base class has fields of its own), or the caller deletes them before the `delete`. A class may hold a field of its own type, so a linked list is released node by node by its `free()`.
+- **Fields.** An object's fields are the class's to release: its destructor deletes them (the base classes' destructors run after it by themselves), or the caller deletes them before the `delete`. A class may hold a field of its own type, so a linked list is released node by node by its destructor.
 
   ```fly
   public class Box {
@@ -1103,20 +1119,20 @@ From 0.16.0 every object is created with `new` and released by an explicit `dele
           this.inner = new Res()
       }
 
-      public void free() {
+      -Box() {
           delete this.inner
       }
   }
 
   void main() {
       Box b = new Box()
-      delete b   // ← Box.free() deletes b.inner, then the Box goes
+      delete b   // ← -Box() deletes b.inner, then the Box goes
   }
   ```
 
 - **Returned objects.** A function that returns an object hands it to the caller, which deletes it; a function that returns a value computed from its objects computes it first, then deletes them, then returns the value.
 
-**Destruction follows the real class.** An object is destroyed as the class it was created with, whatever the type of the reference that lets it go: `delete` through a base class or an interface runs the `free()` of the object's own class (its own or the one it inherits). A base class's `free()` is not called on top of a subclass's: an override that needs it calls `super.free()`.
+**Destruction follows the real class.** An object is destroyed as the class it was created with, whatever the type of the reference that lets it go: `delete` through a base class or an interface runs the destructor of the object's own class, then those of its bases.
 
 ```fly
 public class Shape {
@@ -1129,14 +1145,54 @@ public class Poly : Shape {
         this.points = new Res()   // a field only Poly declares
     }
 
-    public void free() {
+    -Poly() {
         delete this.points
     }
 }
 
 void main() {
     Shape s = new Poly()
-    delete s   // ← Poly.free() deletes s.points, then the Poly goes
+    delete s   // ← -Poly() deletes s.points, then the Poly goes
+}
+```
+
+#### Destructors: `-ClassName()`
+
+From 0.16.0 a class releases what it owns in its **destructor**, `-ClassName()` (fly-lang/fly#322): a member written like a constructor, with a dash before the class name.
+
+- **Shape.** Exactly the class name after the dash, no parameters, no return type, no modifier (`public`, `private` or `protected` on it is an error: every `delete` can run it). A class has at most one. A struct, an interface or an enum has none. Each of these is a compile-time error: `destructor '-Res': a destructor takes no parameters`.
+- **Only `delete` runs it.** It is never called (`x.-Tree()` does not exist). `delete x` runs the destructor of the object's dynamic class through the release entry of its method table, then frees the object: no cost beyond the call.
+- **The base classes.** After its own body, a destructor runs its base class's destructor, and so on up the hierarchy: derived first, base last. A class without a destructor whose base has one runs the base's. A base destructor is never called by hand.
+- **A destructor that fails** is a failure of the `delete` (see [A destructor or `free()` that fails](#class-heap-allocated-released-with-delete)): the base destructors still run and the object is still freed.
+- **A `new` that fails** runs no destructor: the object was never complete.
+- **Objects left at the end of `main`** run no destructor: the release at the end of `main` frees their memory only (see [below](#objects-never-deleted-the-report-at-the-end-of-main)).
+- **Libraries.** A library's header declares the destructor (`-Tree()`), so a program deletes the library's objects with the library's logic, and a subclass it declares runs its own destructor, then the library's.
+- **`free()`.** Up to 0.15.x `delete` called the class's `free()` method. In 0.16.x it still does, for a class with no destructor in its hierarchy: the toolchain itself is still built by the v0.15.2 seed, which knows `free()` and not destructors. A class that has a destructor has its `free()` ignored by `delete`; `free` becomes an ordinary method name once the toolchain moves to destructors.
+
+```fly
+public class Base {
+    Res a
+
+    public Base() {
+        this.a = new Res()
+    }
+
+    -Base() {
+        delete this.a          // runs second
+    }
+}
+
+public class Leaf : Base {
+    Res b
+
+    public Leaf() {
+        super()
+        this.b = new Res()
+    }
+
+    -Leaf() {
+        delete this.b          // runs first; -Base() follows by itself
+    }
 }
 ```
 
@@ -1283,7 +1339,7 @@ String **literals** inside an array literal are unaffected: they are stored as p
 | Expression | Memory | Reclaimed by |
 |---|---|---|
 | `struct S = new S()` | stack (alloca) | automatic at scope exit |
-| `class C = new C()` | heap (the object heap) | `delete x` (calls `free()`, releases, sets `x` to null); never deleted, it is reported and released at the end of `main` |
+| `class C = new C()` | heap (the object heap) | `delete x` (runs the destructor, releases, sets `x` to null); never deleted, it is reported and released at the end of `main` |
 | `string s = …` (non-const, initialized) | heap | automatic at scope exit; reassignment frees the old buffer |
 | `const string s = …` | static/null | nothing to free |
 | `int[] xs = …` / `int[3] xs` | heap, `[refcount \| elements]` | reference counted: released at scope exit, freed when the last owner goes |
@@ -1313,7 +1369,7 @@ warning: 2 objects not deleted (32 B)
 ```
 
 - The count includes the objects a leaked object refers to through its fields, when nothing deleted them either. A generic class is named with its type arguments (`fly.data.List<string>`); a class compiled by an earlier release (a package built with 0.15.x) has no type information and is counted as `(a class built by an earlier compiler)`.
-- **Release.** Each leaked object is then released as `delete` would: its `free()` runs, then the object goes. An object is released before the objects its fields refer to, so a `free()` still finds them (and may delete them); objects that refer to each other are released once each. A `BufWriter` nobody closed writes out its buffered bytes. A `free()` that fails here is reported after the list: as `error <code>: <message>`, which sets the exit code, when `main` ended cleanly; as `  also: error …` after the failure of a `main` that failed. Through `fly.os.env.exit` it is reported and the exit code stays the one given to `exit`.
+- **Release.** Each leaked object is then released: the memory goes, and its destructor does **not** run (from 0.16.0); a class without a destructor in its hierarchy has its `free()` run, as `delete` would. An object is released before the objects its fields refer to, so a `free()` still finds them (and may delete them); objects that refer to each other are released once each. A `BufWriter` nobody closed writes out its buffered bytes. A `free()` that fails here is reported after the list: as `error <code>: <message>`, which sets the exit code, when `main` ended cleanly; as `  also: error …` after the failure of a `main` that failed. Through `fly.os.env.exit` it is reported and the exit code stays the one given to `exit`.
 - **When.** When `main` returns or ends with an unhandled `fail`, and also when the program ends through `fly.os.env.exit`. Not after a run-time trap (`error 134`, `error 2989`…) or a crash: a broken program is not walked.
 - **Static fields.** The object a static field refers to, and the objects reached from it through fields, live to the end of the program by design: it is not counted, whether an initializer or the code stored it (from 0.16.0), and it is released with the rest, its `free()` included. An object reached only through an array or a collection that a static field holds is counted: a collection does not own its elements.
 - **Test suites.** A suite's generated `main` reports at its end like any program, and each `case` that leaves objects alive gets a line under its result — a warning, the case still passes (see the Testing page).
@@ -3365,8 +3421,8 @@ Param           ::= [ Modifiers ] Type Identifier [ '=' Value ]
 
 Notes:
 - `ReturnType` is **mandatory** (use `void` for no value). Constructors — a
-  method named like its class — and interface methods are the only declarations
-  that omit it.
+  method named like its class —, destructors (`-ClassName()`, from 0.16.0) and
+  interface methods are the only declarations that omit it.
 - A class may list **one or more** base types after `:` (a base struct and/or
   interfaces). Structs extend only structs, interfaces extend only interfaces,
   and enums cannot extend anything.

@@ -837,8 +837,15 @@ Each target, and each suite of `fly test`, gets a **fingerprint** under
 `<outdir>/.state/<key>.fp` (`.fly/test/.state/x/FooSuite.fp` for a suite): a hash of
 its sources (every source root, staged files and the package module included;
 for a suite, every source of the project),
-its flags, the package's name and version, the lockfile and the compiler's own
-identity — content hashes only, never mtimes. A target whose fingerprint is unchanged is skipped;
+its flags, the package's name and version, the lockfile, the compiler's own
+identity (its version, size and modification time) and, from 0.16.0, the files of
+its `libDirs` (fly-lang/fly#310): each file there (archives, libraries, headers) with its size and
+modification time, as the build left them. A library
+rebuilt since — by another target of the manifest, built alone with `--target` —
+links the target again; a file that appeared later does not, and neither does what
+the manifest's `copy` targets put there. Up to 0.15.x only the directory names
+counted, and the target kept the old library. The sources count by their content
+hash. A target whose fingerprint is unchanged is skipped;
 `--force` rebuilds regardless. Because debug and release have separate output
 directories, their fingerprints cannot collide.
 

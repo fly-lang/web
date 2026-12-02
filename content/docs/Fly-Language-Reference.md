@@ -302,6 +302,14 @@ A number converts **implicitly** only where no value can be lost: into a type
 that holds every value of the source type. Everything else needs an explicit
 cast, `(T)expr`, which truncates (integers) or rounds toward zero (float to int).
 
+A cast from `float` or `double` to an integer type **fails** (from 0.16.0) when the
+value has no integer of that type to round to: out of its range, or NaN.
+`(int)1.0e20` fails with the code `2991` and `conversion out of range at
+main.fly:4:12`, like an index out of range (a `handle` catches it). `(int)2.9` is
+`2`, `(int)-2147483648.5` is the minimum `int`, `(uint)-0.5` is `0`. Up to
+0.15.x the result was undefined: the minimum `int` at `-O0`, whatever the
+optimizer derived above it.
+
 | Conversion | Implicit? |
 |---|---|
 | widening: `int → long`, `int → double`, `float → double`, `byte → int` | yes |
@@ -1631,7 +1639,7 @@ int y = k[x - 5]    // the index is an ordinary expression
 
 **Both forms are bounds-checked at run time**, and on both sides: the index is compared against the array's `size` field and must satisfy `0 <= i < size`. A negative index is caught as surely as one past the end — the check is signed precisely so it can be.
 
-An out-of-range access **fails** with the dedicated error code `2989` (`0x0BAD`), which behaves like any other `fail`: it propagates to the caller, sets the exit code of `main`, and can be intercepted with `handle`. Its message says where: uncaught, the program prints `error 2989: index out of range at main.fly:4:5`.
+An out-of-range access **fails** with the dedicated error code `2989` (`0x0BAD`; a shift count out of range fails with `2990`, a conversion from a floating-point value out of range with `2991`, from 0.16.0), which behaves like any other `fail`: it propagates to the caller, sets the exit code of `main`, and can be intercepted with `handle`. Its message says where: uncaught, the program prints `error 2989: index out of range at main.fly:4:5`.
 
 > **Reading the code from a shell.** `main` returns 2989 on every platform, but POSIX passes only the low 8 bits of a process status through `wait()`, so a Unix shell reports `173`. Windows preserves the full value. Intercepting with `handle` — below — is unaffected and is the portable way to inspect the code.
 
@@ -1760,6 +1768,13 @@ m ^ n           // bitwise XOR
 p << 2          // left shift
 q >> 1          // right shift
 ```
+
+A shift count must be at least 0 and less than the width of the type (32 for an
+`int`): `1 << 32` and `1 << -1` **fail** (from 0.16.0) with the code `2990` and
+`shift count out of range at main.fly:4:12`, like an index out of range (a
+`handle` catches it). `>>` is arithmetic on a signed type (`-8 >> 1` is `-4`) and
+logical on an unsigned one. Up to 0.15.x the result was undefined: the CPU's
+masked count at `-O0` (`1 << 40` was `256`), whatever the optimizer derived above it.
 
 ### 8.4 Assignment Expressions
 

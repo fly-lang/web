@@ -1050,6 +1050,12 @@ A `new` on a `class` allocates on the **heap** — from 0.16.0 the runtime's own
 
 `delete` never releases the object's fields by itself: the class's destructor (or `free()`) deletes them, or the caller does before the `delete` (from 0.16.0; up to 0.15.x the fields filled with `new unique`, `new shared` or `weak` went with the object).
 
+**Another reference to a deleted object** (`Node b = a`, `delete a`, then `b`) is not `null`, and using it is an error the program must not make. From 0.16.0 the object heap limits what it can do (fly-lang/fly#314):
+
+- **A method call** through it stops the program: `delete` gives the object its class's *dead* method table, and every entry stops with `error 134: use of a deleted 'Node'` (exit code 134), also through an interface. Up to 0.15.x the call followed freed memory as the method table.
+- **A field** read or written through it is not checked: it reads what the object held, or writes into the freed slot. A freed slot is only ever reused by an object of the **same class**, so it can reach an object of its own class, never one of another: no `Account` is reached through a deleted `Box`. Up to 0.15.x a slot went to the next object of the same size, of any class. The heap keeps none of its own data in a freed slot either.
+- These cost nothing on a call or a field access: one store at each `delete`, and the memory of keeping each class's spans apart (about 1% for the compiler compiling itself).
+
 Deleting through **another** reference an object that is already gone — `Node b = a`, `delete a`, `delete b` — stops the program (from 0.16.0): `error 134: double delete of a 'Node' at main.fly:4:5`, exit code 134. The object heap no longer counts the object as live, so the second `delete` is caught before it runs anything.
 
 The target must be a variable, a parameter or a field holding a class or interface reference; it cannot be `this`, a `struct` or a `const` variable.

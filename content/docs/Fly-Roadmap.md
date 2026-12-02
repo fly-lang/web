@@ -143,9 +143,10 @@ Done:
   position; an index out of range fails with its position; an access through a
   raw pointer that points nowhere and a stack overflow print what happened
   before the system ends the program.
-- **Deterministic release**: a plain `new` requires `delete`; automatic release
-  belongs to `new unique` (one owner) and `new shared` (reference counted), with
-  `weak` references to break cycles.
+- **Deterministic release**: `new` requires `delete`, written by the program;
+  nothing is released at the end of a scope or on a failure, and `free()`
+  releases a class's fields. `new unique`, `new shared` and `weak` were removed
+  (fly-lang/fly#321): they cost at run time in every program.
 - **Warnings** (`unused-variable`, `unused-import`, `shadow`, `lossy-conversion`,
   `non-exhaustive-switch`, `missing-const`) with `--warnings-as-errors`; the tree
   builds with it.

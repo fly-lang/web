@@ -1017,46 +1017,47 @@ void process() {
 
 #### Class: heap-allocated, released with `delete`
 
-A `new` on a `class` allocates on the **heap** — from 0.16.0 the runtime's own **object heap**, which knows every live object (see [Objects never deleted](#objects-never-deleted-the-report-at-the-end-of-main) below); up to 0.15.x the system `malloc`. From 0.15.0 the object is released with **`delete x`**, which:
+A `new` on a `class` allocates on the **heap** — from 0.16.0 the runtime's own **object heap**, which knows every live object (see [Objects never deleted](#objects-never-deleted-the-report-at-the-end-of-main) below); up to 0.15.x the system `malloc`. The object belongs to the program until **`delete x`** releases it, which:
 
 1. does nothing when `x` is `null`;
-2. calls the class's `free()` method, when it declares one with no parameters (its own or inherited) — that is where a class releases what it owns, such as a buffer;
-3. releases the object's owning, holding and weak fields (see below), then the object itself. Steps 2 and 3 follow the class the object was created with, not the type of `x` (from 0.16.0);
+2. calls the class's `free()` method, when it declares one with no parameters (its own or inherited) — that is where a class releases what it owns: the objects in its fields, a buffer;
+3. releases the object itself. Steps 2 and 3 follow the class the object was created with, not the type of `x` (from 0.16.0);
 4. sets `x` to `null`, so a second `delete x` is harmless and a later use of `x` stops on the null-reference trap instead of reading freed memory.
+
+`delete` never releases the object's fields by itself: the class's `free()` deletes them, or the caller does before the `delete` (from 0.16.0; up to 0.15.x the fields filled with `new unique`, `new shared` or `weak` went with the object).
 
 Deleting through **another** reference an object that is already gone — `Node b = a`, `delete a`, `delete b` — stops the program (from 0.16.0): `error 134: double delete of a 'Node' at main.fly:4:5`, exit code 134. The object heap no longer counts the object as live, so the second `delete` is caught before it runs anything.
 
 The target must be a variable, a parameter or a field holding a class or interface reference; it cannot be `this`, a `struct` or a `const` variable.
 
-**A `new` that fails.** When a field initializer, a constructor argument or the constructor itself fails, the object is only half built. From 0.16.0 the `new` releases it before the failure goes on: the owning, holding and weak fields already set (those the constructor never reached are still `null`), then its memory — for `new`, `new unique` and `new shared` alike. The class's `free()` does **not** run: the object was never built. Nothing is left for the report at the end of `main`. Up to 0.15.x the object was left behind. A constructor cannot hand `this` to the error (`fail 1, this` is a compile error, see [Fail Statement](#9-7-2-fail-statement)); when a method it calls does, the object travels in the error instead, and the `handle` that consumes the failure deletes it. An element of a sized array that fails stops the declaration the same way (see [Arrays](#arrays-reference-counted-freed-automatically)); with more than one dimension the rows already built go too, the last one first, each from its last element.
+**A `new` that fails.** When a field initializer, a constructor argument or the constructor itself fails, the object is only half built. From 0.16.0 the `new` gives its memory back before the failure goes on. The class's `free()` does **not** run: the object was never built. Its fields are not released either: a constructor that fails after it set one deletes it itself, before the `fail`. Up to 0.15.x the object was left behind. A constructor cannot hand `this` to the error (`fail 1, this` is a compile error, see [Fail Statement](#9-7-2-fail-statement)); when a method it calls does, the object travels in the error instead, and the `handle` that consumes the failure deletes it. An element of a sized array that fails stops the declaration the same way (see [Arrays](#arrays-reference-counted-freed-automatically)); with more than one dimension the rows already built go too, the last one first, each from its last element.
+
+```fly
+public class Box {
+    Res inner
+
+    public Box(const bool bad) {
+        this.inner = new Res()
+        if bad {
+            delete this.inner      // nothing else releases it
+            fail 1, "bad box"
+        }
+    }
+
+    public void free() {
+        delete this.inner
+    }
+}
+```
 
 **A `free()` that fails.** `free()` may fail like any method (a `fail`, a failing call, an index out of range), and from 0.16.0 that is an ordinary failure, checked and propagated: a `handle` catches it, or `main` reports it and exits with its code. Up to 0.15.x it was not checked after `delete`, and it was dropped during a cleanup.
 
 - **`delete x`:** the object is still released and `x` set to `null`; then the failure goes on from the `delete`, as from a failing call. The statement after it does not run.
-- **The automatic releases:** the end of a `new unique` scope, the last `new shared` holder going away, the reassignment of an owner or a holder, a `break` or `continue` leaving a scope. With no failure in flight, the failure of `free()` is the failure at that point, as if a call there had failed.
 - **The release at the end of `main`** of the objects never deleted (see [below](#objects-never-deleted-the-report-at-the-end-of-main)): when `main` ended cleanly, the first `free()` that fails is reported like an unhandled failure and sets the exit code; the other objects are still released.
-- **Two failures at once.** A `free()` that fails while another failure is already in flight — the cleanup of a `new` or of a sized array that failed, the scopes released by a failing `return` or by a failure leaving a `handle`, the release at the end of a `main` that failed — does not replace it. The **first** failure stays the failure (its code, its message, its object, the exit code); each later one is **attached** to it, like Java's suppressed exceptions. Nothing is dropped and nothing is overwritten. Unhandled, `main` reports the first failure and then each attached one, in order; a `handle` that consumes the failure consumes the attached ones too (their messages freed, their objects deleted).
+- **Two failures at once.** A `free()` that fails while another failure is already in flight — the deletion of the elements already built of a sized array that failed, the release at the end of a `main` that failed — does not replace it. The **first** failure stays the failure (its code, its message, its object, the exit code); each later one is **attached** to it, like Java's suppressed exceptions. Nothing is dropped and nothing is overwritten. Unhandled, `main` reports the first failure and then each attached one, in order (`  also: error 43: free`); a `handle` that consumes the failure consumes the attached ones too (their messages freed, their objects deleted).
 - **The error's object:** when a `handle` (or `main`) deletes the object of a `fail …, obj` and its `free()` fails, that is a new failure, starting after the `handle` as if a statement there had failed.
 
-Every release still runs: a `free()` that fails does not stop the release of the object's fields, nor that of the other locals of the scope.
-
-```fly
-int compute() {
-    Res r = new unique Res()     // r's free() fails with 43, "free"
-    fail 50, "compute"
-}
-
-void main() {
-    int v = compute()
-}
-```
-
-```
-error 50: compute
-  also: error 43: free
-```
-
-The exit code is 50. Up to 0.15.x the 43 overwrote the 50.
+A `free()` that fails does not stop the release of its object, nor that of the other objects released with it.
 
 ```fly
 import fly.data.List
@@ -1070,72 +1071,52 @@ void main() {
 }
 ```
 
-#### `new unique`: one owner, released at the end of its scope
+#### Releasing is written by the program
 
-From 0.15.0 a class instance can be created with **`new unique`**. The variable it
-initializes **owns** the object, and the compiler deletes it (as `delete` does:
-`free()`, release, null) when that variable's scope ends — on every exit, `return`,
-`fail` and `break` included. Nothing is written by hand and nothing leaks.
+From 0.16.0 every object is created with `new` and released by an explicit `delete`, and nothing else releases it: not the end of a scope, not a `return`, `break` or `continue`, not a failure. What costs nothing at run time is what the program writes (fly-lang/fly#321).
 
-```fly
-void process() {
-    Res r = new unique Res()   // r owns the object
-    use(r)                     // passing it to a call only LENDS it
-}                              // ← r deleted here
+- **Locals.** A function deletes its objects before it leaves, on every path that must release them. A failure that propagates out of a function does **not** delete its locals: a function that must release them catches the failure with `handle`, deletes, and fails again.
 
-Res make() {
-    Res r = new unique Res()
-    return r                   // the object MOVES to the caller, not deleted
-}
-```
+  ```fly
+  int compute() {
+      Res r = new Res()
+      int v = 0
+      handle {
+          v = step(r)            // may fail
+      }
+      bool failed = error
+      delete r
+      if failed {
+          fail 50, "compute"
+      }
+      return v
+  }
+  ```
 
-The owner can **move** the object, and the source is then left `null` (a later use
-stops on the null-reference trap):
+- **Fields.** An object's fields are the class's to release: its `free()` deletes them (and calls `super.free()` when a base class has fields of its own), or the caller deletes them before the `delete`. A class may hold a field of its own type, so a linked list is released node by node by its `free()`.
 
-- into a new declaration: `Res b = a` — `b` now owns it;
-- into another owner: `b = a` deletes what `b` held, then `b` owns the object;
-- out of the function: `return a` — the caller receives it, and the variable that
-  takes the result (`Res m = make()`) **owns** it.
+  ```fly
+  public class Box {
+      Res inner
 
-An owner can also be **reassigned**: `a = new unique Res()`, `a = b` (another owner)
-or `a = make()` (an owned result) first delete what `a` held; `a = null` just deletes
-it. An owner takes nothing else — a plain `new` object or a borrowed reference would
-be deleted by someone who does not own it.
+      public Box() {
+          this.inner = new Res()
+      }
 
-**Owning fields.** A field that a method fills with `this.f = new unique C()` or with
-an owner (`this.f = x`) is an **owning field**: when the object is deleted — by
-`delete`, or because its own owner's scope ended — the compiler first calls the
-class's `free()`, then deletes every owning field, then releases the object. Assigning
-an owning field deletes what it held, exactly like an owner variable. **Reading** an
-owning field only **borrows** (`Res r = this.inner`, `return this.inner`): the field
-keeps the object. A class may own a field of its own type, so a linked list built
-with `new unique` nodes is deleted node by node.
+      public void free() {
+          delete this.inner
+      }
+  }
 
-```fly
-public class Box {
-    Res inner
-    public Box() {
-        this.inner = new unique Res()   // inner is an owning field
-    }
-}
+  void main() {
+      Box b = new Box()
+      delete b   // ← Box.free() deletes b.inner, then the Box goes
+  }
+  ```
 
-void main() {
-    Box b = new unique Box()
-}   // ← b deleted: Box.free() (if any), then b.inner, then the Box
-```
+- **Returned objects.** A function that returns an object hands it to the caller, which deletes it; a function that returns a value computed from its objects computes it first, then deletes them, then returns the value.
 
-`new unique` must initialize a declaration or be assigned to an owner, and an owner
-moves only into another owner, a new declaration or a return — never into a plain
-variable: those are compile-time errors. A
-`struct` cannot be `new unique` (it is already a value on the stack).
-
-**Destruction follows the real class.** An object is destroyed as the class it was
-created with, whatever the type of the reference that lets it go: `delete` through a
-base class or an interface, the end of a `new unique` owner's scope and the last
-`new shared` holder all run the `free()` of the object's own class (its own or the one
-it inherits) and release every owning, holding and weak field that class has, bases'
-fields included. A base class's `free()` is not called on top of a subclass's:
-an override that needs it calls `super.free()`.
+**Destruction follows the real class.** An object is destroyed as the class it was created with, whatever the type of the reference that lets it go: `delete` through a base class or an interface runs the `free()` of the object's own class (its own or the one it inherits). A base class's `free()` is not called on top of a subclass's: an override that needs it calls `super.free()`.
 
 ```fly
 public class Shape {
@@ -1143,85 +1124,29 @@ public class Shape {
 
 public class Poly : Shape {
     Res points
+
     public Poly() {
-        this.points = new unique Res()   // a field only Poly declares
+        this.points = new Res()   // a field only Poly declares
+    }
+
+    public void free() {
+        delete this.points
     }
 }
 
 void main() {
     Shape s = new Poly()
-    delete s   // ← Poly.free() (if any), then s.points, then the Poly
+    delete s   // ← Poly.free() deletes s.points, then the Poly goes
 }
 ```
 
-#### `new shared`: counted references
+**`new unique`, `new shared` and `weak` were removed** in 0.16.0 (fly-lang/fly#321). From 0.15.0 to 0.15.x `new unique` gave an object one owner, released at the end of its scope, `new shared` counted its holders, and `weak h` observed a shared object; they could not be made correct without a cost at run time in every program (an ownership check across `return`s, a reference count on every copy). Each is now a compile-time error that names the replacement:
 
-From 0.15.0 a class instance created with **`new shared`** lives as long as it has a
-**holder**. The variable it initializes is the first holder; every copy into another
-holder counts one more, and each holder lets go at the end of its scope, on
-reassignment, with `= null` or with `delete`. When the last holder lets go the object is
-destroyed — `free()`, its owning fields, its memory.
-
-```fly
-void main() {
-    Res a = new shared Res()   // count 1
-    Res b = a                  // count 2: a copy, not a move
-    use(b)                     // passing it to a call only LENDS it
-    delete a                   // count 1: a is null, the object lives on in b
-}                              // ← b lets go: count 0, the object is destroyed
+```
+main.fly:8:13: error: 'new unique' was removed from the language: create the object with 'new' and release it with an explicit 'delete'
 ```
 
-- A function that returns a holder (`return r`) hands its count to the caller, and
-  the variable that takes the result (`Res m = make()`) is a holder.
-- A holder takes only a `new shared` object, another holder, a held result or
-  `null`; it is copied only into another holder, a new declaration or a return.
-  Mixing it with `new unique` owners or plain references is a compile-time error.
-- `delete` on a holder releases **that** reference, not the object. Never `delete` a
-  shared object received as a plain (borrowed) reference.
-- The count lives in a 16-byte header in front of the object (with the weak count, see
-  below); it is **not atomic**: do not share these objects between threads yet.
-- **Holding fields.** A field a method fills with `this.f = new shared C()` or with a
-  holder is a holding field: assigning it releases what it held, copying it
-  (`Res c = this.f`) counts one more holder (and a method that returns that copy
-  hands the count to its caller), and destroying the object releases it — the shared
-  object survives the container while another holder has it.
-
-#### `weak h`: observing without holding
-
-From 0.15.0 a **weak reference** observes a `new shared` object without keeping it
-alive. It does not create anything: it is made from a holder with **`weak h`**.
-
-```fly
-void main() {
-    Res h = new shared Res()   // creation: h is the first holder
-    Res w = weak h             // link: w observes h's object, the count stays 1
-    if w != null {
-        w.use()                // while a holder has it, w reads as the object
-    }
-    h = null                   // last holder gone: the object is destroyed
-    if w == null {
-        // … and every weak reference to it now reads null
-    }
-}
-```
-
-- Every read of a weak variable or field yields the object while it lives and `null`
-  once its last holder has let go, so a use after that stops on the null trap
-  instead of touching a destroyed object.
-- `weak` takes a holder or another weak reference, and it must initialize a
-  declaration or be assigned to a weak variable or field; a weak variable takes only
-  `weak h` or `null`. `new weak C()` is a compile-time error.
-- Copying a weak reference into a holder **promotes** it: `Res p = w` is a holder that
-  counts one more (or is `null`, if the object has gone).
-- **Weak fields.** A field a method fills with `this.f = weak h` is a weak field: the
-  typical use is the back reference of a parent/child pair (the parent holds the child,
-  the child observes the parent), which a pair of holding fields would keep alive
-  forever.
-- The 16-byte header in front of a shared object keeps two counts — holders and weak
-  references. The object is destroyed with its last holder; the header is freed when
-  the last weak reference has gone too.
-
-> **A plain `new` requires `delete`.** From 0.16.0 an object created with a plain `new` belongs to the program until a `delete` releases it: leaving the scope of the variable that holds it releases nothing, and an object that is never deleted leaks. Automatic release belongs to `new unique` (at the end of the owner's scope) and `new shared` (with the last holder). In 0.15.x a local initialized directly with `new` that had not escaped (passed to a call or assigned elsewhere) was still released at the end of its scope — only the object, not what its `free()` would release. Up to 0.14.x there was no `delete`: classes exposed `free()` and the caller invoked it.
+> **A `new` requires `delete`.** From 0.16.0 an object belongs to the program until a `delete` releases it: leaving the scope of the variable that holds it releases nothing, and an object that is never deleted is reported at the end of `main` (see below). In 0.15.x a local initialized directly with `new` that had not escaped (passed to a call or assigned elsewhere) was still released at the end of its scope — only the object, not what its `free()` would release. Up to 0.14.x there was no `delete`: classes exposed `free()` and the caller invoked it.
 
 #### Strings: managed automatically
 
@@ -1336,15 +1261,17 @@ That is the direct consequence of the ownership rule, not an oversight: cloning 
 
 String **literals** inside an array literal are unaffected: they are stored as pointers into static memory, allocate nothing per element, and need no freeing.
 
-**When the release happens.** An owned array is released when its scope ends: where the scope falls through its end, and on every exit that leaves it early — a `return`, a `break` or `continue`, a failure that returns from the function, and (from 0.16.0) a failure that jumps to the end of an enclosing `handle` (see [Handle Statement](#9-7-4-handle-statement)) or of a suite `case`. Strings, `new unique` owners and `new shared` holders are released on the same paths.
+**When the release happens.** An owned array is released when its scope ends: where the scope falls through its end, and on every exit that leaves it early — a `return`, a `break` or `continue`, a failure that returns from the function, and (from 0.16.0) a failure that jumps to the end of an enclosing `handle` (see [Handle Statement](#9-7-4-handle-statement)) or of a suite `case`. Strings are released on the same paths; objects never are (they wait for a `delete`).
 
-**In which order.** The scopes an exit leaves are released innermost first, and within one scope the locals go **last declared first** (from 0.16.0), on every exit, the scope's end included. A local may lean on one declared before it — an object whose `free()` reads an earlier owner's object through a plain reference — so the earlier one is still there when the later one goes. Up to 0.15.x the locals of a scope went in declaration order, and such a `free()` read an object already released.
+**In which order.** The scopes an exit leaves are released innermost first, and within one scope the locals go **last declared first** (from 0.16.0), on every exit, the scope's end included. Up to 0.15.x the locals of a scope went in declaration order. Objects are deleted in the order the program writes its `delete`s: one whose `free()` reads an object declared before it is deleted first.
 
 ```fly
 {
-    Res a = new unique Res()
-    User u = new unique User(a)   // u keeps a plain reference to a's object
-}                                 // ← u first (its free() may use a), then a
+    Res a = new Res()
+    User u = new User(a)   // u keeps a plain reference to a's object
+    delete u               // u first (its free() may use a), then a
+    delete a
+}
 ```
 
 **Class fields of array type** are likewise never released: only locals are registered as owners.
@@ -1363,18 +1290,9 @@ String **literals** inside an array literal are unaffected: they are stored as p
 | an array's **elements** | wherever they came from | never the array — each object is freed by whoever is responsible for it |
 | `C[3] cells` (array of classes) | heap buffer + one `new C()` per index | the buffer automatically; the **instances** by the class convention |
 
-#### Ownership qualifiers at a glance
-
-| Form | Who frees the object | Copy `C y = x` |
-|------|----------------------|----------------|
-| `new C()` | `delete x` — nothing else; never deleted, it is reported at the end of `main` | an alias, nothing counted |
-| `new unique C()` | the owner, at the end of its scope (or `delete`) | a **move**: `x` is left null |
-| `new shared C()` | the last holder | one more holder |
-| `weak h` | never — it only observes a shared object | a holder (promotion) |
-
 #### Objects never deleted: the report at the end of `main`
 
-From 0.16.0 every class object — `new`, `new unique`, `new shared` — lives in the runtime's **object heap**, which knows the live ones. When `main` ends, the program reports on **stderr** the objects it never deleted, by class, most first, and then releases them. The exit code does not change, unless a `free()` fails in that release (see [A `free()` that fails](#class-heap-allocated-released-with-delete)). A program that deletes everything prints nothing.
+From 0.16.0 every class object lives in the runtime's **object heap**, which knows the live ones. When `main` ends, the program reports on **stderr** the objects it never deleted, by class, most first, and then releases them. The exit code does not change, unless a `free()` fails in that release (see [A `free()` that fails](#class-heap-allocated-released-with-delete)). A program that deletes everything prints nothing.
 
 ```fly
 namespace app
@@ -1394,10 +1312,10 @@ warning: 2 objects not deleted (32 B)
   app.Node x2, 32 B
 ```
 
-- The count includes what a leaked object owns or holds. A generic class is named with its type arguments (`fly.data.List<string>`); a class compiled by an earlier release (a package built with 0.15.x) has no type information and is counted as `(a class built by an earlier compiler)`.
-- **Release.** Each leaked object is then released as `delete` would: its `free()` runs and its owning and holding fields go with it. An object is released before the objects it owns or holds, so a `free()` still finds them; objects that hold each other (a `new shared` cycle) are released once each. A `BufWriter` nobody closed writes out its buffered bytes. A `free()` that fails here is reported after the list: as `error <code>: <message>`, which sets the exit code, when `main` ended cleanly; as `  also: error …` after the failure of a `main` that failed. Through `fly.os.env.exit` it is reported and the exit code stays the one given to `exit`.
+- The count includes the objects a leaked object refers to through its fields, when nothing deleted them either. A generic class is named with its type arguments (`fly.data.List<string>`); a class compiled by an earlier release (a package built with 0.15.x) has no type information and is counted as `(a class built by an earlier compiler)`.
+- **Release.** Each leaked object is then released as `delete` would: its `free()` runs, then the object goes. An object is released before the objects its fields refer to, so a `free()` still finds them (and may delete them); objects that refer to each other are released once each. A `BufWriter` nobody closed writes out its buffered bytes. A `free()` that fails here is reported after the list: as `error <code>: <message>`, which sets the exit code, when `main` ended cleanly; as `  also: error …` after the failure of a `main` that failed. Through `fly.os.env.exit` it is reported and the exit code stays the one given to `exit`.
 - **When.** When `main` returns or ends with an unhandled `fail`, and also when the program ends through `fly.os.env.exit`. Not after a run-time trap (`error 134`, `error 2989`…) or a crash: a broken program is not walked.
-- **Static fields.** The object a static field refers to, and what that object owns or holds, lives to the end of the program by design: it is not counted, whether an initializer or the code stored it (from 0.16.0), and it is released with the rest, its `free()` included. An object reached only through an array or a collection that a static field holds is counted: a collection does not own its elements.
+- **Static fields.** The object a static field refers to, and the objects reached from it through fields, live to the end of the program by design: it is not counted, whether an initializer or the code stored it (from 0.16.0), and it is released with the rest, its `free()` included. An object reached only through an array or a collection that a static field holds is counted: a collection does not own its elements.
 - **Test suites.** A suite's generated `main` reports at its end like any program, and each `case` that leaves objects alive gets a line under its result — a warning, the case still passes (see the Testing page).
 - **Not covered.** Strings and arrays (released automatically), raw `fly.mem` blocks, structs (stack). From 0.16.0 the toolchain (`fly`, `fly-lsp`, `fly-registry`) deletes what it allocates and reports like any program.
 
@@ -2319,13 +2237,14 @@ The compiler emits two LLVM basic blocks for each `handle`:
 
 When `fail` fires **directly inside the handle body** (same function), execution jumps to `safe`, skipping the rest of the handle body. When `fail` fires **in a callee** (at any depth), the callee returns, and the call inside the handle body jumps to `safe` the same way: the rest of the body is skipped.
 
-**The scopes a failure leaves are cleaned up** (from 0.16.0). On its way to `safe` the failure releases the locals of every scope it leaves — the handle body and the blocks nested in it, innermost first — as a `return` does: a `new unique` owner is deleted (its `free()` runs), a `new shared` holder lets go of its reference, strings and arrays are released. The same holds for a failing `new` and an index out of range. Only the locals declared before the failure count; one whose own initializer failed holds nothing and is skipped. Up to 0.15.x those locals were left behind: the objects were reported at the end of `main`, the strings and arrays leaked.
+**The scopes a failure leaves are cleaned up** (from 0.16.0). On its way to `safe` the failure releases the strings and arrays of every scope it leaves — the handle body and the blocks nested in it, innermost first — as a `return` does. The same holds for a failing `new` and an index out of range. Only the locals declared before the failure count; one whose own initializer failed holds nothing and is skipped. Up to 0.15.x those strings and arrays leaked. An object is never released by the jump (fly-lang/fly#321): code that must release it declares it before the `handle` and deletes it after.
 
 ```fly
+Res r = new Res()
 handle {
-    Res r = new unique Res()
-    int v = boom()          // fails: r is deleted, then execution goes on after the handle
+    int v = boom()          // fails: execution goes on after the handle
 }
+delete r                    // on both paths
 ```
 
 On exit the handle **consumes** the error: the failure never propagates to
@@ -2997,7 +2916,7 @@ class Derived : Base {
 }
 
 void main() {
-    Derived d = new unique Derived()
+    Derived d = new Derived()
     int x = d.v                     // error: 'v' is protected in 'Base'
 }
 ```
@@ -3807,7 +3726,7 @@ struct      suite       switch      test        true
 uint        ulong       ushort      void        while
 ```
 
-> `this` is **not** a reserved keyword (see [Section 2.1](#2-1-keywords)); `delete` is one from 0.15.0. Neither is `out`, which is now an ordinary identifier — the standard library still uses it as a parameter name for C-ABI output parameters. The ownership qualifiers `unique`, `shared` and `weak` are contextual: they mean something only after `new` (`unique`, `shared`) or in front of a holder (`weak h`), and remain usable as names.
+> `this` is **not** a reserved keyword (see [Section 2.1](#2-1-keywords)); `delete` is one from 0.15.0. Neither is `out`, which is now an ordinary identifier — the standard library still uses it as a parameter name for C-ABI output parameters. `unique`, `shared` and `weak` are ordinary names: `new unique`, `new shared` and `weak h` were removed in 0.16.0 and are compile errors (see [Releasing is written by the program](#releasing-is-written-by-the-program)).
 
 ---
 

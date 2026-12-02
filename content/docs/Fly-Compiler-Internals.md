@@ -38,8 +38,7 @@ deleting a pool deletes its members, the last built first.
   cache, the manifest reader, `fly-lsp`.
 - A `SemaContext` owns the pool of one Sema run: what the resolver and the code
   generator build joins it, and goes with the context.
-- The lists a node holds are its own: owning fields, or deleted by its
-  `free()` when the parser handed them over.
+- The lists a node holds are its own: its `free()` deletes them.
 
 - A module cache (`ASTModuleCache`, used by `fly-lsp`) owns the modules it
   stores, with their pools. A module replaced by a newer parse is retired, not
@@ -51,9 +50,9 @@ deleting a pool deletes its members, the last built first.
 
 Code that builds nodes or symbols by hand, outside a parse or a Sema run (a
 test case), opens a pool for the time it needs them: `Pool scope = openPool()`
-(an owner: the pool goes, with its members, at the end of the block).
+(deleted at the end of the block: the pool goes, with its members).
 
-A pooled object is never `new unique` while a pool is active: the pool would
+A pooled object is never deleted by hand while a pool is active: the pool would
 delete it a second time. With this, `fly`, `fly-lsp` and `fly-registry` delete
 what they allocate, and the report of objects not deleted at the end of `main`
 is on for them too. Up to 0.15.x nothing of this was deleted (the compiler left

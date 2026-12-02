@@ -262,12 +262,10 @@ Flow: `setup()` → each test-method (each `case` reported individually) →
   case executes (per-case isolation).
 - Within one case the **first** failure wins: the runner checks the error after
   every statement and jumps to the case's report as soon as one is recorded.
-  On the way the case's locals are released, as a `return` releases them (from
-  0.16.0; up to 0.15.x they were left behind, and a failing case holding a
-  `new unique` owner got a `warning:` line). A `free()` that fails in that
-  release does not replace the case's failure: it is attached to it and printed
-  on stderr as `  also: error <code>: <message>` (from 0.16.0, Language
-  Reference §6.6).
+  On the way the case's strings and arrays are released, as a `return` releases
+  them (from 0.16.0; up to 0.15.x they were left behind). Its objects are not: a
+  case that must not leave them for its leak warning deletes them before the
+  failure, or catches it with `handle`, deletes and fails again (fly-lang/fly#321).
 - A `fail` written directly in a case body, and an index out of range there,
   end the case the same way: the case is reported on its own line and the next
   case runs (from 0.16.0). Up to 0.15.x they returned from the test-method: the

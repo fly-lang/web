@@ -354,8 +354,6 @@ Fly has no garbage collector. Who releases a value depends on how it was made:
 | `struct` | stack | the compiler, at scope exit |
 | `string`, array | heap buffer | the compiler: at scope exit and on reassignment |
 | `new C()` | heap | **you**, with `delete x` |
-| `new unique C()` | heap | its owner, at the end of the owner's scope |
-| `new shared C()` | heap | its last holder |
 
 ```fly
 import fly.data.List
@@ -365,18 +363,15 @@ void main() {
     l.add(1)
     l.add(2)
     delete l        // calls l.free(), releases the object, sets l to null
-
-    List<int> u = new unique List<int>()
-    u.add(3)
-}                   // ← u released here, with its free()
+}
 ```
 
 `delete x` calls the class's `free()` when it declares one — that is where a
 class releases what it owns, such as a container's buffer — then releases the
-object and sets `x` to `null`. A plain `new` that is never deleted leaks: leaving
-the scope releases nothing. A `unique` owner moves on assignment (`C v = u`
-leaves `u` null); `shared` objects are counted. Using a reference after `delete`
-stops on the null-reference check.
+object and sets `x` to `null`. A `new` that is never deleted is reported at the
+end of `main`: leaving the scope releases nothing, and neither does a failure.
+`delete` does not release the object's fields: its `free()` deletes them. Using a
+reference after `delete` stops on the null-reference check.
 
 ---
 

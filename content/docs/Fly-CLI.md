@@ -345,7 +345,7 @@ main.fly:5:13: warning: 'total' shadows the local variable of the same name decl
 
 | Name | Reported when |
 |---|---|
-| `unused-variable` | a local variable that no name ever refers to, at the end of its block. Not reported for a name starting with `_` (unused on purpose: `bool _ok = table.insert(x)`) nor for a `new unique` owner or `new shared` holder, whose scope alone gives it a job |
+| `unused-variable` | a local variable that no name ever refers to, at the end of its block. Not reported for a name starting with `_` (unused on purpose: `bool _ok = table.insert(x)`) |
 | `shadow` | a local variable that hides a local variable or a parameter of an enclosing scope |
 | `unused-import` | an `import` none of whose names the file writes: the prefix of `import fly.str` (`str.`), the symbol of `import fly.data.List`, any name of `import fly.str.*`. Checked on the source text, so it can only miss a case, never report a used import |
 | `lossy-conversion` | an integer converted implicitly to a floating type that cannot hold all its digits: `int`, `uint`, `long`, `ulong` into `float` (24-bit mantissa); `long`, `ulong` into `double` (53). Not for a literal, nor with an explicit cast |

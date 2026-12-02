@@ -167,7 +167,7 @@ The root build also copies the LLVM pieces stage
 0 downloaded (the LLVM shared library, `ld.lld`, `lldb`, the compiler-rt
 builtins, on Windows the mingw sysroot), laid out as `bin/` and `lib/`.
 `.fly/bootstrap/stage2/{bin,lib}` is exactly what a release packages, `lib/compiler`
-left out. The profile is
+left out. Both `dist` profiles optimize at `-O2` (from 0.16.0). The profile is
 `dist-debug` when the build embeds DWARF (CI on every push), `dist` for a
 release; its prefix map writes the repository, the `lib/` of the compiling
 `fly` and the output directory as `.`, `lib` and `out`, so nothing that ships

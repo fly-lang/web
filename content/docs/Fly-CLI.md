@@ -263,7 +263,7 @@ A selector that matches no suite or namespace is an error.
 
 | Option | Meaning |
 |---|---|
-| `-O<n>` | optimisation level 0–3 |
+| `-O<n>` | optimisation level 0–3. At 1–3, LLVM's optimization pipeline (`default<O1>` to `default<O3>`) runs before the module is written, whatever the output: object, assembly, `--emit-ll` or `--emit-bc`. At 0 none runs. From 0.16.0; up to 0.15.x every level wrote the code of `-O0`. |
 | `--target <triple>` | target triple (default: the host; on Windows `x86_64-w64-windows-gnu` — Fly links UCRT-only through its bundled toolchain, no MSVC) |
 | `--target-cpu <cpu>` | target CPU (default: generic) |
 | `-j`, `--jobs <n>` | LLVM parallelism (0 = auto) |
@@ -469,7 +469,7 @@ is how a target says more than a name, a path and a library kind:
 
 ```fly
 Profile[] profiles = {
-    { name = "dist", optLevel = 0, debugInfo = false, warningsAsErrors = true }
+    { name = "dist", optLevel = 2, debugInfo = false, warningsAsErrors = true }
 }
 
 Target[] targets = {

@@ -7,7 +7,7 @@ weight = 4
 
 The Fly standard library is organised in namespaces. Import a namespace with `import`, then call its functions through the namespace's last segment (`import fly.str` → `str.len(...)`). `const` parameters are read-only inputs; the return value is assigned directly at the call site.
 
-This reference documents the library shipped with Fly **0.14.9**. Every public function of `std/lib` is listed with the signature it has in the source.
+This reference documents the library shipped with Fly **0.16.0**. Every public function of `std/lib` is listed with the signature it has in the source.
 
 ## Conventions and guarantees
 
@@ -21,7 +21,7 @@ This reference documents the library shipped with Fly **0.14.9**. Every public f
 | `bool` result | `true` on success | socket options, HTTP downloads, archive extraction |
 | `int errOut` parameter | set to `0` on success, otherwise a documented code | `fly.codec`, `fly.json`, `fly.targz` |
 | Zero value | a missing element reads as `0` / `""` / `null` | `fly.data` |
-| `fail` | the language's own error model | `fly.assert` |
+| `fail` | the language's own error model | `fly.assert`, `fly.os.path.rel` |
 
 A function never aborts the process on an ordinary failure; always test the result before using it.
 
@@ -141,6 +141,8 @@ Returns the index of the first occurrence of `sub` in `src`, or `-1` if not foun
 public int lastIndexOf(const string src, const string sub)
 ```
 Returns the index of the last occurrence of `sub` in `src`, or `-1` if not found.
+An empty `sub` is found at the end: `lastIndexOf(s, "")` is `len(s)`, as
+`indexOf(s, "")` is `0` (before 0.16.0 it was `-1`).
 
 #### `count`
 ```fly
@@ -297,7 +299,9 @@ Returns a lower-case copy of `src`.
 ```fly
 public string trim(const string src)
 ```
-Returns a copy of `src` with leading and trailing whitespace removed.
+Returns a copy of `src` with leading and trailing whitespace removed. Whitespace
+is the six ASCII bytes space, tab, LF, VT, FF and CR, here and in `trimLeft` and
+`trimRight` (before 0.16.0 VT and FF were kept).
 
 #### `trimLeft`
 ```fly
@@ -487,7 +491,8 @@ public double log10(const double x)
 public double logN(const double x, const double n)
 ```
 
-`logN` computes log base `n` of `x`.
+`logN` computes log base `n` of `x`. `cbrt` of a perfect cube is exact:
+`cbrt(64.0)` is `4.0` (before 0.16.0 it was `3.9999999999999996`).
 
 ---
 
@@ -1468,7 +1473,9 @@ took a whole `C:\proj\app` as one component.
 ```fly
 public string join(const string base, const string comp)
 ```
-Joins `base` and `comp` with exactly one `/` separator.
+Joins `base` and `comp` with exactly one `/` separator: every trailing `/` of
+`base` and leading `/` of `comp` is dropped, so `join("a/", "/b")` is `"a/b"`
+(before 0.16.0 it was `"a//b"`). An empty `base` gives `comp`.
 
 #### `joinN`
 ```fly
@@ -1499,6 +1506,13 @@ Normalizes `path` in place (modifies the string directly).
 public string rel(const string base, const string target)
 ```
 Returns the relative path from `base` to `target`. Both are normalized first, and `"."` counts as the empty relative path, so `rel(".", "a")` is `"a"`.
+
+Where the strings alone cannot give the answer, `rel` **fails** (code `1`): the
+two paths have different roots (an absolute and a relative path, or two Windows
+drives: `rel("C:/a", "D:/b")`), or reaching `target` climbs out of a `..` of
+`base` (`rel("../a", "b")` would need the name of the directory `..` is). A `..`
+both share is fine: `rel("../a", "../b")` is `"../b"`. Before 0.16.0 these gave
+`"../../D:/b"` and `"../../b"`.
 
 ---
 
@@ -2283,8 +2297,10 @@ RFC 4648 §4: the `+/` alphabet, `=` padded. Returns `""` only for empty input.
 public string base64Decode(const string s, int errOut)
 ```
 Accepts **either** alphabet and optional padding. `errOut`: `0` ok, `1` bad
-character (whitespace included), `2` impossible length, `3` non-zero leftover
-bits.
+character (whitespace included), `2` impossible length, `3` bad padding or
+non-zero leftover bits. Padding, when present, completes the last group of four
+characters and nothing more: `Zg==` and `Zm8=` decode, `Zg=`, `Zg====`, `====`
+and `=` are `3` (before 0.16.0 they decoded).
 
 #### `base64UrlEncode`
 ```fly
@@ -2410,12 +2426,19 @@ A value is an **opaque handle** (`pointer`), not a class. Ownership is a tree:
 `freeValue` releases a value and everything below it, and a value handed to
 `add`/`put` is **adopted** by its parent — never free it yourself afterwards.
 
-`parse` reports failure through `errOut`, using codes `301`–`310` (`301` bad
+`parse` reports failure through `errOut`, using codes `301`–`313` (`301` bad
 literal, `302` unexpected byte, `303` unterminated string, `304` bad escape,
 `305` bad array element, `306` missing object key, `307` missing `:`, `308` bad
-object member, `309` malformed `\u`, `310` unpaired surrogate). The returned
-handle is never `0`: on error it is a partially-built tree the caller must
-still free.
+object member, `309` malformed `\u`, `310` unpaired surrogate, `311` content
+after the value, `312` malformed number, `313` unescaped control byte in a
+string). The returned handle is never `0`: on error it is a partially-built
+tree the caller must still free.
+
+`parse` reads RFC 8259 strictly (from 0.16.0): only whitespace may follow the
+root value (`[1] x`, `1 2`, `truex` are `311`); a number is an optional `-`,
+then `0` or a digit `1`–`9` and more digits, then optionally `.` and digits,
+then optionally `e`/`E`, a sign and digits (`-`, `01`, `1.`, `1e` are `312`); a
+byte below `0x20` inside a string must be escaped (`313`).
 
 > Numbers keep their **raw source text**: `asNumber` converts it to a `double`
 > (`str.toDouble`), `asInt` reads the integral part, `asString` the literal.
@@ -2507,15 +2530,16 @@ time.
 ```fly
 public void add(const pointer arr, const pointer child)
 ```
-Appends `child` to an array, which **adopts** it. No-op when `arr` is not an
-array.
+Appends `child` to an array, which **adopts** it. When `arr` is not an array
+nothing is added and `child` is released: `add` always takes the child.
 
 #### `put`
 ```fly
 public void put(const pointer obj, const string key, const pointer child)
 ```
 Sets `key` on an object, which **adopts** the value. Replacing an existing key
-keeps its original position and frees the old value.
+keeps its original position and frees the old value. When `obj` is not an
+object nothing is set and `child` is released.
 
 ---
 
@@ -2567,10 +2591,9 @@ void main() {
 }
 ```
 
-> A JSON document cannot be written as a Fly string literal: escapes are kept
-> **raw**, so `"{\"a\":1}"` is the literal characters `{\"a\":1}` and does not
-> parse. Build documents with the constructors above, or read the text from a
-> file or a socket.
+> A JSON document can be written as a Fly string literal: `"{\"a\":1}"` is the
+> text `{"a":1}`. A raw literal keeps its backslashes as written, so
+> `"""{"s":"a\nb"}"""` holds the JSON escape `\n`.
 
 ---
 
@@ -3265,6 +3288,7 @@ emptiness of the result — inflating an empty stream legitimately yields `""`.
 | 9 | bad tar header checksum — not an ustar archive, or corrupt |
 | 10 | an entry could not be written to disk |
 | 11 | an entry whose path escapes the destination directory |
+| 12 | a stored block whose NLEN is not the one's complement of its LEN |
 
 ### Decompression
 

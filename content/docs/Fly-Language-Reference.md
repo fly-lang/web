@@ -341,6 +341,9 @@ while p { }           // p != 0 (a pointer)
 bool any = !items     // items == 0
 ```
 
+`!` gives a `bool` whatever its operand: `!n` on an `int` is a `bool`, not an `int`
+(up to 0.15.x `!n` on an integer stopped the compiler with an internal error).
+
 Up to 0.15.x a number stored into a `bool` kept its lowest bit only — `bool b = 4`,
 `(bool)4` and a `bool` function returning `256` were all `false` — and a number as a
 condition was an error (`a condition must be 'bool'`).
@@ -719,6 +722,11 @@ error in both compilers:
 ```
 error: 'main()' must be declared 'void': the exit code comes from an unhandled 'fail', not from a returned value
 ```
+
+`main` takes no parameters either (from 0.16.0): `void main(const int x)` is the
+compile error `'main' takes no parameters: the command line is read with fly.os.env`,
+and the arguments are read with `fly.os.env`. Up to 0.15.x it stopped the compiler
+with an internal error (`backend module verification failed`).
 
 It follows that `main` cannot `return` a value: a `void` function has no output
 parameter, so a value there is the ordinary "'return' cannot carry a value in a
@@ -1766,6 +1774,9 @@ build**:
 The compound forms `/=` and `%=` are checked the same way. A constant divisor
 (`x / 2`) costs nothing: the check is resolved at compile time. Floating-point
 division follows IEEE 754 instead: `1.0 / 0.0` is infinity, not a trap.
+On `float` and `double`, `%` is the remainder of the division with the sign of the
+dividend, like C's `fmod`: `7.5 % 2.0` is `1.5`, `-7.5 % 2.0` is `-1.5` (from 0.16.0;
+up to 0.15.x it stopped the compiler with an internal error).
 
 `+`, `-` and `*` on integers are **checked in every build** from 0.15.0 too, like
 `++`, `--` and unary `-`: a result that does not fit its type stops the program
@@ -1827,6 +1838,11 @@ first:
 ```
 
 Up to 0.15.x `<` `<=` `>` `>=` on strings compiled as `==`.
+
+Arrays are not compared: `a == b`, `a < b` and the others on an array are a compile
+error (`this operator cannot be applied to operands of type 'array' and 'array'`,
+from 0.16.0; up to 0.15.x an internal error of the compiler). Compare the elements
+in a loop.
 
 #### 8.3.3 Logical Operators
 
@@ -1901,6 +1917,22 @@ Animal a = new Dog()    // ok: Dog derives from Animal
 Dog d = new Cat()       // error: Cat is not a Dog
 Dog e = a               // error: an Animal is not a Dog
 ```
+
+**What can be assigned.** The left side of `=` and of a compound assignment
+(`+=` …), and the operand of `++` and `--`, must be a variable, a parameter, a
+field or an array element. Anything else is a compile error from 0.16.0:
+
+```fly
+3++             // error: cannot assign to a constant: only a variable, a field or an array element can be assigned
+f() = 2         // error: cannot assign to the result of a call: …
+x + 1 = 2       // error: cannot assign to the result of an expression: …
+E.A = E.A       // error: cannot assign to a constant: …
+this = other    // error: cannot assign to 'this': …
+```
+
+Up to 0.15.x most of these stopped the compiler with an internal error
+(`backend module verification failed`), and `null = null` and `this = other` were
+accepted (the second one rebound `this` for the rest of the method).
 
 #### 8.4.1 Assignment vs Equality: Important Distinction
 
@@ -2261,6 +2293,22 @@ for int i = 0; i < 10; i++ {
     process(i)
 }
 ```
+
+**Nothing runs after a jump.** A statement that follows `return`, `break` or
+`continue` in the same block, or follows a nested `{ }` block that ends in one of
+them, can never run, and is a compile error:
+
+```fly
+while true {
+    break
+    count++     // error: unreachable code: the statement before it always jumps away (return, break or continue)
+}
+```
+
+After `return` this was already an error; after `break`, `continue` and a nested
+block it is one from 0.16.0 (up to 0.15.x the compiler stopped with an internal
+error). A `fail` is not counted as a jump: it is commonly followed by the `return`
+that the every-path rule asks for.
 
 ### 9.7 Error Handling Statements
 

@@ -229,6 +229,20 @@ is allowed.
 with the same name and parameter types are rejected. The return type does not
 distinguish overloads.
 
+**Invalid programs are compile errors, not internal errors (from 0.16.0).**
+These used to pass the checks and stop the compiler in the LLVM verifier
+(`backend module verification failed`, with no position), the v0.15.2 seed
+included; each is now an error at its place in the source, or correct code:
+
+| Program | From 0.16.0 |
+|---|---|
+| A statement after `break`, `continue`, or a nested `{ }` block that ends in a jump | `unreachable code`, as after a `return` |
+| An assignment, a compound assignment, `++` or `--` on something that is not a variable, a field or an array element (`3++`, `f() = 2`, `x + 1 = 2`, `E.A = E.A`) | `cannot assign to …`; `null = null` and `this = other`, accepted up to 0.15.x, too |
+| `void main(const int x)` | `'main' takes no parameters` |
+| `==`, `<` and the other comparisons on arrays | `this operator cannot be applied to operands of type 'array' and 'array'` |
+| `%` on `float` or `double` | the remainder with the sign of the dividend (`7.5 % 2.0` is `1.5`) |
+| `!n` on a number | a `bool`, `n == 0` |
+
 ### Known compiler defects
 
 | Program | Result |

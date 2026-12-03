@@ -945,7 +945,7 @@ Classes can contain fields (attributes) and methods.
 
 **Constructors** are methods whose name is **exactly the class name** and which declare **no return type**. They are the one exception to the mandatory-return-type rule and run when the object is created with `new` (see [§6.5](#6-5-object-creation)).
 
-**Destructors** (from 0.16.0) are written `-ClassName()`: a dash and exactly the class name, no parameters, no return type and no modifier. A class has at most one, and only a class has one (not a struct, an interface or an enum). `delete x` runs it, never a call: it holds the logic that deletes the objects the class owns (see [Destructors](#destructors-classname)).
+**Destructors** (from 0.16.0) are written `delete()`: the reserved word `delete`, no parameters, no return type and no modifier. A class has at most one, and only a class has one (not a struct, an interface or an enum). `delete x` runs it, never a call: it holds the logic that deletes the objects the class owns (see [Destructors](#destructors-delete)).
 
 ```fly
 public class Tree {
@@ -955,7 +955,7 @@ public class Tree {
         this.root = new Node()
     }
 
-    -Tree() {
+    delete() {
         delete this.root
     }
 }
@@ -1087,7 +1087,7 @@ void process() {
 A `new` on a `class` allocates on the **heap** — from 0.16.0 the runtime's own **object heap**, which knows every live object (see [Objects never deleted](#objects-never-deleted-the-report-at-the-end-of-main) below); up to 0.15.x the system `malloc`. The object belongs to the program until **`delete x`** releases it, which:
 
 1. does nothing when `x` is `null`;
-2. runs the **destructor** of the object's class, then those of its base classes (from 0.16.0, see [Destructors](#destructors-classname)) — that is where a class releases what it owns: the objects in its fields, a buffer. A class with no destructor in its hierarchy has its `free()` method called instead, when it declares one with no parameters (its own or inherited), as up to 0.15.x;
+2. runs the **destructor** of the object's class, then those of its base classes (from 0.16.0, see [Destructors](#destructors-delete)) — that is where a class releases what it owns: the objects in its fields, a buffer. A class with no destructor in its hierarchy has its `free()` method called instead, when it declares one with no parameters (its own or inherited), as up to 0.15.x;
 3. releases the object itself. Steps 2 and 3 follow the class the object was created with, not the type of `x` (from 0.16.0);
 4. sets `x` to `null`, so a second `delete x` is harmless and a later use of `x` stops on the null-reference trap instead of reading freed memory.
 
@@ -1117,7 +1117,7 @@ public class Box {
         }
     }
 
-    -Box() {
+    delete() {
         delete this.inner
     }
 }
@@ -1176,14 +1176,14 @@ From 0.16.0 every object is created with `new` and released by an explicit `dele
           this.inner = new Res()
       }
 
-      -Box() {
+      delete() {
           delete this.inner
       }
   }
 
   void main() {
       Box b = new Box()
-      delete b   // ← -Box() deletes b.inner, then the Box goes
+      delete b   // ← Box's delete() deletes b.inner, then the Box goes
   }
   ```
 
@@ -1202,28 +1202,28 @@ public class Poly : Shape {
         this.points = new Res()   // a field only Poly declares
     }
 
-    -Poly() {
+    delete() {
         delete this.points
     }
 }
 
 void main() {
     Shape s = new Poly()
-    delete s   // ← -Poly() deletes s.points, then the Poly goes
+    delete s   // ← Poly's delete() deletes s.points, then the Poly goes
 }
 ```
 
-#### Destructors: `-ClassName()`
+#### Destructors: `delete()`
 
-From 0.16.0 a class releases what it owns in its **destructor**, `-ClassName()` (fly-lang/fly#322): a member written like a constructor, with a dash before the class name.
+From 0.16.0 a class releases what it owns in its **destructor**, `delete()` (fly-lang/fly#322): a member written like a constructor, named by the reserved word `delete` — the statement that runs it.
 
-- **Shape.** Exactly the class name after the dash, no parameters, no return type, no modifier (`public`, `private` or `protected` on it is an error: every `delete` can run it). A class has at most one. A struct, an interface or an enum has none. Each of these is a compile-time error: `destructor '-Res': a destructor takes no parameters`.
-- **Only `delete` runs it.** It is never called (`x.-Tree()` does not exist). `delete x` runs the destructor of the object's dynamic class through the release entry of its method table, then frees the object: no cost beyond the call.
+- **Shape.** `delete` and empty parentheses, no parameters, no return type, no modifier (`public`, `private` or `protected` on it is an error: every `delete` can run it). A class has at most one. A struct, an interface or an enum has none. Each of these is a compile-time error: `destructor 'delete()': a destructor takes no parameters`. `delete` is a reserved word, so no method can have that name: `void delete()` is a destructor written with a return type (an error), never a method.
+- **Only `delete` runs it.** It is never called (`x.delete()` does not exist). `delete x` runs the destructor of the object's dynamic class through the release entry of its method table, then frees the object: no cost beyond the call.
 - **The base classes.** After its own body, a destructor runs its base class's destructor, and so on up the hierarchy: derived first, base last. A class without a destructor whose base has one runs the base's. A base destructor is never called by hand.
 - **A destructor that fails** is a failure of the `delete` (see [A destructor or `free()` that fails](#class-heap-allocated-released-with-delete)): the base destructors still run and the object is still freed.
 - **A `new` that fails** runs no destructor: the object was never complete.
 - **Objects left at the end of `main`** run no destructor: the release at the end of `main` frees their memory only (see [below](#objects-never-deleted-the-report-at-the-end-of-main)).
-- **Libraries.** A library's header declares the destructor (`-Tree()`), so a program deletes the library's objects with the library's logic, and a subclass it declares runs its own destructor, then the library's.
+- **Libraries.** A library's header declares the destructor (`delete()`), so a program deletes the library's objects with the library's logic, and a subclass it declares runs its own destructor, then the library's.
 - **`free()`.** Up to 0.15.x `delete` called the class's `free()` method. In 0.16.x it still does, for a class with no destructor in its hierarchy: the toolchain itself is still built by the v0.15.2 seed, which knows `free()` and not destructors. A class that has a destructor has its `free()` ignored by `delete`; `free` becomes an ordinary method name once the toolchain moves to destructors.
 
 ```fly
@@ -1234,7 +1234,7 @@ public class Base {
         this.a = new Res()
     }
 
-    -Base() {
+    delete() {
         delete this.a          // runs second
     }
 }
@@ -1247,8 +1247,8 @@ public class Leaf : Base {
         this.b = new Res()
     }
 
-    -Leaf() {
-        delete this.b          // runs first; -Base() follows by itself
+    delete() {
+        delete this.b          // runs first; Base's delete() follows by itself
     }
 }
 ```
@@ -1526,6 +1526,35 @@ void main() {
 > It follows that **a type parameter must appear among the parameters**: one that shows up
 > only in the return type (`T make<T>()`) has nothing to be inferred from, and such a
 > function cannot be called.
+
+**Each type parameter is bound by the first argument that gives it**, either a parameter of
+type `T` or an array parameter `T[]` (an `int[]` binds `T` to `int`). The call is then checked
+like a call to the specialized function: as many arguments as parameters (fewer when the
+rest have defaults), and every argument must fit its parameter type, with the usual
+conversions. A mismatch is the usual `no function or method named '…' matches this call`:
+
+```fly
+T pick<T>(const T a, const T b) {
+    return b
+}
+
+T last<T>(const T[] xs) {
+    T r
+    for x in xs {
+        r = x
+    }
+    return r
+}
+
+void main() {
+    int[] xs = {3, 4}
+    long big = 4294967296
+    int  n = last(xs)          // T bound to int through T[]
+    long l = pick(big, 2)      // T is long; the int 2 widens to long
+    int  y = pick(1, "hello")  // error: T is int, "hello" is not an int
+    int  z = pick(1, 2, 3)     // error: pick takes two arguments
+}
+```
 
 **A generic function is found like any other function**: a bare name in the caller's
 scope (its file, its namespace, what it imports), a name written with a namespace in that
@@ -2735,6 +2764,7 @@ namespace company.project.module
 - If no namespace is declared, the file is in the **default namespace**. The files without a `namespace` are one namespace like any other, under the same rules (from 0.16.0): they are found under the source directories and read together, what one declares is visible in the others without an `import`, a function or a type may be defined once among them, and a `private` one belongs to its file. The default namespace has no name, so no `import` reaches it and nothing in it can be written with a prefix: give a file a `namespace` when another namespace must use what it declares. A program whose `main.fly` has no namespace is built with every other file without one under its source directories, its suites included (outside test mode a suite is compiled but never run); the project's `Manifest.fly` is not one of them. Several one-file programs without a namespace in one source directory are several `main` in one namespace, an error: give each its own directory (or project), or a `namespace`. In the compiled program the symbols of such a file carry the file's base name. Up to 0.15.x (the v0.15.2 seed included) each file without a namespace was a namespace of its own: only the entry file was read, nothing it declared was visible from another file, and two such files compiled together (a library, a run of every suite) could declare the same class, function or enum, sharing their symbols: an object could be initialized or released as the other file's class.
 - **A namespace is one scope spread over files.** The files that declare the same `namespace` see each other's classes, functions and enums without an `import`, by their bare names (`Counter`, `twice(3)`), or fully qualified (`probe.samens.twice(3)`). The compiler reads those files from the project's sources (the current directory or each `--src-dir`) because the namespace is the file's own, as it reads the files of an imported namespace. An explicit `import` of a symbol of the same namespace stays legal. A short prefix of the file's own namespace (`samens.twice(…)` inside `namespace probe.samens`) is not: a prefix comes from an import of another namespace. Up to 0.15.x (the v0.15.2 seed included) the other files of the namespace were read only when something imported it, so a file used a sibling's class only after `import probe.samens.Counter`.
 - **A namespace is the list of its segments.** `a.b_c` and `a_b.c` are two namespaces, and so are `x.z` and `y.z`: each may declare a function `f()` or a class `P`, and every caller reaches its own. In the compiled program a symbol carries the namespace as it is written, with its dots, and the file of a `private` declaration after them, so no two namespaces spell one symbol (from 0.16.0). Up to 0.15.x (the v0.15.2 seed included) the segments were joined with `_`, a character a segment may contain, and the symbols of a class carried the last segment only: the second `f` was reported as already defined, a namespace could spell the symbols another one kept private (`app._f_p` and the `private` names of `p.fly` in `namespace app`), and two libraries with a class `P` in `x.z` and in `y.z` did not link together (`duplicate symbol: vtable.z.P`). A type named in a symbol (the type of a parameter, the argument of a generic specialization) is spelled the same way, with its namespace, and a specialization as it is written (`Box<int>`): two overloads that differ by which `P` they take are two symbols, in a library too. A library built by 0.15.x does not link into a 0.16.0 program.
+- **A source file is UTF-8, with or without a byte order mark** (from 0.16.0: up to 0.15.x a file that opened with one did not compile). An empty file is a module without declarations, like a file of blank lines (up to 0.15.x: `cannot read input file`). Only declarations live at the top level: a variable there (`int calls = 0`) is an error that says so — declare it inside a function, or as a static field of a class (fly-lang/fly#343).
 - **A source file is identified by its path.** Two files with the same base name in different directories (`a/p.fly` in `namespace a`, `b/p.fly` in `namespace b`) are two files and both are read; a file in a subdirectory may be named like the entry file too. Up to 0.15.x (the v0.15.2 seed included) the compiler listed the files it had read by base name and skipped the second one: what it declared was missing (`unknown type 'P'`, `cannot find 'b' in this scope`), with no message about the file.
 
 ```fly
@@ -3481,7 +3511,7 @@ void calculate() {
 }
 ```
 
-**Note:** Block comments can span multiple lines and are preserved by the parser for documentation purposes. A block comment ends only at a literal `*/`: since Fly has no line-splicing, a backslash-newline between `*` and `/` does not terminate the comment.
+**Note:** Block comments can span multiple lines and are preserved by the parser for documentation purposes. A block comment ends only at a literal `*/`: since Fly has no line-splicing, a backslash-newline between `*` and `/` does not terminate the comment. A block comment, a string, a character or a raw string literal that the end of the file leaves open is a compile-time error, reported where it starts (`unterminated comment: the closing '*/' is missing`); from 0.16.0 that holds after the last declaration too, where up to 0.15.x an open comment was accepted (fly-lang/fly#343).
 
 ### 12.3 No Line Splicing
 
@@ -3568,7 +3598,7 @@ Param           ::= [ Modifiers ] Type Identifier [ '=' Value ]
 
 Notes:
 - `ReturnType` is **mandatory** (use `void` for no value). Constructors — a
-  method named like its class —, destructors (`-ClassName()`, from 0.16.0) and
+  method named like its class —, destructors (`delete()`, from 0.16.0) and
   interface methods are the only declarations that omit it.
 - A class may list **one or more** base types after `:` (a base struct and/or
   interfaces). Structs extend only structs, interfaces extend only interfaces,

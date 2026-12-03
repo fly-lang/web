@@ -371,7 +371,7 @@ class releases what it owns, such as a container's buffer — then releases the
 object and sets `x` to `null`. A `new` that is never deleted is reported at the
 end of `main`: leaving the scope releases nothing, and neither does a failure.
 `delete` releases the strings and arrays in the object's fields, but not the
-objects they refer to: the class's destructor `-ClassName()` deletes those, and
+objects they refer to: the class's destructor `delete()` deletes those, and
 `delete` runs it (then the base classes' destructors). Using a reference after `delete` stops on the null-reference check.
 
 ```fly
@@ -382,7 +382,7 @@ class Bag {
         this.items = new List<int>()
     }
 
-    -Bag() {
+    delete() {
         delete this.items
     }
 }

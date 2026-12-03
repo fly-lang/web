@@ -2042,7 +2042,8 @@ import fly.data.*        // … or all of them
 | `string` | the container stores its **own copy** | the copy is released |
 | numbers, `bool`, enums | copied by value | nothing to release |
 | structs | the container stores its **own copy**, member by member (strings copied, arrays one more reference); `get` and the like hand out a copy (from 0.16.0) | the copy's members are released |
-| class instances, arrays | the **reference** is stored | nothing — the object stays yours to `free()` |
+| arrays | one more **reference** to the array (from 0.16.0, fly-lang/fly#343: `List<int[]>`, `Map<string, int[]>`); `get` and the like hand out one more reference | the reference is released |
+| class instances | the **reference** is stored | nothing — the object stays yours to `delete` |
 
 **Sizes and indices are `pointer`**, the pointer-width unsigned integer. A
 negative index cannot exist.

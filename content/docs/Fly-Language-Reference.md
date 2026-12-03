@@ -317,6 +317,29 @@ optimizer derived above it.
 | narrowing: `long → int`, `int → byte`, `double → float`, `double → int` | no — cast |
 | **signed into unsigned**, any width: `int → uint`, `int → ulong`, `long → ulong` (a negative value has no unsigned counterpart) | no — cast (from 0.15.0) |
 | any integer into `pointer` (address arithmetic: a negative offset wraps) | yes |
+| any number into `bool`, a `pointer` included: `0` is `false`, anything else `true` (a float: `0.0` and `-0.0` are `false`, NaN is `true`) | yes (from 0.16.0) |
+| `bool` into a number | no — cast: `(int)b` is `0` or `1` |
+
+**A number is a truth value** (from 0.16.0, fly-lang/fly#199). Wherever a `bool` is
+expected — a declaration, an assignment, a field, an argument, a `return`, a
+condition (`if`, `elsif`, `while`, `for`, the `?:` ternary) and the operands of
+`!`, `&&` and `||` — a number is `false` when it is `0` and `true` otherwise, as
+`n != 0` would say; `(bool)n` means the same. It costs the one compare you would
+write by hand. A `string`, an array or an object is not a truth value: `bool b = "x"`
+and `if s { }` are errors. An overload taking a number wins over one taking a
+`bool`: `f(3)` calls `f(long)` before `f(bool)`.
+
+```fly
+bool on = 4           // true
+bool off = 0          // false
+if count { }          // count != 0
+while p { }           // p != 0 (a pointer)
+bool any = !items     // items == 0
+```
+
+Up to 0.15.x a number stored into a `bool` kept its lowest bit only — `bool b = 4`,
+`(bool)4` and a `bool` function returning `256` were all `false` — and a number as a
+condition was an error (`a condition must be 'bool'`).
 
 The rule is the same wherever a value is stored: a declaration, an assignment,
 a field, a `return`, and — from 0.15.0 — every **argument** of a call, which is
@@ -1966,6 +1989,9 @@ IfStmt ::= 'if' Expression Statement
            ( 'elsif' Expression Statement )*
            [ 'else' Statement ]
 ```
+
+The condition is a `bool` or a number, which is `false` when it is `0`
+(from 0.16.0, see [Numeric Conversions](#3-1-4-numeric-conversions)).
 
 The condition is written **without parentheses around it**: `if (x > 0) {` is an
 error (the compiler suggests `if x > 0 {`). Parentheses inside it group as usual —

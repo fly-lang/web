@@ -43,7 +43,7 @@ Status values:
 | The returned value's type matches the declared type | Enforced | Enforced | Enforced |
 | A class implements every method of its interfaces | Enforced | Enforced | Enforced |
 | An unknown command-line option is an error | Enforced | Enforced | Enforced |
-| A condition must be `bool` (`if n { }` with `int n`) | **Internal error** | Enforced | Enforced |
+| A condition is a `bool` or a number (`if n { }` with `int n` is `n != 0` from 0.16.0; up to 0.15.x an error); a `string`, an array or an object is an error | **Internal error** | Enforced | Enforced |
 | Implicit **narrowing** is rejected (`long`→`int`, `int`→`byte`, `double`→`int`) | **Not enforced** | Enforced | Enforced |
 | A `private` field is inaccessible from outside its class | **Not enforced** | Enforced | Enforced |
 | A `private` method cannot be called from outside its class | **Not enforced** | Enforced | Not enforced |
@@ -311,6 +311,7 @@ class).
 | Two specializations of one generic class (`Box<int>`, `Box<string>`) | **Released each as itself from 0.16.0.** Up to 0.15.x (the v0.15.2 seed included) they shared the release helper of the first one built: the other was released with its fields, and with a field the release deleted the program could crash. |
 | Order in which one scope releases its locals | **Last declared first from 0.16.0**, on every exit (strings and arrays; objects go at the program's `delete`). Up to 0.15.x: declaration order. |
 | An object deleted through a base class or interface reference | Defined **from 0.16.0**: destroyed as the class it was created with — that class's destructor and then its bases' run (or, with no destructor in the hierarchy, its `free()`). In 0.15.x only the fields of the reference's type were released: those of the subclass leaked, and a `free()` declared only by the subclass did not run. |
+| A number stored into a `bool` (`bool b = 4`, `return n` from a `bool` function, `(bool)4`) | **Becomes `n != 0` from 0.16.0** (`true` for `4`). Up to 0.15.x (the v0.15.2 seed included) it kept the lowest bit only: `4`, `256` and `(bool)4` were `false`, and a `string` or an object stored into a `bool` compiled. |
 | A `string` | Released automatically at scope exit and on reassignment. From 0.16.0 the same in a field, an array element and a struct member: a store copies it, an assignment frees the old buffer, the container frees it when it goes (`delete`, the array's last reference, the struct's scope). Up to 0.15.x only a local's was freed. |
 | A `struct` | Stack storage, released at scope exit, with the strings and arrays of its members (from 0.16.0). A copy (assignment, element, field, literal) duplicates them member by member. Up to 0.15.x a copy shared them with its source and none was freed. |
 | `delete` of an object with `string`, array or `struct` fields | **Releases them from 0.16.0**, after the destructor (the objects its fields refer to stay). Up to 0.15.x they were never released: 2,000,000 objects with one `string` field, created and deleted, reached 59 MB against 4 MB from 0.16.0. |

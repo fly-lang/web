@@ -1761,10 +1761,29 @@ with `error 134: integer overflow in '+' at main.fly:2:5`. That covers signed an
 unsigned types alike (`uint` `3 - 5` stops), and a compound assignment computed in
 a wider type must still fit its variable (`short s = 32000; s += 1000` stops with
 `the result does not fit in 'short'`). Not checked: `pointer` arithmetic (address
-offsets wrap by design), shifts and bitwise operators, explicit casts (`(byte)300`
-is `44`), and constant expressions, which are computed at compile time. When the
-wrapping result is the point — a hash, a checksum, a random generator — ask for
-it: `math.wrapAdd(a, b)` and its siblings in `fly.math`.
+offsets wrap by design), shifts and bitwise operators, and explicit casts
+(`(byte)300` is `44`). When the wrapping result is the point — a hash, a checksum,
+a random generator — ask for it: `math.wrapAdd(a, b)` and its siblings in `fly.math`.
+
+**What is certain to stop is a compile-time error** (from 0.16.0, fly-lang/fly#200).
+An expression whose operands are constants is computed by the compiler, and where
+the program would stop on it, the compiler stops instead, at the operator:
+
+```fly
+int a = 2147483647 + 1       // error: integer overflow in '+': the result of these
+                             //        constants does not fit 'int'
+long l = 2147483647 + 1      // the same error: the sum is computed in int;
+long ok = (long)2147483647 + 1   // computed in long: 2147483648
+int b = -(-2147483647 - 1)   // error: integer overflow in '-'
+int c = x % 0                // error: division by zero in '%' (any dividend)
+int d = 1 << 40              // error: shift count 40 out of range for 'int'
+```
+
+The same rule as at run time decides: the operator's type is the type of its
+operands, not of where the result is stored. Up to 0.15.x an overflow between
+constants wrapped silently (`2147483647 + 1` was `-2147483648`, `65536 * 65536`
+was `0`), and a division by the constant 0 or a constant shift count out of range
+stopped only when the program ran.
 
 #### 8.3.2 Comparison Operators
 

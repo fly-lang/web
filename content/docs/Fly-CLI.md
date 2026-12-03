@@ -209,12 +209,19 @@ fly --src-dir prog -o app --out-dir out -L out       # out/app, linked against o
 - The library is recorded under its file name (the `SONAME` on Linux,
   `@rpath/<name>` on macOS): it can be moved with the program, not renamed.
 - On Windows no import library is written: the linker reads the `.dll`.
-- **Limit:** a dynamic library carries its own copy of the standard library and
-  of the runtime. Values, strings and failures cross the boundary; **an object
-  must be deleted on the side that created it** — on Windows an object created
-  by the library and deleted by the program corrupts the heap, and objects the
-  library never deletes are not reported at the end of `main`. An archive
-  (`--lib`) has no such limit.
+- **One runtime** (from 0.16.0). A dynamic library and a program that links one
+  take the standard library and the runtime from one more dynamic library,
+  `fly_runtime.dll` (`libfly_runtime.so`, `libfly_runtime.dylib`), which the
+  compiler links from its own archives next to what it builds — when it is
+  missing or older than them — and which is loaded once at run time. An object
+  crosses the boundary like a value: created by the library, it is deleted by the
+  program, and one nobody deletes is in the report at the end of `main`. Ship it
+  with the program, next to the library. A program that links no dynamic library
+  is built from the archives in one piece, as before. Up to 0.15.x each side had
+  its own copy: on Windows an object created by the library and deleted by the
+  program corrupted the heap (`0xC0000374`), and the library's objects were not
+  reported. The shared runtime also makes the library small: it holds its own
+  code alone (a one-class library: 67 KB instead of 1.5 MB on Windows).
 
 Up to 0.15.2 a program could not link what `--lib-dyn` built: `-L` linked
 archives only, and on Linux and macOS the library was written without an

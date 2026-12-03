@@ -273,6 +273,10 @@ ulong hugeNum = 18446744073709551615
 | `float`  | 32-bit  | Single-precision float         |
 | `double` | 64-bit  | Double-precision float         |
 
+A `float` holds 24 bits of mantissa: `(float)16777217.0` is `16777216.0`, and it is
+32 bits wide in a struct, an array and a call to C. Up to 0.15.x the compiler kept every
+`float` as a 64-bit `double`.
+
 **Examples:**
 ```fly
 float pi = 3.14
@@ -318,7 +322,7 @@ optimizer derived above it.
 | **signed into unsigned**, any width: `int → uint`, `int → ulong`, `long → ulong` (a negative value has no unsigned counterpart) | no — cast (from 0.15.0) |
 | any integer into `pointer` (address arithmetic: a negative offset wraps) | yes |
 | any number into `bool`, a `pointer` included: `0` is `false`, anything else `true` (a float: `0.0` and `-0.0` are `false`, NaN is `true`) | yes (from 0.16.0) |
-| `bool` into a number | no — cast: `(int)b` is `0` or `1` |
+| `bool` into a number | no — cast: `(int)b` is `0` or `1`, in every numeric type (`(double)true` is `1.0`; up to 0.15.x `true` became `-1`) |
 
 **A number is a truth value** (from 0.16.0, fly-lang/fly#199). Wherever a `bool` is
 expected — a declaration, an assignment, a field, an argument, a `return`, a
@@ -1803,6 +1807,26 @@ p > q           // greater than
 i <= j          // less than or equal
 k >= l          // greater than or equal
 ```
+
+Numbers of different types compare in their common type (`int` with `long` as `long`,
+an integer with a `double` as `double`). On floating-point values the comparisons follow
+IEEE 754: NaN is unordered, so every comparison with it is `false` except `!=`, which
+is always the opposite of `==` (`n != n` is `true` when `n` is NaN; up to 0.15.x it was
+`false`). A `bool` orders `false` before `true`.
+
+Two strings compare byte by byte (from 0.16.0): `==` when they have the same bytes,
+`<` `<=` `>` `>=` in the order of `str.compare` — the first byte that differs decides,
+read as unsigned (for UTF-8 text, the order of the code points), and a prefix sorts
+first:
+
+```fly
+"abc" < "abd"   // true
+"ab" < "abc"    // true: a prefix sorts first
+"b" > "abc"     // true: the first byte decides
+"abc" <= "abc"  // true
+```
+
+Up to 0.15.x `<` `<=` `>` `>=` on strings compiled as `==`.
 
 #### 8.3.3 Logical Operators
 

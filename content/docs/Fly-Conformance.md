@@ -221,6 +221,13 @@ only as the return type of a function or method`). Up to 0.15.x (the v0.15.2
 seed included) `void x` and `void a` compiled with only an unused-variable
 warning; the seed crashes on some of these forms instead of rejecting them.
 
+**A `handle` does not return on every path, from 0.16.0.** A failure in the body
+of a `handle` skips the rest of it, a final `return` included, so a function
+whose body ends in a `handle` needs a `return` after it, or it is an error
+(`'h' must return a value on every path`). Up to 0.15.x (the v0.15.2 seed
+included) a `handle` whose body ended in `return` counted as returning, and on a
+failure the function silently returned zero (fly-lang/fly#342).
+
 **Expressions whose types do not fit are errors, from 0.16.0.** Up to 0.15.x
 (the v0.15.2 seed included) each of these compiled, then printed garbage or
 stopped at run time (fly-lang/fly#338):

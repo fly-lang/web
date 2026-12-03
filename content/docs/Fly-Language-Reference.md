@@ -627,7 +627,7 @@ void main() {
 
 This resolves the classic C++ ergonomics/performance tension: in C++ you must choose between `File f = open(path)` (readable, but implies a copy) or `open(path, &f)` (efficient, but noisy). Fly does both with the same syntax — the source reads as a plain return, and the compiler silently passes `x` by reference to `square`.
 
-**Every path must return.** In a function that declares a return type, reaching the closing brace without a `return` is a compile error rather than a silent zero. An `if` counts only when it has an `else` and every branch returns, a `switch` only when it has a `default` and no case falls out of it; `fail` also ends the function, and so does `while true` with no `break`.
+**Every path must return.** In a function that declares a return type, reaching the closing brace without a `return` is a compile error rather than a silent zero. An `if` counts only when it has an `else` and every branch returns, a `switch` only when it has a `default` and no case falls out of it; `fail` also ends the function, and so does `while true` with no `break`. A `handle` never counts, even when its body ends in `return`: a failure in the body skips the rest of it, `return` included, and goes on after the handle (from 0.16).
 
 ```fly
 // error: 'classify' must return a value on every path
@@ -635,6 +635,24 @@ int classify(const int n) {
     if n > 0 {
         return 1
     }
+}
+
+// error: 'parse' must return a value on every path —
+// when check() fails, the return is skipped
+int parse(const string s) {
+    handle {
+        check(s)
+        return 1
+    }
+}
+
+// fine: the value after a failure is written out
+int parseOr(const string s) {
+    handle {
+        check(s)
+        return 1
+    }
+    return 0
 }
 ```
 

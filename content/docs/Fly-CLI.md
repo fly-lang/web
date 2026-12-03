@@ -886,7 +886,7 @@ will report.
 
 | Capability | Method |
 |---|---|
-| Diagnostics | `textDocument/publishDiagnostics` (on open and change) |
+| Diagnostics | `textDocument/publishDiagnostics` (on open and save) |
 | Go to definition | `textDocument/definition` |
 | Go to type definition | `textDocument/typeDefinition` |
 | Go to implementation | `textDocument/implementation` |
@@ -904,6 +904,40 @@ will report.
 Method calls resolve through the receiver's static type, so `p.getX()`, `p.x`,
 `this.x` and static access all navigate — including members inherited from a
 base class.
+
+From 0.16.0:
+
+- **Positions in UTF-16.** LSP counts a line's characters in UTF-16 units, the
+  compiler in bytes. The server converts every column in both directions, so a
+  position after an accented letter or an emoji lands where the editor shows it.
+- **Completion.**
+  - After `name.` it offers the members of the class of `name`, and of a chain
+    of fields such as `this.cg.`. Visibility follows the compiler's rules: a
+    `private` member from its own class only, a `protected` one from that class
+    and its subclasses. After a namespace prefix (`str.`) it offers the names of
+    the namespace.
+  - Elsewhere it offers the names in scope, then the keywords that start a
+    statement (in a function body) or a declaration (outside one).
+  - The text before the cursor is read from the editor, so it does not need to be
+    saved.
+- **Hover** shows a declaration's modifiers, as in `public static int f(const int n)`,
+  `(field) protected int x` or `(param) const int n`. The slot the compiler adds
+  for a function's result is not shown.
+- **Implementation:**
+  - of a class or an interface: the classes derived from it;
+  - of a method: its own body and the overrides;
+  - of anything else: its declaration.
+- **References** honour `includeDeclaration`: the declaration is listed once,
+  only when asked for. The object of a `delete` is one of the uses of its name.
+  A name in a field initializer navigates like any other.
+- **Errors and lifecycle:**
+  - A request whose analysis fails (a half-typed file that trips the compiler)
+    is answered with error `-32603`, and the server keeps running.
+  - A body that is not JSON is answered with `-32700`.
+  - After `shutdown`, every request gets `-32600`.
+  - The process exits 0 after `shutdown` + `exit`, and 1 on an `exit` without
+    a `shutdown`.
+  - The `Content-Length` header is read whatever its case.
 
 A file is compiled with the **project** it belongs to: the directory of the
 nearest `Manifest.fly` above it, else the workspace folder the editor
@@ -933,12 +967,15 @@ directory; `@out/…` and `@fly/…` are looked for in the toolchain `fly-lsp` r
 from, since the output directory of a build is known to the build alone (which
 is where the tools of the Fly repository find the compiler library they link).
 
-**Current limits**, stated rather than hidden: the server compiles from **disk**,
-so unsaved edits are analysed only after a save; a receiver that is itself a
-call (`f().m()`) is not typed; an overloaded name resolves to the first
-declaration; references, highlights and implementations cover the **open file**;
-and for functions, methods and fields the reported column points at the type
-rather than the name (the line is exact — locals give the exact column).
+**Current limits**, stated rather than hidden:
+
+- The server compiles from **disk**: unsaved edits are analysed only after a
+  save. Only completion reads the editor's text.
+- A receiver that is itself a call (`f().m()`) is not typed.
+- An overloaded name resolves to the first declaration.
+- References and highlights cover the **open file**, and match a name rather
+  than a declaration: an `n` of another function is listed with the uses of
+  this `n`.
 
 ### `fly-registry` — the package registry server
 

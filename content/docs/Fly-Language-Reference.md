@@ -713,6 +713,34 @@ void main() {
 
 A `return` with the wrong number of values is a compile error, as is a value in a function declared `void`.
 
+**A method** declares several return types the same way (from 0.16.0; up to
+0.15.x it was a parse error, `expected an identifier here`): an instance or a
+`static` method, an interface method, an override. An override returns the same
+types as the method it overrides ([§6.3](#6-3-interface-declaration)), and the
+call through a base class or an interface runs the override. The header of a
+`--lib` library lists every return type, so a program reaches such a method
+through `-L` too.
+
+```fly
+interface Pair {
+    int, int split(const int v)
+}
+
+class Digits : Pair {
+    public int, int split(const int v) {
+        return v / 10, v % 10
+    }
+}
+
+void main() {
+    Pair p = new Digits()
+    int q = 0
+    int r = 0
+    q, r = p.split(47)   // q ← 4, r ← 7
+    delete p
+}
+```
+
 **Early exit** in a void function is a bare `return`:
 
 ```fly

@@ -278,6 +278,12 @@ modifier at fault (fly-lang/fly#340):
 | A field in an interface; an interface method with a body; an `abstract` method with a body; a method without a body in a class that is not abstract; a class `final` and `abstract` | error naming the rule |
 | `class A<> {}`; `private private`, `public private`; an empty `enum E { }` | error at the `>`, at the second modifier, at the enum's name |
 
+A method may declare several return types, as a function does (`int, int split(const int v)`,
+`q, r = p.split(47)`): an instance or `static` method, an interface method, an
+override, called on the class, through a base class or an interface, and from a
+`-L` library, whose header lists every return type. Up to 0.15.x such a method
+was a parse error (`expected an identifier here`) (fly-lang/fly#349).
+
 ### Known compiler defects
 
 | Program | Result |

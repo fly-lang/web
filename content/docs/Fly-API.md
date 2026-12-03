@@ -2035,6 +2035,7 @@ import fly.data.*        // … or all of them
 |---|---|---|
 | `string` | the container stores its **own copy** | the copy is released |
 | numbers, `bool`, enums | copied by value | nothing to release |
+| structs | the container stores its **own copy**, member by member (strings copied, arrays one more reference); `get` and the like hand out a copy (from 0.16.0) | the copy's members are released |
 | class instances, arrays | the **reference** is stored | nothing — the object stays yours to `free()` |
 
 **Sizes and indices are `pointer`**, the pointer-width unsigned integer. A

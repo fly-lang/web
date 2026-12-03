@@ -662,7 +662,13 @@ slots **in order**. Every receiver must be an **already-declared** variable
 (a multi-assignment never declares), the right side must be a call, and the
 receiver count must match the callee's return count exactly. The call writes
 every receiver, so a `const` receiver is an error, the same as `k = …`
-(a `const` field follows the rule of [§6.4](#6-4-class-members)). For example:
+(a `const` field follows the rule of [§6.4](#6-4-class-members)). The receivers
+take their values **after** the call returns, all together: an argument that
+names a receiver reads its old value, so `p, q = swap(p, q)` swaps two structs
+as it swaps two numbers (from 0.16.0; up to 0.15.x the first result was written
+into a receiver while the callee could still read it through a struct argument,
+and `p, q = swap(p, q)` gave two copies of `q`). If the call fails, the receivers
+keep their values. For example:
 
 ```fly
 void main() {
@@ -959,6 +965,8 @@ All other methods require a return type (`void` for methods that return nothing)
 **`const` fields** are read-only. A `static const` field takes its value from its initializer and is never assigned. An instance `const` field without an initializer is set once, by a constructor of the class that declares it, on its own object (`this.v = …`, `v = …`, or as a receiver of a multi-assignment, `a, v = f()`). Every other write is an error: another method, another object (`o.v = …`), a subclass constructor (`super.v = …`), a field that has an initializer, `+=`, `++`/`--` and `delete`. The error is the same as for a `const` local: `cannot assign to 'v': it is declared 'const'`.
 
 **Field initializers.** A field may be declared with an initializer (`int count = 4`). An **instance** field's initializer runs when the object is created: after the object is zeroed and before any constructor, for every field that has one, inherited fields first and then the class's own, in declaration order, whether or not the constructor calls `super(...)`. So a constructor already sees the initialized values. An initializer may read the fields declared before it, with `this` as a receiver only (see above). If it fails (a call that `fail`s), the `new` fails and releases the object (see [A `new` that fails](#class-heap-allocated-released-with-delete)). A **`static`** field's initializer that is a constant — a literal, an enum entry, a `static const` field, or the operators and casts over them (`static const int B = A * 2 + 1`, `static const byte W = (byte)300`) — is the field's initial value, and no code runs for it. Any other one (`static List<int> xs = new List<int>()`, `static int n = compute()`) runs on the first use, as described below. An initializer may call a method declared after it, and initializers are checked like a declaration's (`int f = "abc"` is an error). All of this is from 0.16.0. Up to 0.15.x an initializer was ignored and the field started at its zero value.
+
+**Sized array fields.** A field declared with a size and no initializer (`int[2] a`, `Cell[3] cells`, `int[2][3] grid`) is built when the object is created, like a sized local (see [Arrays](#arrays-reference-counted-freed-automatically)): numbers at zero, struct elements with their field initializers, class elements with their no-argument constructor, every dimension. It is built with the field initializers, in declaration order, for a class (`new`) and for a struct (`P p`, `new P()`, a brace literal that does not give the field, a nested struct field, each element of a sized struct array). An element that fails to build fails the creation. A brace literal or an initializer that gives the field replaces the building. The array is an array like any other: a copy of the struct shares it (one more reference), and it goes with the last reference. From 0.16.0; up to 0.15.x the size was ignored and the field was an empty array (every subscript failed with `index out of range`).
 
 **Static initializers that are not constants.** They run **on first use**: the first read or write of such a field of a class runs every such initializer of that class, once, in declaration order. Nothing runs before `main`, and a class nobody uses runs nothing. Reading a static field with a constant initializer, or with none, starts nothing; a write is a use like a read (the initializers run, then the value is stored).
 

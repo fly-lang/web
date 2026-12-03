@@ -799,7 +799,11 @@ Changes the current working directory to `path`.
 ```fly
 public StringArray argsGet()
 ```
-Returns all command-line arguments (`args[0]` is the executable path).
+Returns all command-line arguments (`args[0]` is the executable path), in UTF-8.
+On Windows they are read from the process's command line as the Microsoft C
+runtime splits it: spaces and tabs separate them outside quotes, a quoted span
+keeps them, `\"` is a quote (from 0.16.0; up to 0.15.x a quote counted only at the
+start of an argument and the text was read in the ANSI code page).
 
 #### `argsCount`
 ```fly
@@ -1646,6 +1650,13 @@ system limits to 32767 characters (the end of the line included): a longer one
 is a failed spawn, `-1` (from 0.16.0; up to 0.15.x a line longer than 8192
 bytes crashed the caller). On Windows a program that does not exist is `-1`
 too; on Linux and macOS it is `127`, from the child.
+
+Each argument reaches the child as it is given, on every system: on Windows the
+command line quotes every argument with the Microsoft rules (spaces, tabs,
+quotes, backslashes) and goes to the system in UTF-16, from the UTF-8 of the
+strings (from 0.16.0; up to 0.15.x only the executable was quoted and the text
+went through the ANSI code page, so `-o "out dir/app"` reached the child as two
+arguments).
 
 #### `run`
 ```fly

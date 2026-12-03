@@ -221,6 +221,20 @@ only as the return type of a function or method`). Up to 0.15.x (the v0.15.2
 seed included) `void x` and `void a` compiled with only an unused-variable
 warning; the seed crashes on some of these forms instead of rejecting them.
 
+**Expressions whose types do not fit are errors, from 0.16.0.** Up to 0.15.x
+(the v0.15.2 seed included) each of these compiled, then printed garbage or
+stopped at run time (fly-lang/fly#338):
+
+| Program | From 0.16.0 |
+|---|---|
+| `?:` with two branches of no common type (`int x = c ? 1 : "two"`) | `the two branches of '?:' have no common type: 'int' and 'string'` |
+| `==`, `!=` and the other comparisons on two structs (a compare of their addresses) | `two structs ('P') cannot be compared with this operator: compare their fields` |
+| A signed and an unsigned integer of one width in arithmetic (`aUint + anInt`, an overflow at run time) | `a signed 'int' and an unsigned 'uint' cannot be mixed in arithmetic`, unless the signed side is a non-negative literal |
+| `fail` with two codes, messages or objects, or a `float`, `bool`, enum, struct or array operand | `fail takes at most one …` / `a 'double' cannot be an operand of fail` |
+| `fail` with a code that does not fit an `int` (`fail 3000000000` exited `0`) | `the code of a fail is an 'int': a 'long' needs a cast` |
+
+`s += t` on a string, which 0.15.x refused, appends.
+
 **Redeclaration versus shadowing.** Declaring a name twice in the same scope is
 an error; declaring it again in a nested block shadows the outer variable and
 is allowed.

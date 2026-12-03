@@ -362,6 +362,14 @@ that asks for a cast. It stays legal when the signed type holds every value of
 the unsigned one (`aLong < aUint`, `anInt > aByte`), or when the signed side is
 a non-negative literal (`u > 0`).
 
+**Arithmetic on signed and unsigned.** The same rule holds for `+`, `-`, `*`,
+`/`, `%`, `&`, `|` and `^` (from 0.16.0): `aUint + anInt` has no type that holds
+both, and is an error that asks for a cast (`a signed 'int' and an unsigned
+'uint' cannot be mixed in arithmetic`). `aUint + 1`, `aLong + aUint` and
+`anInt + aUshort` stay legal; so does a shift, whose count is not mixed into the
+value. Up to 0.15.x (the v0.15.2 seed included) `uint u = 10; int i = -1;
+long r = u + i` compiled, then stopped with `integer overflow in '+'`.
+
 ```fly
 long big = 5000000000
 int n = big            // error: may not fit
@@ -905,6 +913,13 @@ struct Pen {
 Pen a                     // width 2, color "black"
 Pen b = {color = "red"}   // width 2, color "red"
 ```
+
+**A struct has no `==`.** Two structs are compared field by field, by the
+program: `p == q` and `p != q` (and `<` and the others) on two structs are an
+error from 0.16.0, `two structs ('Point') cannot be compared with this operator:
+compare their fields`. Up to 0.15.x (the v0.15.2 seed included) they compiled to
+a comparison of the two structs' addresses, so two equal structs were never
+equal.
 
 ### 6.3 Interface Declaration
 
@@ -1930,7 +1945,16 @@ g |= flag       // g = g | flag
 h ^= toggle     // h = h ^ toggle
 i <<= 2         // i = i << 2
 j >>= 1         // j = j >> 1
+
+// Appending to a string
+s += "!"        // s = s + "!"
 ```
+
+`+=` appends to a `string` variable, field or array element, as `s = s + t`
+does, with `s` evaluated once; the old value is released after the new one is
+built, so `s += s` doubles `s`. No other compound operator applies to a string.
+Up to 0.15.x (the v0.15.2 seed included) `s += t` was refused with `compound
+assignments on strings are not yet supported by the self-host compiler`.
 
 **What a class or an enum variable takes.** A class value is accepted where its own class, one of its bases or one of its interfaces is expected: in a declaration, an assignment, a `return`, a field initializer and a struct literal. An unrelated class, or a base where a subclass is expected, is an error (`cannot assign a value of type 'Cat' to a variable of type 'Dog'`); two classes with the same short name from two namespaces are named in full (`probe.right.P`, `probe.left.P`). An enum variable takes only its own enum. `null`, and the integer and `pointer` conversions of a class handle, stay as they are. Up to 0.15.x (the v0.15.2 seed included) only the kind was checked, so any class went into any class variable and any enum into any enum variable.
 
@@ -2022,6 +2046,17 @@ result = condition ? valueIfTrue : valueIfFalse
 max = a > b ? a : b
 status = isActive ? Status.RUNNING : Status.IDLE
 ```
+
+The two branches need a **common type**, which is the type of the expression:
+two numbers (the wider one; a `double` beats any integer; at one width a
+signed and an unsigned mix only as in arithmetic, see [3.1.4](#3-1-4-numeric-conversions),
+and `c ? 1 : aUint` is a `uint`), two strings, two `bool`s, two arrays of one
+type, two values of one enum, or two classes of which one derives from the
+other (the base: `c ? aDog : anAnimal` is an `Animal`). `null` goes with a
+class. Anything else is an error from 0.16.0: `int x = c ? 1 : "two"` gives
+`the two branches of '?:' have no common type: 'int' and 'string'`. Up to 0.15.x
+(the v0.15.2 seed included) it compiled, and read one branch as the other
+type: garbage, or an invalid memory access.
 
 ### 8.6 Function Call Expressions
 
@@ -2385,6 +2420,17 @@ fail new MyError()          // obj  = MyError instance, code = 1
 fail 404, "not found"       // code = 404, str = "not found"
 fail 1, "oops", new Ctx()   // code = 1,   str = "oops", obj = Ctx instance
 ```
+
+The code is an `int`: an integer operand converts to it as an `int`
+declaration would take it, so `fail aLong`, `fail aUint` and `fail 3000000000`
+need a cast (`the code of a fail is an 'int': a 'long' needs a cast`). Any other
+operand is an error, a `float`, a `bool`, an enum value (cast it: `(int)e`),
+a struct and an array included, and so are two codes, two messages or two
+objects (`fail takes at most one string message`). From 0.16.0; up to 0.15.x
+(the v0.15.2 seed included) the compiler took them: the last code, message or
+object won (the other object was never deleted), a `bool` or a `float` became
+code `1`, and `fail 3000000000` failed with a negative code while the process
+exited `0`.
 
 The error **owns** its object: when a `handle` consumes the failure, or `main` reports it, the object is deleted (from 0.16.0; up to 0.15.x it was only dropped from the error, and leaked). In a constructor the object cannot be `this` (from 0.16.0): `'this' cannot be the object of a fail in a constructor`, because a constructor that fails releases the object it was building. When the object's `free()` fails as it is deleted, that is a new failure, after the `handle` (see [A `free()` that fails](#class-heap-allocated-released-with-delete)).
 

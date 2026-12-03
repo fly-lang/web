@@ -170,6 +170,8 @@ void main() {
 public byte byteAt(const string s, const int i)
 ```
 The `i`-th byte of `s`. The public way to read string bytes without calling `fly.llvm` directly.
+An index outside `0 <= i < len(s)` fails with code 2989, like an array index (0.16; before, it
+read outside the string).
 
 ```fly
 byte b = str.byteAt("abc", 1)   // b = 98 ('b')
@@ -408,7 +410,9 @@ Clamps `x` to the range `[lo, hi]`.
 ```fly
 public long gcd(const long a, const long b)
 ```
-Greatest common divisor of `a` and `b`.
+Greatest common divisor of `|a|` and `|b|`; `gcd(0, 0)` is `0`. Exact for every `long` (0.16:
+`gcd(LONG_MIN, 6)` is `2`); only a result of 2^63 (`gcd(LONG_MIN, 0)`) does not fit and stops the
+program with an integer overflow.
 
 #### `lcm`
 ```fly
@@ -560,7 +564,9 @@ Returns a uniformly distributed `double` in `[0, 1)`.
 ```fly
 public long randInt(fly_rng rng, const long a, const long b)
 ```
-Returns a uniformly distributed integer in `[a, b]`.
+Returns an integer in `[a, b]`; `a` when `a > b`. Any range works, up to every `long`
+(`randInt(rng, LONG_MIN, LONG_MAX)`): from 0.16 the span is counted in `ulong`, where it used to
+overflow.
 
 #### `randNormal`
 ```fly
@@ -2448,7 +2454,8 @@ public double asNumber(const pointer v)
 ```
 `asString` also returns a **number's raw literal text**. `asInt` takes the
 integral part of that literal (a leading `-` is honoured, a fraction or exponent
-ignored). `asNumber` is the literal's value as the nearest `double` (from 0.15.1;
+ignored); an integral part outside the range of an `int` gives `0` (0.16; before, it stopped
+the program). `asNumber` is the literal's value as the nearest `double` (from 0.15.1;
 before, always `0.0`). Each returns the zero value for any other kind.
 
 #### `size` · `at`
@@ -3027,7 +3034,7 @@ public string header(const string raw, const string name)
 public int contentLength(const string raw)
 ```
 Case-insensitive header lookup, value trimmed. `contentLength` is `-1` when the
-header is absent or not a number.
+header is absent, not a number or beyond an `int`.
 
 #### `headerEnd` · `body` · `isComplete`
 ```fly
@@ -3107,7 +3114,7 @@ public int respStatus(const string raw)
 public string respHeader(const string raw, const string name)
 public string respBody(const string raw)
 ```
-Status code (`-1` when unparseable), case-insensitive header lookup, and body.
+Status code (`-1` when unparseable or beyond an `int`), case-insensitive header lookup, and body.
 
 ---
 
@@ -3120,8 +3127,8 @@ public string urlHost(const string url)
 public int urlPort(const string url)
 public string urlPath(const string url)
 ```
-`urlPort` falls back to 80 for `http` and 443 for `https`; `urlPath` is `"/"`
-when the URL has none.
+`urlPort` falls back to 80 for `http` and 443 for `https` (`-1` when the port is not a number or
+beyond an `int`); `urlPath` is `"/"` when the URL has none.
 
 #### `isRedirect` · `resolveUrl` · `redirectTarget`
 ```fly
@@ -3312,8 +3319,10 @@ directory, `50` symlink); the two predicates spare the caller the ASCII codes.
 ```fly
 public int tarErr(const pointer h)
 ```
-`0` while the archive reads cleanly, `9` once a header failed its checksum —
-`tarNext` returning `false` means "end of archive" only when this is `0`.
+`0` while the archive reads cleanly, `9` once a header failed its checksum or
+claimed more data than the archive holds (0.16: a hostile size such as 2^31 is
+error 9, not an overflow) — `tarNext` returning `false` means "end of archive"
+only when this is `0`.
 
 ---
 

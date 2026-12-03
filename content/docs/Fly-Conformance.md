@@ -257,6 +257,20 @@ included; each is now an error at its place in the source, or correct code:
 | `%` on `float` or `double` | the remainder with the sign of the dividend (`7.5 % 2.0` is `1.5`) |
 | `!n` on a number | a `bool`, `n == 0` |
 
+**Declarations the Language Reference forbids are errors (from 0.16.0).** Up
+to 0.15.x, the v0.15.2 seed included, each of these compiled; some then ran the
+wrong method or read garbage. Each is now an error at the member, base or
+modifier at fault (fly-lang/fly#340):
+
+| Declaration | From 0.16.0 |
+|---|---|
+| An override, or a method implementing an interface method, with another return type | error, with a note at the method it overrides (up to 0.15.x the call through the interface read the wrong type; through a base class it ran the base's method) |
+| Two fields with one name; two methods or two constructors with the same parameter types (also when only the return type differs); two parameters with one name; an enum constant twice | `… is already declared in '<type>'` / `… is declared twice`, with a note at the first (up to 0.15.x the last of three `int k()` won the call) |
+| A struct extending a class or an interface; an interface extending a class; anything extending an enum, `int`, `string` or its own type parameter; a base listed twice | `'S': a struct extends only a struct, not the class 'A'` and the like (up to 0.15.x a struct extending a class read garbage) |
+| A reserved word as the name of an enum or of a constant (`enum while { new }`) | `'while' is a reserved word and cannot be used as a name` |
+| A field in an interface; an interface method with a body; an `abstract` method with a body; a method without a body in a class that is not abstract; a class `final` and `abstract` | error naming the rule |
+| `class A<> {}`; `private private`, `public private`; an empty `enum E { }` | error at the `>`, at the second modifier, at the enum's name |
+
 ### Known compiler defects
 
 | Program | Result |

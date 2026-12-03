@@ -78,7 +78,7 @@ initializers of its fields ([Section 6.2](#6-2-structure-declaration)).
 
 > **`this`** is *not* a reserved keyword either — it is a special identifier available inside instance methods that refers to the current object (e.g. `this.value`). See [Section 6.4](#6-4-class-members).
 
-> **`delete`** is a keyword from 0.15.0: the statement `delete x` releases an object created with `new` (see [Section 6.6](#6-6-allocation-and-lifetime)). From 0.15.0 **no reserved word can be used as a declared name** (variable, parameter, field, method, function, class): `int delete = 3` and `int while = 3` are errors. `fs.delete` and `env.delete` became `fs.del` and `env.del`. Up to 0.14.x `delete` was an ordinary identifier.
+> **`delete`** is a keyword from 0.15.0: the statement `delete x` releases an object created with `new` (see [Section 6.6](#6-6-allocation-and-lifetime)). From 0.15.0 **no reserved word can be used as a declared name** (variable, parameter, field, method, function, class; an enum and its constants from 0.16.0): `int delete = 3` and `int while = 3` are errors. `fs.delete` and `env.delete` became `fs.del` and `env.del`. Up to 0.14.x `delete` was an ordinary identifier.
 
 ### 2.2 Identifiers
 
@@ -837,7 +837,7 @@ void main() {
 
 ### 6.1 Class Declaration
 
-A class declares its base types after a colon. The grammar accepts a **comma-separated list** of base types: a class may extend a base struct and/or implement one or more interfaces.
+A class declares its base types after a colon. The grammar accepts a **comma-separated list** of base types: a class extends at most one class or struct and implements any number of interfaces.
 
 **Syntax:**
 ```
@@ -871,6 +871,8 @@ class Widget : BaseStruct, Drawable, Resizable {
 ```
 
 > `abstract` and `final` may be applied as class modifiers (see [Section 11](#11-modifiers)).
+
+**What a base can be (checked from 0.16.0).** A class extends a class or a struct and implements interfaces; a struct extends only a struct ([6.2](#6-2-structure-declaration)); an interface extends only interfaces ([6.3](#6-3-interface-declaration)). Nothing extends an enum, a builtin type (`int`, `string`), an array or its own type parameter (`class Box<T> : T`), and a base is listed once. Each of these is a compile error at the base, for example `'Point': a struct extends only a struct, not the class 'Box'` or `'Square': 'Shape' is listed twice among the bases`. Up to 0.15.x (the v0.15.2 seed included) such a base was accepted: a struct extending a class read its members as garbage, and a builtin or enum base was silently dropped.
 
 ### 6.2 Structure Declaration
 
@@ -935,6 +937,8 @@ An interface method declares its return type like any function (`void` included)
 and has no body; a class that implements the interface defines every method with
 the same signature.
 
+From 0.16.0 the compiler checks all of it: a method of an interface with a body (`'sides': a method of an interface has no body: an interface declares only signatures`) and a field in an interface (`'count': an interface declares only methods, not fields`) are errors. So is a method that implements an interface method, or overrides a method of a base class, with another return type: `'name' returns another type than the method it overrides in 'Named': an override has the same signature, return types included`, with a note at the method it overrides. Up to 0.15.x the call through the interface read the result as the interface's type (an invalid memory access for `string` against `int`), the call through a base class ran the base's method, and an interface method with a body was taken as a default the class inherited.
+
 **Examples:**
 ```fly
 // Simple interface
@@ -957,6 +961,10 @@ interface Resizable : Drawable {
 ### 6.4 Class Members
 
 Classes can contain fields (attributes) and methods.
+
+**Each member is declared once (from 0.16.0).** Two fields with one name, two methods (or two constructors) with the same parameter types, two parameters with one name, are errors at the second, with a note at the first: `field 'f' is already declared in 'Box'`, `method 'k' with the same parameter types is already declared in 'Box'`, `parameter 'a' is declared twice`. Two methods that differ only in the return type are the same method declared twice. The same holds in a struct and an interface. A field and a method may share a name (`int size` and `int size()`), and overloads differ in their parameter types. Up to 0.15.x the second declaration was dropped or won the call, silently.
+
+**A method without a body is abstract**, and only an abstract class (or an interface) declares one: in any other class it is an error (`declare 'Shape' abstract or give the method a body`); an `abstract` method has no body ([11.5](#11-5-abstract-and-final-modifiers)).
 
 **Constructors** are methods whose name is **exactly the class name** and which declare **no return type**. They are the one exception to the mandatory-return-type rule and run when the object is created with `new` (see [§6.5](#6-5-object-creation)).
 
@@ -1462,7 +1470,7 @@ GenericClass ::= [ Modifiers ] 'class' Identifier '<' TypeParam ( ',' TypeParam 
 TypeParam    ::= Identifier [ ':' Type ]
 ```
 
-A type parameter may carry an optional **bound** after a colon (`<T : SomeType>`), constraining the types it can be instantiated with.
+A type parameter may carry an optional **bound** after a colon (`<T : SomeType>`), constraining the types it can be instantiated with. The list names at least one type parameter: `class Box<> {}` is an error from 0.16.0 (a class that is not generic has no `<>`).
 
 **Example:**
 ```fly
@@ -1633,6 +1641,8 @@ The same pattern applies to any heap-allocated type: `Wrapper<int>`, `Wrapper<My
 ### 7.1 Enum Declaration
 
 Enumerations define a set of named constants. Enums **cannot extend** any other type.
+
+An enum has at least one constant (a variable of the enum starts at the first one), each constant is named once, and neither the enum nor a constant may be named by a reserved word ([2.1](#2-1-keywords)). From 0.16.0 each is a compile error: `enum 'Mode' declares no constant: an enum has at least one`, `constant 'ON' is declared twice in enum 'Mode'`, `'while' is a reserved word and cannot be used as a name`. Up to 0.15.x they were accepted.
 
 **Syntax:**
 ```
@@ -3469,7 +3479,7 @@ Inside its class a static field is named bare (`totalCount`) or through the clas
 
 ### 11.4 Combining Modifiers
 
-Multiple modifiers can be combined.
+Multiple modifiers can be combined. Each is written once, and a declaration has at most one of `public`, `private` and `protected`: from 0.16.0 `private private int x` (`modifier 'private' is written twice`) and `public private int x` are errors. Up to 0.15.x they were accepted, and the last visibility won.
 
 **Examples:**
 ```fly
@@ -3514,6 +3524,8 @@ public final class Vector2 {
     int y
 }
 ```
+
+From 0.16.0 the compiler holds them to that meaning: an `abstract` method has no body (`'area': an abstract method has no body`), a method without a body (abstract, with or without the word) is declared only in an abstract class or an interface, and a class is not both `final` and `abstract` (`'Shape': a class cannot be both 'final' and 'abstract'`). Up to 0.15.x these were accepted.
 
 ---
 

@@ -19,6 +19,12 @@ fly --lib                # the whole directory becomes a library
 ```
 
 An **unknown option is an error** — `fly` never ignores a flag silently.
+From 0.16.0 the same holds for everything else on the command line: a missing
+or invalid value (`-O4`, `-j abc`, `--suite=`), a directory that does not exist
+(`-L`, `--src-dir`), two output formats, an argument too many, an option
+written before a subcommand (`fly -v build`) and an option a subcommand does
+not take (`fly build --relase`) all stop `fly` with exit 1. Up to 0.15.x they
+were ignored, clamped or taken as something else.
 
 ---
 
@@ -106,6 +112,9 @@ incompatibly is a diagnosed error — no axis silently rewrites another.
 | `--emit-bc` | LLVM bitcode (`.bc`) |
 | `--emit-as`, `-S` | target assembly (`.s`) |
 
+One format per build: two different ones (`--emit-ll --emit-bc`) are an error
+(from 0.16.0; up to 0.15.x the last one won).
+
 **STAGE — how far the pipeline runs:**
 
 | Option | Effect |
@@ -178,9 +187,9 @@ shipped artifact.
 |---|---|
 | `-o <file>` | output name (default: named after the entry — see below) |
 | `--out-dir <dir>` | directory for the output *and* its intermediate objects |
-| `--src-dir <dir>` | source root for discovery and import resolution (default: `.`). **Repeatable** — the first is the discovery root, all of them resolve imports |
+| `--src-dir <dir>` | source root for discovery and import resolution (default: `.`). **Repeatable** — the first is the discovery root, all of them resolve imports. Each must be a directory that exists (from 0.16.0) |
 | `--entry <file>` | the file declaring `main()`, instead of discovering it; with `--test`/`--suite`, the one suite file to build |
-| `-L <dir>` | package dir: its `.fly.h` headers resolve imports, its `.a`/`.lib` archives and its dynamic libraries (`.so`, `.dylib` or `.dll`, the target system's) are linked; where the directory holds an archive and a dynamic library of one name, the archive is linked. **Repeatable** — one per library directory: every directory resolves imports and is linked, in the order given (up to 0.15.2 only the last one was read, and no dynamic library was linked) |
+| `-L <dir>` | package dir: its `.fly.h` headers resolve imports, its `.a`/`.lib` archives and its dynamic libraries (`.so`, `.dylib` or `.dll`, the target system's) are linked; where the directory holds an archive and a dynamic library of one name, the archive is linked. **Repeatable** — one per library directory: every directory resolves imports and is linked, in the order given (up to 0.15.2 only the last one was read, and no dynamic library was linked). Each must be a directory that exists (from 0.16.0) |
 | `--runtime-lib-dir <dir>` | dir holding `fly_std_lib.a` / `fly_runtime_lib.a` (default: `<exe>/../lib`) |
 | `--mingw-sysroot <dir>` | mingw/UCRT sysroot for Windows linking (default: `<exe>/mingw`) |
 | `--llvm-lib-dir <dir>` | dir holding `LLVM-20.lib` for programs using the LLVM-C API (default: `<exe>/llvm/lib`) |
@@ -262,7 +271,12 @@ Covered in depth in [Testing](@/docs/Fly-Testing.md); the short version:
 | `--test` | bare: compile in test mode (`test {}` blocks compiled in) without running anything — for library builds whose blocks a later suite activates |
 | `--test=<Method>` | run only that test-method (`Prova` matches `Prova` or `ProvaTest`). A filter matching **zero** methods across the selected suites is a compile error — a typo cannot produce a green run |
 
-A selector that matches no suite or namespace is an error.
+A selector that matches no suite or namespace is an error, and so is an empty
+one (`--suite=`, `--test=`). `--suite` builds the suites **and runs them**, so
+it cannot be combined with an output that is not run: `--suite` with
+`--no-output`, `-c`, `--emit-ll`/`--emit-bc`/`--emit-as`, `--lib` or `--lib-dyn`
+is an error (from 0.16.0; up to 0.15.x such a build ran nothing and exited 0, a
+green result for suites that never ran).
 
 ---
 
@@ -270,11 +284,11 @@ A selector that matches no suite or namespace is an error.
 
 | Option | Meaning |
 |---|---|
-| `-O<n>` | optimisation level 0–3. At 1–3, LLVM's optimization pipeline (`default<O1>` to `default<O3>`) runs before the module is written, whatever the output: object, assembly, `--emit-ll` or `--emit-bc`. At 0 none runs. From 0.16.0; up to 0.15.x every level wrote the code of `-O0`. |
+| `-O<n>`, `-O <n>` | optimisation level 0–3; any other value is an error (from 0.16.0; up to 0.15.x `-O4` was `-O3`, `-Ox` was `-O0` and a huge number stopped the driver). At 1–3, LLVM's optimization pipeline (`default<O1>` to `default<O3>`) runs before the module is written, whatever the output: object, assembly, `--emit-ll` or `--emit-bc`. At 0 none runs. From 0.16.0; up to 0.15.x every level wrote the code of `-O0`. |
 | `--target <triple>` | target triple (default: the host; on Windows `x86_64-w64-windows-gnu` — Fly links UCRT-only through its bundled toolchain, no MSVC) |
-| `--target-cpu <cpu>` | target CPU (default: generic) |
-| `-j`, `--jobs <n>` | LLVM parallelism (0 = auto) |
-| `--mcmodel <m>` | memory code model |
+| `--target-cpu <cpu>` | the CPU LLVM generates code for, e.g. `x86-64-v3` (default: generic). A name LLVM does not know is reported by LLVM (`'…' is not a recognized processor for this target`) and the code is built for a generic CPU. From 0.16.0; up to 0.15.x the option was read and not used |
+| `-j`, `--jobs <n>` | LLVM parallelism (0 = auto); anything but a number is an error (from 0.16.0) |
+| `--mcmodel <m>` | the code model: `tiny`, `small`, `kernel`, `medium`, `large` or `default` (the target's). x86 builds `small`, `kernel`, `medium` and `large`; AArch64 `small` and `large`, and `tiny` on ELF; other targets `small`. Another name, or a model the target does not build, is an error. From 0.16.0; up to 0.15.x any value was taken and not used |
 | `--mthread-model <m>` | `posix` (default) or `single` — validated, not yet applied by the backend (a warning says so; silent in 0.14.6) |
 | `-static` / `-pie` | link-mode flags (ELF/Linux targets; ignored by the Windows linker) |
 | `--debug-symbols` | emit DWARF: functions, files, source lines, parameters and locals (from 0.14.8; ignored with a warning in 0.14.7, silently in 0.14.6) |
@@ -372,6 +386,14 @@ builds its own libraries and tools with `--warnings-as-errors`.
 |---|---|
 | build succeeded | 0 |
 | compile/link error | 1 |
+| command-line error: unknown option, missing or invalid value, argument too many, options that cannot go together | 1 |
+| a project command (`fly build`, `run`, `test`, `lock`, …) run where there is no `Manifest.fly` | 2 |
+| `fly init` where a manifest already exists; `fly add` with more than one of `--tag`, `--branch`, `--rev` | 3 |
+| `Manifest.fly` does not parse | 210 |
+| `Manifest.fly` declares no class extending `fly.meta.Manifest` | 211 |
+| `Manifest.fly` does not respect the schema (each issue is printed with its place) | 212 |
+| `fly fmt`: a file that does not parse, a directory that cannot be read | 2 |
+| `fly fmt --check`: a file would change | 1 |
 | `--suite` run | the **run's** code: 0 = every case passed, 1 = any failure |
 | running a built program | `main()`'s error protocol: 0 clean, otherwise the code of the last unhandled failure (printed as `error <code>: <message>`) |
 
@@ -705,8 +727,8 @@ Run from the directory holding the manifest.
 | Command | Meaning |
 |---|---|
 | `fly init [--name N] [--version V]` | scaffold `Manifest.fly` + `src/main.fly` |
-| `fly build [--target N] [--out-dir D] [--keep-objects]` | build every target, or one; `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves each executable's object (`<name>.o`) next to it |
-| `fly run [--bin N]` | build, then run the (named) executable target |
+| `fly build [--target N] [--out-dir D] [--keep-objects]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves each executable's object (`<name>.o`) next to it |
+| `fly run [--bin N]` | build, then run the (named) executable target. It takes no other argument: `fly run a b` is an error (up to 0.15.x `a` and `b` were dropped) |
 | `fly test` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>` |
 | `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays |
 | `fly lock` | resolve dependencies and write `Lock.fly` |
@@ -716,8 +738,17 @@ Run from the directory holding the manifest.
 | `fly version` | the toolchain version |
 | `fly fmt [--check] <path>...` | lay out the `.fly` files under each path in the house style (from 0.14.9; see below) |
 
-Shared flags: `--release` (or `--profile <name>`) selects the profile, and
-`--force` bypasses the incremental cache.
+Shared flags: `--release` (or `--profile <name>`) selects the profile of
+`build`, `run`, `test` and `clean`, and `--force` bypasses the incremental cache
+of `build`, `run` and `test`.
+
+Each command takes exactly the options listed for it, the value after the
+option or after `=` (`--profile release`, `--profile=release`); `fly <command>
+--help` prints them. From 0.16.0 anything else is an error with exit 1 and the
+command's usage: an unknown option (`fly build --relase` used to build the
+debug profile), an option without its value, a value option given twice,
+`--release` with `--profile`, an argument too many. The command comes first:
+`fly -v build` is an error.
 
 > The table is the complete set. `update`, `upgrade`, `vendor`, `search`,
 > `publish`, `workspace`, `deploy`, `cache` and `doctor` are **not implemented**

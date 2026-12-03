@@ -351,8 +351,8 @@ Fly has no garbage collector. Who releases a value depends on how it was made:
 
 | Value | Where it lives | Who releases it |
 |---|---|---|
-| `struct` | stack | the compiler, at scope exit |
-| `string`, array | heap buffer | the compiler: at scope exit and on reassignment |
+| `struct` | stack | the compiler, at scope exit (its strings and arrays too) |
+| `string`, array | heap buffer | the compiler: at scope exit and on reassignment — in a variable, a field, an element or a struct member |
 | `new C()` | heap | **you**, with `delete x` |
 
 ```fly
@@ -370,9 +370,9 @@ void main() {
 class releases what it owns, such as a container's buffer — then releases the
 object and sets `x` to `null`. A `new` that is never deleted is reported at the
 end of `main`: leaving the scope releases nothing, and neither does a failure.
-`delete` does not release the object's fields: the class's destructor
-`-ClassName()` deletes them, and `delete` runs it (then the base classes'
-destructors). Using a reference after `delete` stops on the null-reference check.
+`delete` releases the strings and arrays in the object's fields, but not the
+objects they refer to: the class's destructor `-ClassName()` deletes those, and
+`delete` runs it (then the base classes' destructors). Using a reference after `delete` stops on the null-reference check.
 
 ```fly
 class Bag {

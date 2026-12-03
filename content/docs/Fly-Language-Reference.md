@@ -1048,7 +1048,7 @@ A `new` on a `class` allocates on the **heap** — from 0.16.0 the runtime's own
 3. releases the object itself. Steps 2 and 3 follow the class the object was created with, not the type of `x` (from 0.16.0);
 4. sets `x` to `null`, so a second `delete x` is harmless and a later use of `x` stops on the null-reference trap instead of reading freed memory.
 
-`delete` never releases the object's fields by itself: the class's destructor (or `free()`) deletes them, or the caller does before the `delete` (from 0.16.0; up to 0.15.x the fields filled with `new unique`, `new shared` or `weak` went with the object).
+After the destructor, `delete` releases the **values** the object's fields hold (from 0.16.0): the buffer of each `string` field, one reference to each array field, and the strings and arrays of each `struct` field — the base classes' fields included. It never deletes the **objects** its fields refer to: the class's destructor (or `free()`) deletes them, or the caller does before the `delete` (from 0.16.0; up to 0.15.x the fields filled with `new unique`, `new shared` or `weak` went with the object, and the string and array fields were never released: every `delete` of an object with a `string` field leaked it).
 
 **Another reference to a deleted object** (`Node b = a`, `delete a`, then `b`) is not `null`, and using it is an error the program must not make. From 0.16.0 the object heap limits what it can do (fly-lang/fly#314):
 
@@ -1060,7 +1060,7 @@ Deleting through **another** reference an object that is already gone — `Node 
 
 The target must be a variable, a parameter or a field holding a class or interface reference; it cannot be `this`, a `struct` or a `const` variable.
 
-**A `new` that fails.** When a field initializer, a constructor argument or the constructor itself fails, the object is only half built. From 0.16.0 the `new` gives its memory back before the failure goes on. Its destructor (or `free()`) does **not** run: the object was never built. Its fields are not released either: a constructor that fails after it set one deletes it itself, before the `fail`. Up to 0.15.x the object was left behind. A constructor cannot hand `this` to the error (`fail 1, this` is a compile error, see [Fail Statement](#9-7-2-fail-statement)); when a method it calls does, the object travels in the error instead, and the `handle` that consumes the failure deletes it. An element of a sized array that fails stops the declaration the same way (see [Arrays](#arrays-reference-counted-freed-automatically)); with more than one dimension the rows already built go too, the last one first, each from its last element.
+**A `new` that fails.** When a field initializer, a constructor argument or the constructor itself fails, the object is only half built. From 0.16.0 the `new` gives its memory back before the failure goes on. Its destructor (or `free()`) does **not** run: the object was never built. The values its fields took before the failure (strings, arrays, struct members) go with it; an object a field refers to does not: a constructor that fails after it set one deletes it itself, before the `fail`. Up to 0.15.x the object was left behind. A constructor cannot hand `this` to the error (`fail 1, this` is a compile error, see [Fail Statement](#9-7-2-fail-statement)); when a method it calls does, the object travels in the error instead, and the `handle` that consumes the failure deletes it. An element of a sized array that fails stops the declaration the same way (see [Arrays](#arrays-reference-counted-freed-automatically)); with more than one dimension the rows already built go too, the last one first, each from its last element.
 
 ```fly
 public class Box {
@@ -1229,6 +1229,8 @@ void demo() {
 }   // ← final buffer freed automatically at scope exit
 ```
 
+**Every slot that holds a string owns it** (from 0.16.0): a local, a field, an element of an array, a member of a struct. A store copies the string into the slot, an assignment frees the buffer it replaces, and the container frees what it holds when it goes — an object at its `delete`, an array with its last reference, a struct at the end of its scope. Up to 0.15.x only locals did: a field or an element was never freed (a `string` field leaked at every `delete`) and an element kept the very buffer it was given.
+
 **The rule that makes this work.** Everything above follows from one invariant: *every owned string slot holds a buffer that nothing else owns*. That is what lets the compiler free at scope exit unconditionally, with no escape analysis and no reference counting. Storing into an owned slot therefore takes one of three forms, chosen by what the right-hand side is:
 
 | Right-hand side | What is stored | Why |
@@ -1285,7 +1287,7 @@ The rules, all of them:
 - **Nested arrays** (`int[][]`) have one buffer and one count *per level*. Releasing the outer array walks its elements and releases each inner buffer first.
 - An **empty array** (`int[0]`, or a runtime size of zero) has no buffer at all. Declaring, binding and iterating one are all legal and allocate nothing.
 
-**The ownership rule.** An array owns its **buffer** and nothing else. Freeing it drops the elements it holds — it never frees what they point at. Every object is released by whoever is responsible for it, exactly as in the summary table below. The one apparent exception, an array of arrays, is not one: an inner array is itself reference counted, so what it receives is a *decrement*, not a free.
+**The ownership rule.** An array owns its **buffer** and the **values** its elements hold (from 0.16.0): when the last reference goes, each string element is freed, each array element loses one reference (an inner array is itself reference counted, so what it receives is a *decrement*, not a free), and each struct element releases its own strings and arrays. It never deletes the **objects** its elements refer to: every object is released by whoever is responsible for it, exactly as in the summary table below.
 
 Two consequences deserve stating plainly.
 
@@ -1317,19 +1319,17 @@ for each in cells {
 
 Up to 0.15.x a struct written into an array, in a literal or by assignment, was not stored: the element read back as something else.
 
-**Elements are borrowed, and a borrow can outlive its owner.** Storing a string or a class into an array neither copies it nor transfers ownership, and the same holds for the strings and classes that the fields of a struct element refer to. Reading one back out into an owned slot *clones* it, by the string rule above, so the common direction is safe. The opposite direction is not:
+**Elements own their values** (from 0.16.0). Storing a string into an element copies it, storing an array takes one more reference to it, and the element releases what it held first; an array literal copies the strings it is given, its string literals included. The element and the variable it came from then live independently:
 
 ```fly
 string[] names = {"a", "b"}
 {
     string s = str.toUpper("hello")
-    names[0] = s      // borrow — names does not own this buffer
-}                     // ← s is freed here; names[0] now dangles
+    names[0] = s      // a copy: "a" is freed, names[0] holds its own "HELLO"
+}                     // ← s is freed here; names[0] is still "HELLO"
 ```
 
-That is the direct consequence of the ownership rule, not an oversight: cloning on store would mean the array *owned* the element, which is exactly what it must not do. Keep the owner alive at least as long as the array borrowing from it.
-
-String **literals** inside an array literal are unaffected: they are stored as pointers into static memory, allocate nothing per element, and need no freeing.
+A class stored into an element is a reference, as everywhere: the array does not own the object. Up to 0.15.x an element was a borrow: it kept the very buffer it was given, so `names[0]` above dangled once `s` was freed, and nothing an element held was ever freed.
 
 **When the release happens.** An owned array is released when its scope ends: where the scope falls through its end, and on every exit that leaves it early — a `return`, a `break` or `continue`, a failure that returns from the function, and (from 0.16.0) a failure that jumps to the end of an enclosing `handle` (see [Handle Statement](#9-7-4-handle-statement)) or of a suite `case`. Strings are released on the same paths; objects never are (they wait for a `delete`).
 
@@ -1344,7 +1344,7 @@ String **literals** inside an array literal are unaffected: they are stored as p
 }
 ```
 
-**Class fields of array type** are likewise never released: only locals are registered as owners.
+**Fields of array type** are released with their object (from 0.16.0): the `delete` drops one reference, and assigning a new array to the field drops the one it held. Up to 0.15.x they were never released.
 
 ---
 
@@ -1357,7 +1357,8 @@ String **literals** inside an array literal are unaffected: they are stored as p
 | `string s = …` (non-const, initialized) | heap | automatic at scope exit; reassignment frees the old buffer |
 | `const string s = …` | static/null | nothing to free |
 | `int[] xs = …` / `int[3] xs` | heap, `[refcount \| elements]` | reference counted: released at scope exit, freed when the last owner goes |
-| an array's **elements** | wherever they came from | never the array — each object is freed by whoever is responsible for it |
+| an array's **elements** | strings and arrays: their own copy / reference; objects: wherever they came from | the array releases the strings, arrays and struct members it holds with its last reference; each object is freed by whoever is responsible for it |
+| a field or struct member of type `string`, array or `struct` | its own copy / reference | the container: an assignment releases the old value, `delete` (or the end of a struct's scope) releases the rest |
 | `C[3] cells` (array of classes) | heap buffer + one `new C()` per index | the buffer automatically; the **instances** by the class convention |
 
 #### Objects never deleted: the report at the end of `main`

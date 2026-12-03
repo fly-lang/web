@@ -81,6 +81,14 @@ closure.
 fly --entry tools/admin/Admin.fly --src-dir tools/admin --src-dir app -o admin
 ```
 
+The named file holds the program's **only** `main()` (from 0.16.0): a file
+that declares a top-level `main()` of its own is never part of the build, even
+when it is in the entry's namespace. So the second program needs no
+`namespace` of its own: with `Admin.fly` and `app/main.fly` both without one,
+the build above takes `Admin.fly` and leaves `main.fly` out, where the
+default namespace would otherwise hold two `main()`. A function the entry
+needs must not live in a file with another `main()`.
+
 `--entry` is incompatible with `--lib`/`--lib-dyn`: a library has no entry.
 
 With `--test` or `--suite`, `--entry` names **one suite file**, built on its
@@ -388,11 +396,11 @@ builds its own libraries and tools with `--warnings-as-errors`.
 | compile/link error | 1 |
 | command-line error: unknown option, missing or invalid value, argument too many, options that cannot go together | 1 |
 | a project command (`fly build`, `run`, `test`, `lock`, …) run where there is no `Manifest.fly` | 2 |
-| `fly init` where a manifest already exists; `fly add` with more than one of `--tag`, `--branch`, `--rev` | 3 |
-| `Manifest.fly` does not parse | 210 |
+| `fly init` where a manifest or `src/main.fly` already exists, or with a `--name` or `--version` the manifest refuses; `fly add` with more than one of `--tag`, `--branch`, `--rev` | 3 |
+| `Manifest.fly` does not parse (each error is printed with its place, from 0.16.0) | 210 |
 | `Manifest.fly` declares no class extending `fly.meta.Manifest` | 211 |
 | `Manifest.fly` does not respect the schema (each issue is printed with its place) | 212 |
-| `fly fmt`: a file that does not parse, a directory that cannot be read | 2 |
+| `fly fmt`: a path that does not exist or is not a `.fly` file, a file that does not parse, a directory that cannot be read | 2 |
 | `fly fmt --check`: a file would change | 1 |
 | `--suite` run | the **run's** code: 0 = every case passed, 1 = any failure |
 | running a built program | `main()`'s error protocol: 0 clean, otherwise the code of the last unhandled failure (printed as `error <code>: <message>`) |
@@ -433,7 +441,11 @@ class Manifest : fly.meta.Manifest {
 ```
 
 Both flags are optional (`my-project` and `0.1.0` by default). `fly init`
-refuses to overwrite an existing manifest.
+writes over nothing: an existing manifest or `src/main.fly` stops it, with
+exit 3 (up to 0.15.x it replaced an existing `src/main.fly` with the
+template). The name and the version must be ones the manifest accepts (see
+the schema below): `fly init --name "Bad Name"` prints why and writes nothing
+(up to 0.15.x it wrote a manifest no command could read).
 
 ### Manifest schema
 
@@ -453,9 +465,35 @@ and trailing arguments may be omitted.
 | `registry` | `string` | the registry of a dependency that names none: the name of one of `registries` |
 | `authors` | `string[]` | |
 | `linkLibs` | `string[]` | native libraries to link (`-lname`) |
-| `targets` | `Target[]` | `new Target(name, path, lib)` — `lib` is `""` for an executable, else `"static"`, `"dynamic"` or `"both"`; or the named form below |
+| `targets` | `Target[]` | `new Target(name, path, lib)` — `lib` is `""` for an executable, else `"static"`, `"dynamic"` or `"both"`; or the named form below. See [the path of a target](#the-path-of-a-target) |
 | `profiles` | `Profile[]` | build profiles, named form (from 0.15.2) |
 | `dependencies`, `devDependencies` | `Dependency[]` | see below |
+
+#### The path of a target
+
+In the positional form the `path` names a source file, relative to the
+project. For an executable it is the **entry**, the file whose `main()` the
+program runs (built as with `--entry`), and its directory is the source
+directory; for a library its directory is the library. From 0.16.0 the path
+must name a `.fly` file that exists, inside the project:
+
+```text
+error: target 'x': path 'src/nothere.fly' does not exist
+error: target 'x': no path (the source file to build)
+error: target 'x': path '../a.fly' is outside the project
+```
+
+Two programs may then live in one directory, one target each:
+
+```fly
+Target[] targets = { new Target("a", "src/a.fly", ""), new Target("b", "src/b.fly", "") }
+```
+
+Up to 0.15.x only the directory of the path counted: a path naming a missing
+file built the directory's program anyway, two programs in one directory
+stopped with `multiple main() functions`, and an empty path built the
+directory **above** the project. A build announces each target by its name
+(`  fly a`), not by its path.
 
 #### A manifest is checked against the schema (0.16.0)
 
@@ -466,6 +504,13 @@ manifest that does not respect it, naming each place:
 ```text
 Manifest.fly:7:28: error: unknown field 'srcDir' in a target
 error: Manifest.fly is not valid
+```
+
+A manifest that does not parse names its place the same way (from 0.16.0; up
+to 0.15.x it said only that there was no valid manifest):
+
+```text
+Manifest.fly:4:54: error: unclosed '(': missing ')' to match the opening parenthesis
 ```
 
 - **A field the schema does not declare** — in the manifest, in a target or in
@@ -729,7 +774,7 @@ Run from the directory holding the manifest.
 | `fly init [--name N] [--version V]` | scaffold `Manifest.fly` + `src/main.fly` |
 | `fly build [--target N] [--out-dir D] [--keep-objects]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves each executable's object (`<name>.o`) next to it |
 | `fly run [--bin N]` | build, then run the (named) executable target. It takes no other argument: `fly run a b` is an error (up to 0.15.x `a` and `b` were dropped) |
-| `fly test` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>` |
+| `fly test` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line |
 | `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays |
 | `fly lock` | resolve dependencies and write `Lock.fly` |
 | `fly add <name> [--git URL] [--tag T \| --branch B \| --rev R] [--dev]` | add a dependency and re-lock |
@@ -767,14 +812,43 @@ manifest: give it files or directories (every `.fly` below a directory; never a
 - A parameter list on a line longer than 120 columns is broken after a comma,
   continuation indented 8 more; when two lines are not enough, one parameter per
   line.
+- A `switch` is laid out like a block (from 0.16.0): each `case`/`default`
+  label on a line of its own, one level deeper than the `switch`, its
+  statements one level deeper still. A label whose body opens with a block on
+  its own line (`case 1: {`) keeps it there.
+- The comment that ends a one-line block (`if c { a }  // why`) moves to the
+  end of the `{` line when the block is expanded. The comment after the `}` of
+  a block that already spans lines stays where it is (up to 0.15.x it was
+  moved to the `{` line too).
 - No trailing whitespace, never two blank lines in a row, exactly one final
   newline. A file keeps its line endings (LF or CRLF).
 
+```fly
+switch x { case 1: a() default: b() }
+```
+
+becomes
+
+```fly
+switch x {
+    case 1:
+        a()
+    default:
+        b()
+}
+```
+
 Statement boundaries come from the parser, never from guessing: Fly needs no
 separator between two statements, so only the grammar can split `a()  b = 1`. A
-file that does not parse is left untouched, its errors are printed, and the exit
-code is 2. `--check` writes nothing: it lists the files that would change and
-exits 1 if there is any.
+file that does not parse is left untouched, its errors are printed with the
+file's name (`bad.fly:1:12: error: …`), and the exit code is 2. `--check` writes
+nothing: it lists the files that would change and exits 1 if there is any.
+
+A path that does not exist, or a file that is not a `.fly` source, is an error
+with exit 2 (from 0.16.0; up to 0.15.x it succeeded with `0 file(s)
+reformatted`). Below a directory, `fly fmt` never enters one whose name starts
+with a dot — `.fly/` holds what builds write, generated sources among them —
+like every source walk of Fly.
 
 Long calls, long conditions and long string literals are not broken: where to
 break them is a judgement call.
@@ -852,6 +926,16 @@ name:
   PASS  x/FooSuite
   PASS  y/FooSuite
 ```
+
+A file whose name ends in `Suite.fly` but that declares no `suite` is not
+built nor run (from 0.16.0):
+
+```text
+  skip  src/HelperSuite (no suite)
+```
+
+Up to 0.15.x it was built as the program it is, run, and reported `PASS` when
+it exited with 0.
 
 So two suite files with one name in two directories each keep their own
 executable and their own fingerprint (from 0.16.0; up to 0.15.x every suite was

@@ -2046,7 +2046,7 @@ import fly.data.*        // … or all of them
 | `Deque<T>` | ring buffer, both ends | push/pop at either end O(1) amortised |
 | `Set<T>` | hash set, open addressing | add/has/remove O(1) average |
 | `Map<K, V>` | hash map, open addressing | put/get/has/remove O(1) average |
-| `Tree<K, V>` | **unbalanced** binary search tree, ordered by key | O(log n) average, **O(n)** when keys arrive sorted |
+| `Tree<K, V>` | AVL tree, ordered by key | put/get/has/remove O(log n) |
 | `Wrapper<T>` | single-value holder | — |
 
 ### Rules common to all containers
@@ -2201,9 +2201,22 @@ public class Map<K, V> {
 ```
 
 `put` on an existing key replaces its value. The table grows when it is three
-quarters full. Strings are hashed with 32-bit FNV-1a and integers by their
-value, with no per-process seed — do not key a `Map` or `Set` on untrusted input
-in a long-running server.
+quarters full.
+
+**The hash is seeded (from 0.16.0).** Keys are hashed with a keyed
+multiply-and-fold hash in the manner of wyhash: a string 8 bytes at a time, an
+integer or a pointer over its 64 bits. The key is drawn once per process from the
+system's random source (`getrandom` on Linux, `getentropy` on macOS,
+`RtlGenRandom` on Windows) before `main` runs. Where a key lands cannot be
+predicted from outside the process, so keys chosen to collide (a HashDoS attack)
+spread like any others, and so do keys spaced by a power of two, which the
+earlier hash (the integer's low 32 bits, or unseeded FNV-1a for a string) piled
+into a few buckets. `Set` uses the same hash. The cost is one call per hash, no
+work per key beyond the mix.
+
+**The order of the keys is unspecified.** It changes from one run to the next. No
+program may rely on it, including when `Map` and `Set` become iterable; use `Tree`
+for an order.
 
 ```fly
 import fly.data.Map
@@ -2238,9 +2251,11 @@ public class Tree<K, V> {
 }
 ```
 
-The tree is **not self-balancing**. Inserting keys in ascending or descending
-order produces a degenerate tree in which every operation is linear. Use `Map`
-unless you need ordering and your keys arrive in no particular order.
+The tree is an **AVL tree** (from 0.16.0): the two subtrees of every node differ
+in height by at most one level, so `n` keys take at most about 1.44·log2(n)
+levels whatever order they arrive in, and `put`, `get`, `has` and `remove` are
+O(log n). Up to 0.15.x it did not balance itself: keys inserted in sorted order
+made every operation linear.
 
 ---
 

@@ -529,10 +529,13 @@ Consequences worth keeping in mind:
   one. Call `fs.exists` first when the difference matters.
 - `List.get`, `Map.get` and the `pop`/`peek` methods return `0`, `""` or `null`
   when there is nothing to return. Use `size()`, `isEmpty()` or `has()`.
-- `fly.data.Tree` is an **unbalanced** binary search tree: inserting keys in
-  sorted order degrades every operation to linear time.
-- `Map` and `Set` hash strings with unseeded 32-bit FNV-1a and integers by
-  value. Do not key them on attacker-controlled input in a server.
+- `fly.data.Tree` is an AVL tree from 0.16.0: O(log n) whatever order the keys
+  arrive in. Up to 0.15.x it did not balance itself, and keys inserted in sorted
+  order made every operation linear.
+- `Map` and `Set` hash with a key drawn at random once per process from 0.16.0,
+  so their key order is unspecified and changes between runs. Up to 0.15.x
+  strings were hashed with unseeded 32-bit FNV-1a and integers by their low 32
+  bits: keys chosen by an attacker, or spaced by a power of two, collided.
 - `json.parse` accepts 512 levels of nested arrays and objects; deeper is error
   `314` (`json.parseDepth` takes another limit). Up to 0.15.x it had no limit and
   a deeply nested document overflowed the stack.

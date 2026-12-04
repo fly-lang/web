@@ -264,6 +264,15 @@ included; each is now an error at its place in the source, or correct code:
 | `%` on `float` or `double` | the remainder with the sign of the dividend (`7.5 % 2.0` is `1.5`) |
 | `!n` on a number | a `bool`, `n == 0` |
 
+**A call through a method table never guesses (from 0.16.0).** A call through
+a class or interface reference reads the method from the receiver's method
+table. If the compiler finds no entry for the method there, that is a defect of
+the compiler, and it stops with `internal: method 'm' has no slot in the vtable
+of 'C'` (or `no entry in the itable of 'I'`) instead of emitting the call. Up to
+0.15.x (the v0.15.2 seed included) such a call used the first entry of the
+table and ran another method without a word (fly-lang/fly#333 for interfaces,
+fly-lang/fly#352 for classes).
+
 **Declarations the Language Reference forbids are errors (from 0.16.0).** Up
 to 0.15.x, the v0.15.2 seed included, each of these compiled; some then ran the
 wrong method or read garbage. Each is now an error at the member, base or

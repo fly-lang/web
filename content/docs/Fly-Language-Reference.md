@@ -1019,6 +1019,26 @@ the struct (`struct Pair { Node node }` with `class Node { Pair pair }`). Up to
 0.15.x (the v0.15.2 seed included) both cycles stopped the compiler with
 `fatal error: stack overflow`.
 
+An unsized array is a reference too, empty when the struct is created, so a struct
+may reach itself through one, directly or through other structs, at any array
+depth (`P[][]`). Its strings and arrays are released as deep as the data goes:
+
+```fly
+struct P {
+    P[] more              // a tree of P: fine
+    int v
+}
+
+void main() {
+    P leaf = new P()
+    P root = new P()
+    root.more = {leaf, leaf}
+}
+```
+
+Up to 0.15.x (the v0.15.2 seed included) such a struct stopped the compiler with
+`fatal error: stack overflow` (fly-lang/fly#351).
+
 ### 6.3 Interface Declaration
 
 Interfaces define contracts for classes. An interface extends only interfaces, one or more.
@@ -3093,6 +3113,29 @@ void main() {
                             //   (use str.len(...), or import fly.str.*)
 }
 ```
+
+A prefix that names a namespace of the program in full and, through an import, another
+namespace is **ambiguous**, and an error wherever it is written (a call, a type, a `new`, an enum
+value): the full name says which one is meant. The other namespace counts when the program has it,
+as the root of a longer one too (from 0.16.0):
+
+```fly
+namespace app
+
+import probe.util       // binds the prefix `util`
+import util.extra       // the program also has the namespace `util`
+
+void main() {
+    int a = util.twice(2)        // → compile error: 'util' is a namespace and also the
+                                 //   import of 'probe.util': write the full name
+    int b = probe.util.twice(2)  // OK: the full name
+    int c = util.extra.one()     // OK: `util.extra` names a namespace in full
+}
+```
+
+Up to 0.15.x (the v0.15.2 seed included) the namespace written in full won and the import was
+not tried: `util.twice(2)` was `no function or method named 'twice'`, and the same shadowing
+hit a library whose code used the short prefix when the program had a namespace of that name.
 
 #### 10.2.2 Class import (Java style)
 

@@ -243,6 +243,10 @@ outside. They run with the compiler's suites, at stage 1 and at stage 2:
 
 Up to 0.15.x these were the scripts `test_sema`, `test_traps`, `test_heap` and
 part of `test_abi`, written twice, in PowerShell and in bash, over `ci/*_probes`.
+The probes also hold the programs of the differential campaign that compared
+the C++ compiler with the first self-host, once kept outside the repository: each
+one is now an accept, reject or trap probe, and none of them still diverges
+(fly-lang/fly#201).
 
 **The guards.** What a suite cannot drive stays a script, at the end of
 stage 2, and stage 3 follows it:

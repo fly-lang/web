@@ -233,8 +233,9 @@ Fly, SHA-256. What it lacks is uniformity.
 3. **Collections**: iteration over every container, sorting, searching,
    `keys()`/`values()`; a balanced `Tree`; seeded hashing.
 4. **Text**: `split`, `join`, formatting, number parsing, a string builder.
-5. **Networking**: IPv6 and `getaddrinfo`; typed HTTP with size limits; one
-   client that picks TLS from the URL scheme; a server loop.
+5. **Networking**: IPv6 (names already go through `getaddrinfo` from 0.16.0);
+   typed HTTP with size limits; one client that picks TLS from the URL scheme; a
+   server loop.
 6. **Security**: a cryptographic random source, HMAC, SHA-512, constant-time
    comparison; depth and expansion limits in the decoders.
 7. **Concurrency**: `join`, condition variables, public atomics, channels.

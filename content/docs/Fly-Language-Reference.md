@@ -3114,29 +3114,6 @@ void main() {
 }
 ```
 
-A prefix that names a namespace of the program in full and, through an import, another
-namespace is **ambiguous**, and an error wherever it is written (a call, a type, a `new`, an enum
-value): the full name says which one is meant. The other namespace counts when the program has it,
-as the root of a longer one too (from 0.16.0):
-
-```fly
-namespace app
-
-import probe.util       // binds the prefix `util`
-import util.extra       // the program also has the namespace `util`
-
-void main() {
-    int a = util.twice(2)        // → compile error: 'util' is a namespace and also the
-                                 //   import of 'probe.util': write the full name
-    int b = probe.util.twice(2)  // OK: the full name
-    int c = util.extra.one()     // OK: `util.extra` names a namespace in full
-}
-```
-
-Up to 0.15.x (the v0.15.2 seed included) the namespace written in full won and the import was
-not tried: `util.twice(2)` was `no function or method named 'twice'`, and the same shadowing
-hit a library whose code used the short prefix when the program had a namespace of that name.
-
 #### 10.2.2 Class import (Java style)
 
 When the last component of the path names a **class** (or enum/struct), that type is placed directly in the current scope — no prefix needed. This is the Fly equivalent of Java's `import java.util.List`.

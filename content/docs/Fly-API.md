@@ -2710,7 +2710,10 @@ the name does not resolve. `addrFree` is safe on a null handle.
 ```fly
 public string reverseDns(const int addr)
 ```
-The host name registered for a packed address, or `""`.
+The host name registered for a packed address, or `""` when it has none (the
+numeric form is never returned). Addresses go through the system resolver
+(`getnameinfo`); each lookup gets an answer of its own, so threads may look up
+at the same time.
 
 #### `peerAddr` · `peerPort`
 ```fly

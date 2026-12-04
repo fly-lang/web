@@ -2305,6 +2305,18 @@ case: `case 3, 4:`. A case with **no statements** is a compile-time error: up to
 quietly turn into a case that does nothing. Case bodies may be braced:
 `case 1: { r = 10 }`.
 
+**Subject and labels** (checked from 0.16.0): the value a switch selects on is
+an integer, a `bool` or an enum value — not a `string`, a floating value, a
+`pointer` or an object. Each label is a **constant** of that type: a literal,
+an enum constant (`Color.RED`), a `static const` field, or an
+expression over them (`2 * 3 + 1`, `(byte)300`); a variable is not a label. A
+label must fit the type of the value (`case 300:` over a `byte` is an error, as
+is `case -1:` over a `uint`), an enum switch takes only the constants of its own
+enum, and no value may appear as a label twice, in one case's list or across
+cases. Up to 0.15.x none of this was checked: most mistakes stopped in the LLVM
+backend, and a label outside the type was cut to it and matched (a `byte` 44
+took `case 300:`).
+
 > Up to 0.14.x the `switch` was C-style: a case body that did not end in
 > `break`, `return` or `fail` fell through into the next case body, and stacked
 > empty labels (`case 3:` `case 4:`) shared the following body.

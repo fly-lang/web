@@ -440,6 +440,19 @@ switch a {
 // with a == 1: "one" from 0.15.0; "one" and then "d" up to 0.14.x
 ```
 
+From 0.16.0 the subject and the labels are checked when the program is
+compiled. The subject is an integer, a `bool` or an enum value; each label is a
+constant of that type that fits it, and no value is a label twice. Each fault is
+an error at the label (a repeated one with a note at the first):
+
+| Program | From 0.16.0 | Up to 0.15.x (the v0.15.2 seed included) |
+|---|---|---|
+| `case 1:` twice, `case 3:` then `case 1, 3:`, `case E.A:` twice | `the case label 1 appears twice in this switch` | stopped in the LLVM verifier (`Duplicate integer as switch case`) |
+| `case k:` with a variable `k` | `a case label must be a constant` | stopped in the LLVM verifier |
+| `switch s` with a `string` or `double` `s` | `a switch selects on an integer, 'bool' or enum value, not on a 'string'` | stopped in the LLVM verifier |
+| `case 300:` over a `byte`, `case 4294967299:` over an `int`, `case -1:` over a `uint` | `the case label 300 does not fit 'byte', the type of the switch value` | the label was cut to the type: a `byte` 44 took `case 300:` |
+| `case Color.RED:` over an `int`, `case 1:` over a `Color`, a constant of another enum | `a case label of type 'Color' in a switch over 'int'` | compiled, comparing the enum's number |
+
 ### Operator precedence
 
 Precedence differs from C in two places:

@@ -1924,7 +1924,7 @@ public struct Thread { int id }
 ```fly
 public Thread spawnThread(const pointer fn, const pointer arg, const ulong stack)
 ```
-Starts `fn(arg)` in a new OS thread. `fn` is the address of the entry function and `arg` the single address-sized argument it receives. `stack = 0` uses the default stack size (1 MiB). `Thread.id` is `-1` when the thread could not be created.
+Starts `fn(arg)` in a new OS thread. `fn` is the address of the entry function and `arg` the single address-sized argument it receives. The thread reserves `stack` bytes of stack, rounded up to a multiple of 64 KiB; `stack = 0` reserves 8 MiB, as the main thread does. The stack is reserved, not committed: memory is taken as the thread uses it. Up to 0.15.x the size was ignored on Linux and macOS, and on Windows it was committed up front (0 meant 1 MiB). `Thread.id` is `-1` when the thread could not be created.
 
 Threads are **detached**: there is no `join`. To wait for workers, have each one call `wgDone` on a shared [WaitGroup](#waitgroup) and call `wgWait` in the spawning thread.
 
@@ -2659,7 +2659,9 @@ Dotted-quad text → packed address; `0` when `s` is not one.
 public int resolve(const string host)
 ```
 Host name or dotted-quad → packed IPv4; a literal address is parsed without a
-lookup.
+lookup. Names go through the system resolver (`getaddrinfo`, IPv4 addresses
+only); each lookup gets an answer of its own, so threads may resolve at the same
+time. `0` when the name does not resolve.
 
 #### `resolveAll` · `addrCount` · `addrAt` · `addrFree`
 ```fly

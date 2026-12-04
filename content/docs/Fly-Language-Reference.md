@@ -1343,7 +1343,7 @@ From 0.16.0 a class releases what it owns in its **destructor**, `delete()` (fly
 - **A destructor that fails** is a failure of the `delete` (see [A destructor or `free()` that fails](#class-heap-allocated-released-with-delete)): the base destructors still run and the object is still freed.
 - **A `new` that fails** runs no destructor: the object was never complete.
 - **The object being deleted** is dying while its destructors run: a `delete` that reaches it again from them (a cycle, a field that refers back to it) stops the program with `error 134: double delete of a '…'` (fly-lang/fly#334).
-- **Long chains.** A destructor that deletes the next node (`delete this.next`) runs one destructor inside the other, one stack level per node: a list of a few thousand nodes overflows the stack on Windows (`fatal error: stack overflow`), a few tens of thousands on Linux. For a chain that can be long, detach each node before deleting it, so its own destructor finds nothing to follow:
+- **Long chains.** A destructor that deletes the next node (`delete this.next`) runs one destructor inside the other, one stack level per node: a list of a few tens of thousands of nodes overflows the 8 MB stack (`fatal error: stack overflow`). For a chain that can be long, detach each node before deleting it, so its own destructor finds nothing to follow:
 
   ```fly
   public class Node {
@@ -1527,6 +1527,33 @@ A class stored into an element is a reference, as everywhere: the array does not
 ```
 
 **Fields of array type** are released with their object (from 0.16.0): the `delete` drops one reference, and assigning a new array to the field drops the one it held. Up to 0.15.x they were never released.
+
+---
+
+#### Stack size
+
+Every Fly program reserves **8 MB of stack for its main thread**, on Windows, Linux
+and macOS alike. The memory is reserved, not taken: pages are used as the stack
+grows. A thread started with `fly.sync.spawnThread` reserves the size it is given,
+8 MB when it is given 0. A recursion that goes deeper ends the program with
+`fatal error: stack overflow`.
+
+```fly
+int depth(const int n) {
+    if n == 0 {
+        return 0
+    }
+    return depth(n - 1) + 1
+}
+
+void main() {
+    int d = depth(20000)   // runs on every platform
+}
+```
+
+Up to 0.15.x a program linked on Windows had the linker's default of 1 MB, so the
+same recursion overflowed there about eight times sooner than on Linux and macOS
+(fly-lang/fly#350).
 
 ---
 
@@ -2226,16 +2253,19 @@ was written or generated, can overflow its stack:
   than its statement, and inside an expression each parenthesis, argument list,
   prefix operator (`!`, `-`, `++`, `--`), cast and assignment adds a level.
   Past it: `nesting too deep (limit 256): blocks and expressions nest at most 256 levels`.
-- **Expression length: at most 512 operators** in one expression: binary
+- **Expression length: at most 4096 operators** in one expression: binary
   operators, assignments, `? :`, `.` and `[ ]`, the sub-expressions included. A
   long chain (`x + x + x + …`) is a level of the tree for each operator, though it
-  is not nested. Past it: `expression too long (limit 512 operators): split it with intermediate variables`.
+  is not nested. Past it: `expression too long (limit 4096 operators): split it with intermediate variables`.
 
 ```fly
-int total = a1 + a2 + … + a600      // 599 operators: error
-int part = a1 + … + a300            // split: each expression under the limit
-int total = part + a301 + … + a600
+int total = a1 + a2 + … + a5000     // 4999 operators: error
+int part = a1 + … + a2500           // split: each expression under the limit
+int total = part + a2501 + … + a5000
 ```
+
+Both limits fit the compiler's stack with room to spare: like every Fly program
+it reserves 8 MB for its main thread (see [Stack](#stack-size)).
 
 Up to 0.15.x (the v0.15.2 seed included) there was no limit, and on Windows
 about 450 nested parentheses, or a chain of about 1,500 operators, stopped the

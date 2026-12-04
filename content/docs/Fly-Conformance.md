@@ -290,6 +290,7 @@ was a parse error (`expected an identifier here`) (fly-lang/fly#349).
 |---|---|
 | A build of more than one source file (`fly --suite` over a tree, `--lib`, a module pulled in by an import) | **0.14.6:** a semantic error outside the first input file is reported with the name, line and column of the first file. Compile the single suite (`--suite=<Name>`) to get the right position. **Fixed in 0.14.7.** |
 | A class or interface that is its own base, a struct that holds itself by value, or deep nesting (about 450 parentheses, or a chain of about 1,500 operators, on Windows) | **Up to 0.15.x** (the v0.15.2 seed included): `fatal error: stack overflow`. **Fixed in 0.16.0:** a compile error that shows the cycle, and documented limits of 256 levels of nesting and 512 operators per expression ([Language Reference 8.8](@/docs/Fly-Language-Reference.md#8-8-limits-nesting-and-expression-length)). |
+| An interface with two or more bases (`interface Widget : Resizable, Serializable`), called through it | **Up to 0.15.x** (the v0.15.2 seed included): only the first base counted, and a call to a method of another base ran a different method. **Fixed in 0.16.0:** the interface has the methods of every base ([Language Reference 6.3](@/docs/Fly-Language-Reference.md#6-3-interface-declaration)) (fly-lang/fly#333). |
 
 ### Warnings
 

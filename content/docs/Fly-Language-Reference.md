@@ -995,11 +995,11 @@ the struct (`struct Pair { Node node }` with `class Node { Pair pair }`). Up to
 
 ### 6.3 Interface Declaration
 
-Interfaces define contracts for classes. An interface can only extend another interface.
+Interfaces define contracts for classes. An interface extends only interfaces, one or more.
 
 **Syntax:**
 ```
-Interface ::= [ Modifiers ] 'interface' Identifier [ ':' Identifier ] '{' InterfaceMember* '}'
+Interface ::= [ Modifiers ] 'interface' Identifier [ ':' Identifier ( ',' Identifier )* ] '{' InterfaceMember* '}'
 InterfaceMember ::= ReturnType Identifier '(' [ ParamList ] ')'
 ```
 
@@ -1026,7 +1026,21 @@ public interface Serializable {
 interface Resizable : Drawable {
     void resize(const int width, const int height)
 }
+
+// Interface extending two interfaces
+interface Widget : Resizable, Serializable {
+    string name()
+}
 ```
+
+**An interface with several bases** has the methods of each base and its own: a
+class that implements `Widget` implements `draw`, `resize`, `serialize`,
+`deserialize` and `name`, and a `Widget` variable calls any of them. A `Widget`
+is accepted where a `Resizable`, a `Drawable` or a `Serializable` is expected. A
+method that two bases declare with the same signature (both extending one
+interface, for example) is one method. Up to 0.15.x (the v0.15.2 seed included)
+only the first base counted: a call through `Widget` to a method of
+`Serializable` ran another method.
 
 ### 6.4 Class Members
 
@@ -3774,7 +3788,7 @@ GenericFunc     ::= Modifiers ReturnType Identifier
                     '(' [ ParamList ] ')' Block
 
 InterfaceDecl   ::= Modifiers 'interface' 
-                    Identifier [ ':' Identifier ] '{' InterfaceMember* '}'
+                    Identifier [ ':' Identifier ( ',' Identifier )* ] '{' InterfaceMember* '}'
 
 EnumDecl        ::= Modifiers 'enum' Identifier '{' EnumEntryList '}'
 
@@ -3798,8 +3812,8 @@ Notes:
   method named like its class —, destructors (`delete()`, from 0.16.0) and
   interface methods are the only declarations that omit it.
 - A class may list **one or more** base types after `:` (a base struct and/or
-  interfaces). Structs extend only structs, interfaces extend only interfaces,
-  and enums cannot extend anything.
+  interfaces). Structs extend only structs, interfaces extend only interfaces
+  (one or more), and enums cannot extend anything.
 
 ### 13.4 Statements
 

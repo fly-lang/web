@@ -477,6 +477,26 @@ is a raw literal that keeps backslashes and newlines as written (Language
 Reference §2.3.4). Up to 0.14.x escapes were **not translated**: `"\n"` was the
 two characters `\` and `n`.
 
+### Number literals
+
+A number literal is decimal digits with an optional fraction and exponent
+(Language Reference §2.3.1); Fly has no hexadecimal, binary or suffixed
+literals. From 0.16.0 a literal that is not one, or whose value its type cannot
+hold, is a compile-time error naming it. Up to 0.15.x (the v0.15.2 seed
+included) the compiler read only the digits it understood (fly-lang/fly#332):
+
+| Literal | Up to 0.15.x | From 0.16.0 |
+|---|---|---|
+| `0x10`, `0b101`, `12abc`, `7L` | 10, 101, 12, 7 | `invalid number literal '0x10'` |
+| `2.5.3`, `1..2`, `3.abc` | 0.0 | `invalid number literal '2.5.3'` |
+| `99999999999999999999999`, `18446744073709551616` | wrapped: 200376420520689663, 0 | `number literal '…' does not fit 'ulong'` |
+| `1e400` | infinity | `number literal '1e400' does not fit 'double'` |
+
+The standard library had three such literals: the SplitMix64 constants that
+`math.randSeed` mixes the seed with were written in hexadecimal. From 0.16.0
+they have their real values, so a given seed produces a different (the
+intended) stream than in 0.15.x.
+
 ---
 
 ## The standard library

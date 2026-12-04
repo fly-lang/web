@@ -551,7 +551,9 @@ public int  trailingZeros(const long n)
 ```fly
 public void randSeed(fly_rng rng, const ulong seed)
 ```
-Seeds the RNG state from `seed` using SplitMix64.
+Seeds the RNG state from `seed` using SplitMix64. Up to 0.15.x the SplitMix64
+constants were miscompiled (fly-lang/fly#332): from 0.16.0 a given seed gives a
+different stream than in 0.15.x.
 
 #### `rngNext`
 ```fly

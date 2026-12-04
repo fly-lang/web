@@ -107,7 +107,33 @@ getValue
 0           // zero
 3.14        // floating-point literal
 0.0         // floating-point zero
+1.5e-3      // exponent: 'e' or 'E', an optional sign, digits
+2.          // a fraction may have no digits after the '.'
 ```
+
+A number literal is **decimal**: digits, an optional fraction (`.` and digits) and
+an optional exponent. A literal with a `.` or an exponent is a `double`; an
+integer literal is an `int`, or a `long` when its value does not fit an `int`. A
+number starts with a digit (`.5` is not a number: write `0.5`).
+
+There are **no hexadecimal, binary or suffixed literals**. From 0.16.0 a number
+followed by letters or by a second `.` is a compile-time error that names the
+literal, and so is a value the literal cannot hold: an integer above the largest
+`ulong` (18446744073709551615) or a floating-point number beyond the range of a
+`double` (about 1.8e308). A floating-point number too small for a `double` reads
+as `0.0`.
+
+```fly
+int a = 0x10        // error: invalid number literal '0x10'
+long b = 7L         // error: invalid number literal '7L': write (long)7
+double c = 2.5.3    // error: invalid number literal '2.5.3'
+ulong d = 18446744073709551616   // error: number literal '18446744073709551616' does not fit 'ulong'
+double e = 1e400    // error: number literal '1e400' does not fit 'double'
+```
+
+Up to 0.15.x (the v0.15.2 seed included) these compiled to another value:
+`0x10` to 10, `12abc` to 12, `2.5.3` to 0.0, an integer that does not fit a
+`ulong` wrapped around, and `1e400` was infinity (fly-lang/fly#332).
 
 #### 2.3.2 Boolean Literals
 

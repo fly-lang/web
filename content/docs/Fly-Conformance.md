@@ -531,8 +531,9 @@ Consequences worth keeping in mind:
   sorted order degrades every operation to linear time.
 - `Map` and `Set` hash strings with unseeded 32-bit FNV-1a and integers by
   value. Do not key them on attacker-controlled input in a server.
-- `json.parse` recurses once per nesting level without a depth limit. Bound the
-  size of untrusted input before parsing it.
+- `json.parse` accepts 512 levels of nested arrays and objects; deeper is error
+  `314` (`json.parseDepth` takes another limit). Up to 0.15.x it had no limit and
+  a deeply nested document overflowed the stack.
 - `fly.math` random functions are a fast statistical generator
   (xoshiro256**), **not** a cryptographic one. The library has no CSPRNG.
 - `fly.net` addresses are IPv4 only.
@@ -541,6 +542,9 @@ Consequences worth keeping in mind:
 - `fly.net.tls` verifies certificates and host names **by default**; only
   `tlsConnectOpts` / `tlsWrap` with `verify = false` turn that off.
 - `fly.targz` rejects absolute paths and `..` components when extracting.
+- `fly.targz` stops at 256 MiB of decompressed output with error `13`
+  (`inflateMax`, `gunzipMax`, `extractTarGzMax` take another limit). Up to 0.15.x
+  a small "zip bomb" could exhaust memory.
 
 ---
 

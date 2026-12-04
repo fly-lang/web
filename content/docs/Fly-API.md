@@ -2428,12 +2428,12 @@ A value is an **opaque handle** (`pointer`), not a class. Ownership is a tree:
 `freeValue` releases a value and everything below it, and a value handed to
 `add`/`put` is **adopted** by its parent — never free it yourself afterwards.
 
-`parse` reports failure through `errOut`, using codes `301`–`313` (`301` bad
+`parse` reports failure through `errOut`, using codes `301`–`314` (`301` bad
 literal, `302` unexpected byte, `303` unterminated string, `304` bad escape,
 `305` bad array element, `306` missing object key, `307` missing `:`, `308` bad
 object member, `309` malformed `\u`, `310` unpaired surrogate, `311` content
 after the value, `312` malformed number, `313` unescaped control byte in a
-string). The returned handle is never `0`: on error it is a partially-built
+string, `314` arrays/objects nested deeper than the limit). The returned handle is never `0`: on error it is a partially-built
 tree the caller must still free.
 
 `parse` reads RFC 8259 strictly (from 0.16.0): only whitespace may follow the
@@ -2441,6 +2441,12 @@ root value (`[1] x`, `1 2`, `truex` are `311`); a number is an optional `-`,
 then `0` or a digit `1`–`9` and more digits, then optionally `.` and digits,
 then optionally `e`/`E`, a sign and digits (`-`, `01`, `1.`, `1e` are `312`); a
 byte below `0x20` inside a string must be escaped (`313`).
+
+**Nesting limit** (from 0.16.0). The reader recurses once per nested array or
+object, so a hostile document of a few hundred bytes of `[` used to exhaust the
+stack and kill the process. `parse` accepts **512** levels of arrays and objects
+(the root counts as one); deeper is `314`, reported before the stack grows.
+`parseDepth` takes another limit.
 
 > Numbers keep their **raw source text**: `asNumber` converts it to a `double`
 > (`str.toDouble`), `asInt` reads the integral part, `asString` the literal.
@@ -2451,7 +2457,17 @@ byte below `0x20` inside a string must be escaped (`313`).
 ```fly
 public pointer parse(const string src, int errOut)
 ```
-JSON text → the root value.
+JSON text → the root value. Arrays and objects nest at most 512 levels deep
+(`314` beyond).
+
+#### `parseDepth`
+```fly
+public pointer parseDepth(const string src, const int maxDepth, int errOut)
+```
+`parse` with another nesting limit: `maxDepth` arrays/objects may enclose one
+another, deeper is `314`. A `maxDepth` below `1` accepts no array or object.
+Raise it only as far as the stack of the parsing thread allows — every level
+costs a few hundred bytes of stack.
 
 #### `kind`
 ```fly
@@ -3293,6 +3309,15 @@ emptiness of the result — inflating an empty stream legitimately yields `""`.
 | 10 | an entry could not be written to disk |
 | 11 | an entry whose path escapes the destination directory |
 | 12 | a stored block whose NLEN is not the one's complement of its LEN |
+| 13 | the decompressed output would exceed the size limit |
+
+**Size limit** (from 0.16.0). DEFLATE expands up to about 1032:1, so a 1 MB
+"zip bomb" asks for 1 GB and a few MB more used to exhaust memory or overflow the
+output size. `inflate`, `gunzip` and `extractTarGz` stop at **256 MiB** of output
+with code `13`; `inflateMax`, `gunzipMax` and `extractTarGzMax` take another
+limit, up to `2147483647` bytes. `gunzip` fails at once when the size its trailer
+declares is already past the limit. No expansion ratio is checked: DEFLATE bounds
+the ratio itself, and the size limit is what bounds memory.
 
 ### Decompression
 
@@ -3303,19 +3328,23 @@ public bool isGzip(const string data)
 `true` when the data starts with the gzip magic and names DEFLATE as its method.
 Cheap enough to use as a dispatch test.
 
-#### `gunzip`
+#### `gunzip` · `gunzipMax`
 ```fly
 public string gunzip(const string data, int errOut)
+public string gunzipMax(const string data, const int maxBytes, int errOut)
 ```
 Decompresses a complete gzip member and **verifies** it: the CRC-32 catches
 corruption in transit and the ISIZE catches truncation, which a CRC alone would
-miss on a stream that happens to end at a block boundary.
+miss on a stream that happens to end at a block boundary. At most 256 MiB of
+output, or `maxBytes`; past it, code `13`.
 
-#### `inflate`
+#### `inflate` · `inflateMax`
 ```fly
 public string inflate(const string data, int errOut)
+public string inflateMax(const string data, const int maxBytes, int errOut)
 ```
-Decompresses a raw DEFLATE stream, with no gzip or zlib wrapper.
+Decompresses a raw DEFLATE stream, with no gzip or zlib wrapper. At most 256 MiB
+of output, or `maxBytes`; past it, code `13`.
 
 ---
 
@@ -3367,14 +3396,17 @@ Archives arrive off the network from a package registry; without this check a
 hostile — or merely careless — tarball can drop a file anywhere the compiler
 can write.
 
-#### `extractTar` · `extractTarGz`
+#### `extractTar` · `extractTarGz` · `extractTarGzMax`
 ```fly
 public bool extractTar(const string data, const string destDir, int errOut)
 public bool extractTarGz(const string archivePath, const string destDir, int errOut)
+public bool extractTarGzMax(const string archivePath, const string destDir, const int maxBytes, int errOut)
 ```
 Unpack an in-memory ustar archive, or read a `.tar.gz` from disk, verify it and
 unpack it — creating parent directories as needed and stopping at the first
 problem. `extractTarGz` is the whole of what `tar -xzf` was being spawned for.
+The uncompressed archive may be 256 MiB at most, or `maxBytes` for
+`extractTarGzMax` (code `13`, nothing extracted).
 
 ---
 

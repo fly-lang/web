@@ -435,6 +435,12 @@ A declaration must give either a size or an initializer — `int[] xs` alone is 
 
 **More than one dimension.** The dimensions read in the order of the subscripts: `int[2][3] grid` is 2 rows of 3 elements, so the first subscript goes up to 2 and the second up to 3 (`grid[1][2]` is the last element; `grid[2][0]` and `grid[0][3]` fail with `index out of range`). From 0.16.0 a sized declaration builds every dimension: each row is built as a sized array of one dimension is — numbers at zero, struct elements with their field initializers, class elements with their no-argument constructor — and every size is evaluated once, before anything is allocated. A dimension without a size ends the building: `int[2][] rows` is two rows, each an empty array until one is assigned. Up to 0.15.x (the v0.15.2 seed included) only the outer array was built, with its sizes read in the opposite order: the rows stayed empty and every subscript failed.
 
+**The size is checked** (from 0.16.0, fly-lang/fly#320). A size can be any integer expression, read from the input as well:
+- a **negative** size **fails** with the code `2992`, `negative array size at main.fly:7:5`, before anything is allocated; a `handle` catches it;
+- a size whose bytes do not fit the address space (`long[n]` with `n` near 2^61), or memory the system cannot give, **stops** the program with `error 134: out of memory at main.fly:7:5`.
+
+Up to 0.15.x (the v0.15.2 seed included) a negative size stopped the program on an invalid memory access, `-1` made an array of length -1, and a size whose byte count overflowed wrapped to a small buffer that the elements up to the size then reached past.
+
 Elements are read and written with the subscript operator, which is bounds-checked (see [8.1.3 Array Subscript](#8-1-3-array-subscript)), and iterated with `for in` (see [9.5.3](#9-5-3-for-in-loop)).
 
 Arrays are heap-backed, **reference counted**, and have **reference semantics** — assigning one array to another shares the buffer instead of copying it. Their lifetime, and what an array does and does not own, is specified in [6.6 Allocation and Lifetime](#6-6-allocation-and-lifetime).
@@ -1932,7 +1938,7 @@ int y = k[x - 5]    // the index is an ordinary expression
 
 **Both forms are bounds-checked at run time**, and on both sides: the index is compared against the array's `size` field and must satisfy `0 <= i < size`. A negative index is caught as surely as one past the end — the check is signed precisely so it can be.
 
-An out-of-range access **fails** with the dedicated error code `2989` (`0x0BAD`; a shift count out of range fails with `2990`, a conversion from a floating-point value out of range with `2991`, from 0.16.0), which behaves like any other `fail`: it propagates to the caller, sets the exit code of `main`, and can be intercepted with `handle`. Its message says where: uncaught, the program prints `error 2989: index out of range at main.fly:4:5`.
+An out-of-range access **fails** with the dedicated error code `2989` (`0x0BAD`; a shift count out of range fails with `2990`, a conversion from a floating-point value out of range with `2991`, a sized array declared with a negative size with `2992`, from 0.16.0), which behaves like any other `fail`: it propagates to the caller, sets the exit code of `main`, and can be intercepted with `handle`. Its message says where: uncaught, the program prints `error 2989: index out of range at main.fly:4:5`.
 
 > **Reading the code from a shell.** `main` returns 2989 on every platform, but POSIX passes only the low 8 bits of a process status through `wait()`, so a Unix shell reports `173`. Windows preserves the full value. Intercepting with `handle` — below — is unaffected and is the portable way to inspect the code.
 

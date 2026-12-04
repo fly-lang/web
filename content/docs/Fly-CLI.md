@@ -298,7 +298,7 @@ green result for suites that never ran).
 | `-j`, `--jobs <n>` | LLVM parallelism (0 = auto); anything but a number is an error (from 0.16.0) |
 | `--mcmodel <m>` | the code model: `tiny`, `small`, `kernel`, `medium`, `large` or `default` (the target's). x86 builds `small`, `kernel`, `medium` and `large`; AArch64 `small` and `large`, and `tiny` on ELF; other targets `small`. Another name, or a model the target does not build, is an error. From 0.16.0; up to 0.15.x any value was taken and not used |
 | `--mthread-model <m>` | `posix` (default) or `single` — validated, not yet applied by the backend (a warning says so; silent in 0.14.6) |
-| `-static` / `-pie` | link-mode flags (ELF/Linux targets; ignored by the Windows linker) |
+| `-static` / `-pie` | link-mode flags (ELF/Linux targets; ignored by the Windows linker). From 0.16.0 a program is position independent (PIE) by default and `-pie` changes nothing; `-static` links it at a fixed address. Up to 0.15.x a program was PIE only with `-pie`. The protections every link adds are listed in [Conformance](@/docs/Fly-Conformance.md#protections-of-the-programs) |
 | `--debug-symbols` | emit DWARF: functions, files, source lines, parameters and locals (from 0.14.8; ignored with a warning in 0.14.7, silently in 0.14.6) |
 | `--debug-prefix-map=OLD=NEW` | write `NEW` instead of the directory prefix `OLD` in the DWARF file names and, from 0.15.0, in the source positions of run-time trap messages (repeatable; the last match wins; `/` and `\` compare equal). Keeps the build machine's paths out of the object (from 0.14.8) |
 | `--trace-calls` | instrument every function entry/exit with [`fly.log`](@/docs/Fly-API.md) trace hooks (see below) |

@@ -258,6 +258,7 @@ stage 2, and stage 3 follows it:
 | Leaks | `test_leaks` | an ownership defect in codegen. Each probe loops millions of times over one pattern and fails above a 20 MB peak, measured from outside the program. |
 | Tools | `test_lsp`, `test_registry`, `test_tools` | the shipped companion binaries. |
 | Debugger | `test_dbg` | the bundled `lldb` starts and drives a program. |
+| Hardening | `test_hardening` | a program or a shipped tool that lost a protection of its system: the script reads their headers (ASLR, NX and CET compatibility on Windows; PIE, full RELRO, a non-executable stack and the stack probes on Linux; PIE and a non-executable stack on macOS). From 0.16.0 (fly-lang/fly#320). |
 
 Test order is always bottom-up — runtime, std, compiler — so a failure is
 reported at the lowest broken layer.

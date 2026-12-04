@@ -323,6 +323,8 @@ class).
 | Operation | Behaviour |
 |---|---|
 | Array index out of range | **Checked.** A failure with code 2989, which `handle` can intercept; uncaught, the program stops with `error 2989: index out of range at main.fly:4:5` (the message and position from 0.16; before, `error 2989` alone) and exit code 2989 (173 as a POSIX shell sees it). |
+| A sized array declared with a negative size (`int[n] a` with `n < 0`) | **Fails from 0.16.0**, in every build and at every optimization level: code `2992`, `negative array size at main.fly:4:5`, before anything is allocated; a `handle` catches it. Up to 0.15.x: an invalid memory access, or an array of length -1 (fly-lang/fly#320). |
+| A sized array whose bytes do not fit the address space, or that the system cannot allocate | **Stops from 0.16.0:** `error 134: out of memory at main.fly:4:5`, exit code 134. Up to 0.15.x: an invalid memory access on the null buffer, and a byte count that overflowed (`long[n]`, `n` near 2^61) wrapped to a small buffer that indices up to the size reached past. Other allocations (strings, objects, `fly.mem`) do not check yet (fly-lang/fly#359). |
 | Access through a `pointer` that points nowhere (`fly.mem` reads and writes) | Not checked: `pointer` is the unchecked part of the language. **From 0.16** the program prints `fatal error: invalid memory access at address 0x…` before it ends; the exit code stays the system's (`0xC0000005` on Windows, 139 for SIGSEGV on Linux and macOS), and a debugger, a core file or a crash dump see the fault as before. Up to 0.15.x: no message. |
 | Stack overflow (recursion without end) | Not checked. **From 0.16.0** the main thread reserves 8 MB of stack on every platform (up to 0.15.x 1 MB on Windows, fly-lang/fly#350). **From 0.16** the program prints `fatal error: stack overflow` before it ends, with the system's exit code (`0xC00000FD` on Windows, 139 on Linux and macOS). The main thread only: on Linux and macOS a fault within 64 MB below `main`'s frame is reported as a stack overflow, any other one as an invalid memory access. Up to 0.15.x: no message. |
 | Local variable without initializer | Defined: it holds the zero value of its type. A struct then takes the initializers of its fields (from 0.16.0). |
@@ -561,6 +563,27 @@ Consequences worth keeping in mind:
 | Windows x64 (UCRT, no Visual Studio needed) | built and tested in CI |
 | macOS | not supported for now: runtime sources are in the tree, but nothing builds or tests them |
 | aarch64 | not built |
+
+### Protections of the programs
+
+From 0.16.0 every program Fly links carries the protections of its system, at no
+cost once it runs (fly-lang/fly#320). A guard of the bootstrap (`test_hardening`)
+reads the headers of a built program and of the shipped tools and fails the
+build when one is missing.
+
+| Protection | Windows | Linux | macOS |
+|---|---|---|---|
+| Address randomization (ASLR) of the program itself | on, 64-bit range (high entropy) | **on from 0.16.0**: the program is position independent (PIE); `-static` links it at a fixed address. Up to 0.15.x it was always at a fixed address | on (PIE) |
+| Data and stack never executable (NX) | on | on | on |
+| Relocated data read-only after start-up (full RELRO) | — | **on from 0.16.0** (up to 0.15.x partial) | — |
+| Hardware shadow stack (CET) | **compatible from 0.16.0**: the CPU checks every return, where it can | not yet (fly-lang/fly#358) | — |
+| A frame larger than a page touches each page (stack-clash probes) | on (`__chkstk`) | **on from 0.16.0** | **on from 0.16.0** |
+| Control Flow Guard | not yet (fly-lang/fly#357): it checks every indirect call, so its cost is measured first | — | — |
+
+**No stack canaries.** Arrays live on the heap and every subscript is checked,
+so a local buffer cannot overflow into the return address; the canaries would run
+in nearly every function (an output parameter takes a local's address) and protect
+little.
 
 ---
 

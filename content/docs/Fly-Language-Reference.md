@@ -1170,6 +1170,19 @@ After the destructor, `delete` releases the **values** the object's fields hold 
 
 Deleting through **another** reference an object that is already gone — `Node b = a`, `delete a`, `delete b` — stops the program (from 0.16.0): `error 134: double delete of a 'Node' at main.fly:4:5`, exit code 134. The object heap no longer counts the object as live, so the second `delete` is caught before it runs anything.
 
+The check holds **until the freed slot is reused**. A reference is an address, nothing more: once a `new` of the same class takes the slot (the next one usually does), the old reference points at the new object, and a second `delete` through it deletes that object, with no error. A freed slot goes to the same class only, so such a `delete` never reaches an object of another class, and the next method call on the object it deleted stops with `use of a deleted …`:
+
+```fly
+R x = new R()
+R y = x
+delete x
+R z = new R()      // takes x's slot
+delete y           // deletes z: no error
+int n = z.get()    // error 134: use of a deleted 'R'
+```
+
+A `delete` that reaches the object **from its own destructor** — a node whose `next` is itself, two nodes that delete each other — is a double delete too (from 0.16.0, fly-lang/fly#334): `delete` marks the object as dying before its destructors run, so the inner `delete` stops with `error 134: double delete of a 'Node'` at its own position instead of running the destructors again until the stack overflows.
+
 The target must be a variable, a parameter or a field holding a class or interface reference; it cannot be `this`, a `struct` or a `const` variable.
 
 **A `new` that fails.** When a field initializer, a constructor argument or the constructor itself fails, the object is only half built. From 0.16.0 the `new` gives its memory back before the failure goes on. Its destructor (or `free()`) does **not** run: the object was never built. The values its fields took before the failure (strings, arrays, struct members) go with it; an object a field refers to does not: a constructor that fails after it set one deletes it itself, before the `fail`. Up to 0.15.x the object was left behind. A constructor cannot hand `this` to the error (`fail 1, this` is a compile error, see [Fail Statement](#9-7-2-fail-statement)); when a method it calls does, the object travels in the error instead, and the `handle` that consumes the failure deletes it. An element of a sized array that fails stops the declaration the same way (see [Arrays](#arrays-reference-counted-freed-automatically)); with more than one dimension the rows already built go too, the last one first, each from its last element.
@@ -1235,7 +1248,7 @@ From 0.16.0 every object is created with `new` and released by an explicit `dele
   }
   ```
 
-- **Fields.** An object's fields are the class's to release: its destructor deletes them (the base classes' destructors run after it by themselves), or the caller deletes them before the `delete`. A class may hold a field of its own type, so a linked list is released node by node by its destructor.
+- **Fields.** An object's fields are the class's to release: its destructor deletes them (the base classes' destructors run after it by themselves), or the caller deletes them before the `delete`. A class may hold a field of its own type, so a linked list is released node by node by its destructor. For a long chain, walk it with a loop rather than `delete this.next` (see [Destructors](#destructors-delete)): each nested `delete` takes a level of the stack.
 
   ```fly
   public class Box {
@@ -1291,6 +1304,25 @@ From 0.16.0 a class releases what it owns in its **destructor**, `delete()` (fly
 - **The base classes.** After its own body, a destructor runs its base class's destructor, and so on up the hierarchy: derived first, base last. A class without a destructor whose base has one runs the base's. A base destructor is never called by hand.
 - **A destructor that fails** is a failure of the `delete` (see [A destructor or `free()` that fails](#class-heap-allocated-released-with-delete)): the base destructors still run and the object is still freed.
 - **A `new` that fails** runs no destructor: the object was never complete.
+- **The object being deleted** is dying while its destructors run: a `delete` that reaches it again from them (a cycle, a field that refers back to it) stops the program with `error 134: double delete of a '…'` (fly-lang/fly#334).
+- **Long chains.** A destructor that deletes the next node (`delete this.next`) runs one destructor inside the other, one stack level per node: a list of a few thousand nodes overflows the stack on Windows (`fatal error: stack overflow`), a few tens of thousands on Linux. For a chain that can be long, detach each node before deleting it, so its own destructor finds nothing to follow:
+
+  ```fly
+  public class Node {
+      Node next
+
+      delete() {
+          Node n = this.next
+          this.next = null
+          while n != null {
+              Node m = n.next
+              n.next = null      // n's destructor sees no next
+              delete n
+              n = m
+          }
+      }
+  }
+  ```
 - **Objects left at the end of `main`** run no destructor: the release at the end of `main` frees their memory only (see [below](#objects-never-deleted-the-report-at-the-end-of-main)).
 - **Libraries.** A library's header declares the destructor (`delete()`), so a program deletes the library's objects with the library's logic, and a subclass it declares runs its own destructor, then the library's.
 - **`free()`.** Up to 0.15.x `delete` called the class's `free()` method. In 0.16.x it still does, for a class with no destructor in its hierarchy: the toolchain itself is still built by the v0.15.2 seed, which knows `free()` and not destructors. A class that has a destructor has its `free()` ignored by `delete`; `free` becomes an ordinary method name once the toolchain moves to destructors.

@@ -969,6 +969,30 @@ compare their fields`. Up to 0.15.x (the v0.15.2 seed included) they compiled to
 a comparison of the two structs' addresses, so two equal structs were never
 equal.
 
+**No cycles (from 0.16.0).** A type cannot be its own base, directly or through
+others, and a struct cannot hold itself by value: a struct holds its struct fields,
+the elements of its sized array fields and its base struct inline, so one that
+holds itself has no finite size. Each is a compile error that shows the cycle:
+
+```fly
+class A : B {             // error: class 'A' inherits from itself: A -> B -> A
+}
+class B : A {
+}
+
+struct S {                // error: struct 'S' contains itself by value: S -> P -> S
+    P p
+}
+struct P {
+    S s
+}
+```
+
+A class field is a reference, so a struct may hold an object of a class that holds
+the struct (`struct Pair { Node node }` with `class Node { Pair pair }`). Up to
+0.15.x (the v0.15.2 seed included) both cycles stopped the compiler with
+`fatal error: stack overflow`.
+
 ### 6.3 Interface Declaration
 
 Interfaces define contracts for classes. An interface can only extend another interface.
@@ -2177,6 +2201,31 @@ matrix = {% raw %}{{1, 2}, {3, 4}}{% endraw %}
 Each literal allocates its **own** reference-counted buffer, and a nested literal allocates one per level — `matrix` above is three buffers, the outer one holding the two rows. They are released like any other array (see [6.6](#6-6-allocation-and-lifetime)).
 
 An empty literal allocates nothing at all.
+
+### 8.8 Limits: Nesting and Expression Length
+
+From 0.16.0 the compiler has two documented limits, so that no source, however it
+was written or generated, can overflow its stack:
+
+- **Nesting: at most 256 levels**, blocks and expressions together. Each statement
+  inside a block is a level deeper than the block, an expression a level deeper
+  than its statement, and inside an expression each parenthesis, argument list,
+  prefix operator (`!`, `-`, `++`, `--`), cast and assignment adds a level.
+  Past it: `nesting too deep (limit 256): blocks and expressions nest at most 256 levels`.
+- **Expression length: at most 512 operators** in one expression: binary
+  operators, assignments, `? :`, `.` and `[ ]`, the sub-expressions included. A
+  long chain (`x + x + x + …`) is a level of the tree for each operator, though it
+  is not nested. Past it: `expression too long (limit 512 operators): split it with intermediate variables`.
+
+```fly
+int total = a1 + a2 + … + a600      // 599 operators: error
+int part = a1 + … + a300            // split: each expression under the limit
+int total = part + a301 + … + a600
+```
+
+Up to 0.15.x (the v0.15.2 seed included) there was no limit, and on Windows
+about 450 nested parentheses, or a chain of about 1,500 operators, stopped the
+compiler with `fatal error: stack overflow`.
 
 ---
 

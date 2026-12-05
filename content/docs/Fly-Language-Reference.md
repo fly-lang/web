@@ -62,10 +62,11 @@ default     delete      double      else        elsif
 enum        error       fail        false       final
 float       for         handle      if          import
 in          int         interface   long        namespace
-new         null        pointer     private     protected
-public      return      short       static      string
-struct      suite       switch      test        true
-uint        ulong       ushort      void        while
+new         nofail      null        pointer     private
+protected   public      return      short       static
+string      struct      suite       switch      test
+true        uint        ulong       ushort      void
+while
 ```
 
 `complex` is reserved but has no meaning yet: it cannot be used as a name, and the
@@ -73,6 +74,10 @@ compiler accepts it nowhere else. `unset`, reserved up to v0.15.2, is not a keyw
 from 0.16.0: a variable without an initializer holds the zero value of its type (see
 [Section 4.2](#4-2-variable-initialization)), an enum its first constant, a struct the
 initializers of its fields ([Section 6.2](#6-2-structure-declaration)).
+
+`nofail` is reserved after 0.16.0 (up to 0.16.0 an ordinary name): written after the
+parameter list it says that no failure leaves a function (see
+[Functions that cannot fail](#functions-that-cannot-fail-nofail), fly-lang/fly#317).
 
 > **`return`** carries the value a function hands back (`return expr`, or `return a, b` when several return types are declared). The value travels through a hidden output parameter the compiler adds to the signature, never through a copy out of the callee's frame. See [Section 5.4](#5-4-return-values).
 
@@ -554,7 +559,7 @@ Every function and method **must** declare a **return type** before the function
 ```
 Function    ::= [ Modifiers ] ReturnType Identifier
                 [ '<' TypeParam ( ',' TypeParam )* '>' ]
-                '(' [ Parameters ] ')' ( Block | ';' )
+                '(' [ Parameters ] ')' [ 'nofail' ] ( Block | ';' )
 ReturnType  ::= Type ( ',' Type )*
 ```
 
@@ -577,6 +582,16 @@ int,int minMax(const int a, const int b) {
     } else {
         return b, a
     }
+}
+```
+
+`nofail` after the parameters says that no failure ever leaves the function: its callers
+do not check for one, and a failure that reaches its edge stops the program (see
+[Functions that cannot fail](#functions-that-cannot-fail-nofail)).
+
+```fly
+int twice(const int n) nofail {
+    return n * 2
 }
 ```
 
@@ -2643,7 +2658,7 @@ that the every-path rule asks for.
 
 Fly error handling is built on two keywords — `fail` and `handle` — and a built-in `error` type. The mechanism is **not** exception-based stack unwinding. Instead, every function receives a hidden first parameter: a pointer to an `error` struct. When `fail` fires, it writes into that struct and either jumps past the surrounding `handle` block (if one exists in the same function) or returns immediately.
 
-**A failure cannot be ignored** (since 0.15.1). After every call to a Fly function the caller checks the struct: if the callee failed, the caller stops right there and takes the same exit its own `fail` would take — out of the enclosing `handle`, or a return to *its* caller. So the error travels up the call stack, one frame at a time, until a `handle` stops it; an error nobody handles ends the program from `main`.
+**A failure cannot be ignored** (since 0.15.1). After every call to a Fly function that can fail the caller checks the struct: if the callee failed, the caller stops right there and takes the same exit its own `fail` would take — out of the enclosing `handle`, or a return to *its* caller. So the error travels up the call stack, one frame at a time, until a `handle` stops it; an error nobody handles ends the program from `main`.
 
 #### 9.7.1 The Error Type
 
@@ -2757,6 +2772,36 @@ void main() {
 ```
 
 Nothing has to be written for this: no annotation on the function, no marker at the call. The check is a load and a branch after the call, and costs nothing else on the success path. Calls into C (the `fly.bridge` bridge) and the runtime intrinsics take no error pointer and are not checked.
+
+**Only a call that can bring a failure back is checked** (fly-lang/fly#317). The compiler follows what each function it compiles can do: a `fail` that leaves it, a run-time check whose failure leaves it (an index, a shift, a conversion, an array size), a `new` whose constructor or field initializers can fail, a `delete` or a `handle` (a `free()` can fail), a static initializer, a call to a function that can fail. A call to a function that can do none of these has no check: in the compiler itself most calls are of that kind. A call keeps its check when the function behind it is not known: a method an override can stand for (not `final`, of a class that is not `final`, or an interface method) and a function of a library whose header does not say `nofail` (next section). Up to 0.16.0 every call was checked. A run-time error that stops the program (null, integer overflow, division by zero, out of memory) is not a failure and never involved the check.
+
+##### Functions that cannot fail: `nofail`
+
+`nofail` after the parameter list says that no failure leaves the function. Its callers do not check after the call — a call through an interface or an overridable method included — and the promise holds at run time: a failure that reaches the edge of a `nofail` function does not go on to its caller. The program prints the failure, then stops with exit code 134:
+
+```fly
+int at(int[] xs, int i) nofail {
+    return xs[i]
+}
+
+void main() {
+    int[] xs = {1, 2, 3}
+    int v = at(xs, 7)
+}
+```
+
+```text
+error 2989: index out of range at main.fly:2:5
+error 134: a failure cannot leave the nofail function 'at'
+```
+
+- A failure handled inside does not leave: a `nofail` function may call functions that fail, inside a `handle`.
+- A `fail` written in a `nofail` function outside every `handle` is a compile error, since it certainly leaves: `'fail' cannot leave the nofail function 'check': handle it inside, or drop 'nofail'`.
+- An override of a `nofail` method, and the method that stands for a `nofail` interface method — the class's own or one it inherits from a base class — repeat `nofail`: `'area' must be declared 'nofail': the method it overrides of 'Shape' is, and its callers do not check for a failure`. An override may add `nofail` to a method that can fail.
+- A constructor can be `nofail` too: `public Box() nofail { }`.
+- `nofail` does not change how the function is called: it still receives the error pointer.
+
+**Libraries.** The `.fly.h` of a library writes `nofail` after the functions declared so, and after the ones the compiler found unable to fail that no override can stand for (a function, a constructor, a `static`, `final` or `private` method, a method of a `final` class). A program built against the header skips their check. So whether a library function can fail is part of the library's interface: when it changes, the programs that use the library are compiled again against the new header. An overridable method is never marked by the compiler, since that would bind every override in other libraries; written `nofail` there, it binds them on purpose.
 
 > **Before 0.15.1** a failing callee returned and the caller went on with the next statement, so an error could be silently ignored. Code that relied on that now stops at the call; to go on after a failure on purpose, put the call in a `handle`.
 
@@ -4289,10 +4334,11 @@ default     delete      double      else        elsif
 enum        error       fail        false       final
 float       for         handle      if          import
 in          int         interface   long        namespace
-new         null        pointer     private     protected
-public      return      short       static      string
-struct      suite       switch      test        true
-uint        ulong       ushort      void        while
+new         nofail      null        pointer     private
+protected   public      return      short       static
+string      struct      suite       switch      test
+true        uint        ulong       ushort      void
+while
 ```
 
 > `this` is **not** a reserved keyword (see [Section 2.1](#2-1-keywords)); `delete` is one from 0.15.0. Neither is `out`, which is now an ordinary identifier — the standard library still uses it as a parameter name for C-ABI output parameters. `unique`, `shared` and `weak` are ordinary names: `new unique`, `new shared` and `weak h` were removed in 0.16.0 and are compile errors (see [Releasing is written by the program](#releasing-is-written-by-the-program)).

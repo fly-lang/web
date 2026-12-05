@@ -57,8 +57,8 @@ Fly has two compilers in its history: the C++ **seed**, frozen at v0.13.19, and
 the **self-host** written in Fly — see [Building Fly](@/docs/Fly-Bootstrap.md).
 The end state the plan set out to reach is the one Rust and Go reached, and it
 is reached: **the seed of a release line is the previous self-host release**.
-v0.13.19 built the 0.14 line, v0.14.9 built the 0.15 line, v0.15.2 builds the
-0.16 line. Each line lives on its own `release/<version>.X` branch, so the whole
+v0.13.19 built the 0.14 line, v0.14.9 built the 0.15 line, v0.15.2 built the
+0.16 line, and v0.16.0 builds the next one (`release/0.17.X`). Each line lives on its own `release/<version>.X` branch, so the whole
 chain can be rebuilt in order from the C++ compiler. A change that needs a
 different seed opens the next line; every new feature, check and library goes
 into the self-host only.

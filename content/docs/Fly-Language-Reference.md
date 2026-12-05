@@ -3088,8 +3088,20 @@ Inside a suite test-method body, a standalone `case "label": …` statement name
 
 **Syntax:**
 ```
-SuiteCase ::= 'case' StringLiteral ':' Statement
+SuiteCase ::= 'case' StringLiteral ':' Statement [ Expect ]
+Expect    ::= 'expect' ( 'fail' IntegerLiteral [ ',' StringLiteral ] | 'crash' )
 ```
+
+An `Expect` says that the case must end the process it runs in
+(fly-lang/fly#309): `expect fail <code>` with that exit code (a run-time error,
+an out-of-memory stop, or a failure that leaves the case), optionally with a
+fragment its stderr must contain; `expect crash` with a crash. Such a case runs
+in a process of its own. `expect` must start on the line where the case's
+statement ends, the code is a number from 1 up, and `expect crash` takes no
+message; anything else after `expect` is a compile error. `expect` is not a
+keyword: anywhere else it is an ordinary name. The
+[Testing](@/docs/Fly-Testing.md) guide describes how such a case runs and is
+reported.
 
 > The standard library, the runtime, the compiler and the tools are tested this way: every `*Suite.fly` under `std/test`, `compiler/test` and `tools/*/test` is a `suite` run by `fly --suite` in the bootstrap's test stages.
 

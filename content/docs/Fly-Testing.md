@@ -324,6 +324,100 @@ case "nil check": {
 
 Using `case` outside a suite test-method is a compile error.
 
+### Cases that end their process — `expect`
+
+Some outcomes end the whole process: a run-time error such as a division by
+zero or a null reference (exit code 134), an out-of-memory stop, a crash the
+language does not check (a stack overflow, a raw pointer that points nowhere),
+or a failure that reaches the end of a program. A case cannot watch them from
+inside the suite's process, since they would stop it. A case that **must** end
+that way says so after its body, on the same line:
+
+```fly
+import fly.assert
+
+int split(const int total, const int parts) {
+    return total / parts
+}
+
+int down(const int n) {
+    return down(n + 1) + 1
+}
+
+suite TrapSuite {
+
+    void stopTest() {
+        case "a division by zero": {
+            int n = split(10, 0)
+        } expect fail 134, "division by zero at"
+        case "a failure that leaves the case": {
+            fail 7, "seven"
+        } expect fail 7
+        case "a stack overflow": {
+            int r = down(0)
+        } expect crash
+        case "an ordinary case": {
+            assert.assertEqI(split(10, 2), 5, 1)
+        }
+    }
+}
+```
+
+```
+suite TrapSuite
+  stopTest
+    a division by zero ... ok
+    a failure that leaves the case ... ok
+    a stack overflow ... ok
+    an ordinary case ... ok
+suite TrapSuite: 4 cases, 4 passed, 0 failed
+```
+
+The two forms:
+
+| Form | The case's process must |
+|---|---|
+| `expect fail <code>` | end with the exit code `<code>`: a run-time error (`134`, `2989`…), an out-of-memory stop, or a failure the case does not handle, which is printed as `main` prints it (`error <code>: <message>`) |
+| `expect fail <code>, "<text>"` | the same, and its stderr must contain `<text>`: a fragment of the message, its position included when written (`at <file>:<line>:<col>`, the file as the compiler was given it) |
+| `expect crash` | end by a crash: a signal on Linux and macOS, an exception code (`0xC0000000` and up) on Windows. It takes no message: what a crash prints differs from one system to another |
+
+How it runs:
+
+- A case with an `expect` runs in a **process of its own**: the suite's
+  program starts itself again, with the environment variable `FLY_SUITE_CASE`
+  naming the case. That process runs the suite's field initializers and
+  `setup()`, then the test-method that holds the case, with every other case
+  skipped, and ends at the end of the case, like a `main`: with the failure
+  that left the case (its `error <code>: <message>` on stderr) or with 0. The
+  suite's own process runs every other case as before, and `teardown()`.
+- The code is compared as the system reports it: all of it on Windows, its low
+  8 bits on Linux and macOS (`expect fail 2989` matches the 173 a POSIX shell
+  sees).
+- A process that does not end as the `expect` says fails the case, with the
+  code it ended with and up to 8 lines of its stderr:
+
+```
+    a division by zero ... FAIL(0): expected fail 134, the case ended with 0
+    a failure that leaves the case ... FAIL(4): expected fail 7, the case ended with 4
+      error 4: four
+    a stack overflow ... FAIL(5): expected a crash, the case ended with 5
+      error 5
+    a wrong message ... FAIL(3): stderr does not hold "four"
+      error 3: three
+```
+
+- The process of a case reads `FLY_SUITE_CASE` and removes it at once, so a
+  program the case starts does not see it. Its stdout is not shown.
+- `expect` alone, `expect fail` without a code, `expect fail 0` (a case that
+  ends normally needs no `expect`) and `expect crash, "…"` are compile errors;
+  so is `expect` on the line after the body, which would begin a statement of
+  its own.
+- A case without `expect` that stops the process still stops the whole suite:
+  its line is left without a result, as up to 0.16.0 for every case.
+
+Up to 0.16.0 there was no `expect`: a test of a run-time error was a program of
+its own, built and run by a script or by a suite that started `fly`.
+
 ---
 
 ## Assertions — `fly.assert`

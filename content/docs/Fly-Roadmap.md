@@ -38,7 +38,7 @@ it; the `area:*` labels say which part of the toolchain it touches.
 | 1 — Bootstrapping | done (v0.14.9) | [Phase 1](https://github.com/fly-lang/fly/milestone/7?closed=1) | [#242](https://github.com/fly-lang/fly/issues/242) |
 | 2 — Truth | done (v0.14.9) | [Phase 2](https://github.com/fly-lang/fly/milestone/9?closed=1) | [#229](https://github.com/fly-lang/fly/issues/229) |
 | 3 — Sound bootstrap | done (v0.14.9 – v0.15.2) | [Phase 3](https://github.com/fly-lang/fly/milestone/10?closed=1) | [#230](https://github.com/fly-lang/fly/issues/230) |
-| 4 — Safe language | in progress, closes with 0.16.0 | [Phase 4](https://github.com/fly-lang/fly/milestone/11) | [#231](https://github.com/fly-lang/fly/issues/231) |
+| 4 — Safe language | done (v0.16.0) | [Phase 4](https://github.com/fly-lang/fly/milestone/11?closed=1) | [#231](https://github.com/fly-lang/fly/issues/231) |
 | 4b — Power | planned | [Phase 4b](https://github.com/fly-lang/fly/milestone/12) | [#232](https://github.com/fly-lang/fly/issues/232) |
 | 5 — Coherent std | planned, alongside phase 4 | [Phase 5](https://github.com/fly-lang/fly/milestone/13) | [#233](https://github.com/fly-lang/fly/issues/233) |
 | 6 — Ecosystem and 1.0 | planned | [Phase 6](https://github.com/fly-lang/fly/milestone/14) | [#234](https://github.com/fly-lang/fly/issues/234) |
@@ -46,7 +46,8 @@ it; the `area:*` labels say which part of the toolchain it touches.
 Releases: [v0.13.19](https://github.com/fly-lang/fly/releases/tag/v0.13.19) (the
 last C++ seed), [v0.14.9](https://github.com/fly-lang/fly/releases/tag/v0.14.9),
 [v0.15.0](https://github.com/fly-lang/fly/releases/tag/v0.15.0),
-[v0.15.2](https://github.com/fly-lang/fly/releases/tag/v0.15.2); next, 0.16.0.
+[v0.15.2](https://github.com/fly-lang/fly/releases/tag/v0.15.2),
+[v0.16.0](https://github.com/fly-lang/fly/releases/tag/v0.16.0).
 
 ---
 
@@ -131,8 +132,7 @@ shipped in v0.14.9, v0.15.0 and v0.15.2.**
 
 ## Phase 4 — A safe language
 
-*A program that compiles does not fail silently.* **In progress — closes with
-0.16.0.**
+*A program that compiles does not fail silently.* **Done in v0.16.0.**
 
 Done:
 

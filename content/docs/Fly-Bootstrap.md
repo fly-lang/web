@@ -49,7 +49,8 @@ the tools (which are built at stage 2), not to the compiler tree itself.
 ### The seed pin
 
 The seed version is pinned in `ci/linux/stage0.sh` and `ci/windows/stage0.ps1`
-(`FLY_VERSION`: **0.13.19** on `release/0.14.X`, **0.14.9** on `release/0.15.X`),
+(`FLY_VERSION`: **0.13.19** on `release/0.14.X`, **0.14.9** on `release/0.15.X`,
+**0.15.2** on `release/0.16.X`),
 with the SHA-256 of each platform's archive. A C++ seed was re-cut only when the
 tree needed something from it. The history of the C++ pins documents why each
 one was needed:
@@ -92,7 +93,7 @@ stage 3   stage2 fly build  the compiler object again, compared byte for byte wi
 
 Downloads two things into `.fly/bootstrap/`, and needs no system package manager:
 
-- **The fork LLVM** (`fly-lang/llvm-project`, 20.1.8) → `.fly/bootstrap/llvm`: the LLVM
+- **LLVM** 20.1.8 (upstream LLVM, built and released by `fly-lang/llvm`) → `.fly/bootstrap/llvm`: the LLVM
   shared library, `ld.lld`, `llvm-config`, the compiler-rt builtins that every
   Fly executable links, and the `lldb` debugger set. On Windows it also
   provides the llvm-mingw UCRT sysroot, so no Visual Studio is required.

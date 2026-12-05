@@ -1605,7 +1605,7 @@ When the system has no memory left to give, the program **stops**: stderr gets
 fatal error: out of memory
 ```
 
-and the exit code is 134, as for a run-time check. Every allocation does it — a string (`a + b`, a conversion, `fly.str`), an object (`new`, from the object heap or the system allocator behind it), an array, a `fly.data` container growing, `fly.mem.alloc` and `fly.mem.realloc`, the runtime itself — so an allocation never hands back a null block (fly-lang/fly#359). It is not a failure: a `handle` cannot catch it, since handling it would need memory again. The message carries no position: the allocation that finds the memory gone is rarely the one that used it up. Like the other traps, it stops the program without the end-of-`main` release of the objects not deleted.
+and the exit code is 134, as for a run-time check. Every allocation does it — a string (`a + b`, a conversion, `fly.str`), an object (`new`, from the object heap or the system allocator behind it), an array, a `fly.data` container growing, `fly.mem.alloc` and `fly.mem.realloc`, the runtime itself, the TLS backend of a program built with `--tls` — so an allocation never hands back a null block (fly-lang/fly#359, fly-lang/fly#363). It is not a failure: a `handle` cannot catch it, since handling it would need memory again. The message carries no position: the allocation that finds the memory gone is rarely the one that used it up. Like the other traps, it stops the program without the end-of-`main` release of the objects not deleted.
 
 ```fly
 import fly.mem

@@ -2997,6 +2997,13 @@ failing mysteriously at handshake time.
 
 A connection is an opaque `pointer`, `0` = invalid.
 
+A block the backend cannot allocate for itself (Schannel's buffers, the
+connection handle) stops the program with `fatal error: out of memory` and exit
+code 134, like every allocation (Language Reference §6.6,
+[Out of memory](@/docs/Fly-Language-Reference.md#out-of-memory);
+fly-lang/fly#363). Memory OpenSSL fails to get for itself during the handshake
+is a failed connection: `0`.
+
 **Verification is on by default** and is a per-connection parameter — there is
 no global switch. Turning it off accepts *any* certificate and defeats the point
 of TLS; it exists only for a host with a self-signed certificate you already

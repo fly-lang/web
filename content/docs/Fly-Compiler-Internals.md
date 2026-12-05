@@ -2037,7 +2037,11 @@ becomes a call instruction. `fly.runtime` functions are emitted with the C
 calling convention and unmangled names, and their definitions live in the
 per-platform runtime source.
 
-Both are always written **fully qualified** (`fly.runtime.mem_alloc(...)`), are
-intended for the runtime and the standard library, and are the lowest layer of
-the unsafe surface of the language: nothing validates the addresses they are
-given.
+Both are intended for the runtime and the standard library, and are the lowest
+layer of the unsafe surface of the language: nothing validates the addresses
+they are given. The std and the runtime import them and call them with the short
+prefix (`import fly.runtime`, then `runtime.mem_alloc(...)`); the full name
+(`fly.runtime.mem_alloc(...)`) stays in the generic templates of the std, in
+the compiler and the driver (whose build has `namespace llvm.api`, which would
+make the prefix `llvm` ambiguous) and for `fly.runtime`'s own primitives inside
+`fly.runtime` (fly-lang/fly#355).

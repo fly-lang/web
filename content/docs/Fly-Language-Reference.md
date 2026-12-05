@@ -3348,6 +3348,24 @@ The unsafe code of a program is therefore found by searching for its calls to
 `fly.mem`. Generic templates of the std (`List<T>`, …) keep using `fly.llvm`
 internally: their bodies are std code wherever they are instantiated.
 
+Inside the standard library these calls follow the usual import style: the module imports
+the namespace and writes the short prefix (fly-lang/fly#355).
+
+```fly
+namespace fly.os.env
+
+import fly.runtime
+
+public void exit(const int code) {
+    runtime.proc_exit(code)
+}
+```
+
+The full name stays where the prefix could be ambiguous ([Section 10.2.1](#10-2-1-namespace-import)):
+in the generic templates, which are compiled inside the user's program, where a namespace `llvm`
+or `runtime` may exist; in the toolchain itself, which has a namespace `llvm.api`; and in
+`fly.runtime`, which never prefixes its own namespace. The long form needs no import.
+
 ---
 
 ## 11. Modifiers

@@ -312,8 +312,6 @@ class Rect : Shape {
     public int area() {
         return this.w * this.h
     }
-
-    public void free() {}
 }
 
 void main() {
@@ -362,17 +360,18 @@ void main() {
     List<int> l = new List<int>()
     l.add(1)
     l.add(2)
-    delete l        // calls l.free(), releases the object, sets l to null
+    delete l        // runs List's destructor, releases the object, sets l to null
 }
 ```
 
-`delete x` calls the class's `free()` when it declares one — that is where a
-class releases what it owns, such as a container's buffer — then releases the
-object and sets `x` to `null`. A `new` that is never deleted is reported at the
-end of `main`: leaving the scope releases nothing, and neither does a failure.
-`delete` releases the strings and arrays in the object's fields, but not the
-objects they refer to: the class's destructor `delete()` deletes those, and
-`delete` runs it (then the base classes' destructors). Using a reference after `delete` stops on the null-reference check.
+`delete x` runs the class's destructor `delete()`, then those of its base
+classes — that is where a class releases what it owns, such as a container's
+buffer or the objects in its fields — then releases the object and sets `x` to
+`null`. A `new` that is never deleted is reported at the end of `main` (and
+released there, destructor included): leaving the scope releases nothing, and
+neither does a failure. `delete` releases the strings and arrays in the
+object's fields by itself, but not the objects they refer to: the destructor
+deletes those. Using a reference after `delete` stops on the null-reference check.
 
 ```fly
 class Bag {

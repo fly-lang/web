@@ -144,11 +144,11 @@ Done:
   raw pointer that points nowhere and a stack overflow print what happened
   before the system ends the program.
 - **Deterministic release**: `new` requires `delete`, written by the program;
-  nothing is released at the end of a scope or on a failure, and `free()`
-  releases a class's fields. `new unique`, `new shared` and `weak` were removed
+  nothing is released at the end of a scope or on a failure, and a class's
+  destructor `delete()` releases its fields. `new unique`, `new shared` and `weak` were removed
   (fly-lang/fly#321): they cost at run time in every program.
 - **Warnings** (`unused-variable`, `unused-import`, `shadow`, `lossy-conversion`,
-  `non-exhaustive-switch`, `missing-const`) with `--warnings-as-errors`; the tree
+  `non-exhaustive-switch`, `missing-const`, `free-not-destructor`) with `--warnings-as-errors`; the tree
   builds with it.
 - **Conversions**: narrowing and signed-to-unsigned need a cast, also for
   arguments; mixed signed/unsigned comparisons are errors.

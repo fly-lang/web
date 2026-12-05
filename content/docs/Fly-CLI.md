@@ -357,7 +357,7 @@ with and without the flag.
 | `--ftime-report` | no effect yet (a warning says so; silent in 0.14.6) — use `--print-stats` |
 | `-w`, `--no-warning` | report no warning (the compiler's and the driver's "no effect yet" notes) |
 | `--warnings-as-errors` | a warning fails the build like an error (from 0.15.0) |
-| `--no-warn=<name>` | switch off one warning, by the name shown after its message: `unused-variable`, `unused-import`, `shadow`, `lossy-conversion`, `non-exhaustive-switch`, `header-private`, `missing-const` (repeatable; from 0.15.0) |
+| `--no-warn=<name>` | switch off one warning, by the name shown after its message: `unused-variable`, `unused-import`, `shadow`, `lossy-conversion`, `non-exhaustive-switch`, `header-private`, `missing-const`, `free-not-destructor` (repeatable; from 0.15.0) |
 | `--version` | print the version |
 | `--help` | full usage |
 
@@ -381,6 +381,7 @@ main.fly:5:13: warning: 'total' shadows the local variable of the same name decl
 | `non-exhaustive-switch` | a `switch` over an enum, with no `default`, that does not handle every value of the enum; the message lists the values it misses |
 | `header-private` | a private declaration shipped as readable source in a `.fly.h` because a generic template uses it |
 | `missing-const` | a parameter without `const` that the body never writes (from 0.16.0). A non-`const` parameter is an output: the callee may write the caller's variable, so one never written belongs as `const`. Written means the parameter itself: an assignment, `++`/`--`, a receiver of a multi-assignment, a variable passed to a non-`const` parameter, `delete`; a field or an element written through it (`p.x = 1`, `p[i] = 1`) does not count, as `const` protects the variable only. Not reported for a name starting with `_`, a generic function or class, `fly.runtime` and `fly.llvm` (where `const` decides the C signature), and a method with a slot in the method table, whose parameters must declare `const` as the method it overrides |
+| `free-not-destructor` | a class that declares `free()` with no parameters and has no destructor in its hierarchy (not static, not in a header). Up to 0.16.0 `delete` called such a `free()`; now it is an ordinary method, so what it releases would stay: move its body into the destructor `delete() { … }` |
 
 Warnings are about the code being compiled: none is reported inside a shipped
 `.fly.h` header, including the generic code instantiated from one. The Fly tree

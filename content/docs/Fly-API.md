@@ -1306,7 +1306,7 @@ Drains the internal buffer into the inner writer.
 ```fly
 public void bufWriterClose(BufWriter w)
 ```
-Flushes anything pending, releases the buffer and closes the inner writer. From 0.16.0 a `BufWriter` that is deleted — or released at the end of `main` because nobody deleted it — still holding bytes does the same (its `free()` closes it); up to 0.15.x those bytes were lost.
+Flushes anything pending, releases the buffer and closes the inner writer. From 0.16.0 a `BufWriter` that is deleted — or released at the end of `main` because nobody deleted it — still holding bytes does the same (its destructor closes it); up to 0.15.x those bytes were lost.
 
 #### `writeNL`
 ```fly
@@ -2032,7 +2032,9 @@ public void      semaphoreFree(Semaphore s)
 ## fly.data
 
 Generic containers. Every container is a generic **class**: it lives on the
-heap and is released by calling its `free()` method.
+heap and is released with `delete`, whose destructor releases its elements and
+its storage. Up to 0.16.0 a container also had a `free()` method; it is gone:
+`clear()` empties a container, `delete` releases it.
 
 ```fly
 import fly.data.List     // one class by name …
@@ -2055,7 +2057,7 @@ import fly.data.*        // … or all of them
 
 **Ownership.** What a container does with an element depends on the element type:
 
-| Element type | On insert | On remove / `clear` / `free` |
+| Element type | On insert | On remove / `clear` / `delete` |
 |---|---|---|
 | `string` | the container stores its **own copy** | the copy is released |
 | numbers, `bool`, enums | copied by value | nothing to release |
@@ -2077,7 +2079,7 @@ compare byte-wise; integers compare as signed values.
 
 **Thread safety.** None. Guard a shared container with a `fly.sync` mutex.
 
-**After `free()`** a container is empty and may be reused or freed again.
+**After `clear()`** a container is empty and may be filled again: `List` keeps its storage for the next elements, the other containers give it back as a new container has none.
 
 ---
 
@@ -2092,7 +2094,7 @@ public class List<T> {
     public pointer size()
     public void remove(const pointer idx)
     public void clear()
-    public void free()
+    delete()
 }
 ```
 
@@ -2114,7 +2116,7 @@ void main() {
 
     string first = names.get(0)   // "apple"
     names.remove(0)               // "cherry" is now at index 0
-    names.free()
+    delete names
 }
 ```
 
@@ -2130,7 +2132,8 @@ public class Stack<T> {
     public T peek()
     public bool isEmpty()
     public pointer size()
-    public void free()
+    public void clear()
+    delete()
 }
 ```
 
@@ -2146,7 +2149,8 @@ public class Queue<T> {
     public T peek()
     public bool isEmpty()
     public pointer size()
-    public void free()
+    public void clear()
+    delete()
 }
 ```
 
@@ -2165,7 +2169,8 @@ public class Deque<T> {
     public T peekBack()
     public bool isEmpty()
     public pointer size()
-    public void free()
+    public void clear()
+    delete()
 }
 ```
 
@@ -2180,7 +2185,8 @@ public class Set<T> {
     public bool has(const T key)
     public void remove(const T key)
     public pointer size()
-    public void free()
+    public void clear()
+    delete()
 }
 ```
 
@@ -2198,7 +2204,8 @@ public class Map<K, V> {
     public bool has(const K key)
     public void remove(const K key)
     public pointer size()
-    public void free()
+    public void clear()
+    delete()
 }
 ```
 
@@ -2235,7 +2242,7 @@ void main() {
         int a = ages.get("ada")    // 37
     }
     int missing = ages.get("bob")  // 0 — indistinguishable from a stored 0
-    ages.free()
+    delete ages
 }
 ```
 
@@ -2253,7 +2260,8 @@ public class Tree<K, V> {
     public bool has(const K key)
     public void remove(const K key)
     public pointer size()
-    public void free()
+    public void clear()
+    delete()
 }
 ```
 

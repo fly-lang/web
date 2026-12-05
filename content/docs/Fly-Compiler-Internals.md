@@ -38,7 +38,7 @@ deleting a pool deletes its members, the last built first.
   cache, the manifest reader, `fly-lsp`.
 - A `SemaContext` owns the pool of one Sema run: what the resolver and the code
   generator build joins it, and goes with the context.
-- The lists a node holds are its own: its `free()` deletes them.
+- The lists a node holds are its own: its destructor deletes them.
 
 - A module cache (`ASTModuleCache`, used by `fly-lsp`) owns the modules it
   stores, with their pools. A module replaced by a newer parse is retired, not

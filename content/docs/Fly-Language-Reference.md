@@ -437,7 +437,7 @@ A declaration must give either a size or an initializer — `int[] xs` alone is 
 
 **The size is checked** (from 0.16.0, fly-lang/fly#320). A size can be any integer expression, read from the input as well:
 - a **negative** size **fails** with the code `2992`, `negative array size at main.fly:7:5`, before anything is allocated; a `handle` catches it;
-- a size whose bytes do not fit the address space (`long[n]` with `n` near 2^61), or memory the system cannot give, **stops** the program with `error 134: out of memory at main.fly:7:5`.
+- a size whose bytes do not fit the address space (`long[n]` with `n` near 2^61), or memory the system cannot give, **stops** the program as out of memory, like every allocation (see [Out of memory](#out-of-memory)): `fatal error: out of memory`, exit code 134. In 0.16.0 the message was `error 134: out of memory at main.fly:7:5`.
 
 Up to 0.15.x (the v0.15.2 seed included) a negative size stopped the program on an invalid memory access, `-1` made an array of length -1, and a size whose byte count overflowed wrapped to a small buffer that the elements up to the size then reached past.
 
@@ -1581,6 +1581,26 @@ A class stored into an element is a reference, as everywhere: the array does not
 **Fields of array type** are released with their object (from 0.16.0): the `delete` drops one reference, and assigning a new array to the field drops the one it held. Up to 0.15.x they were never released.
 
 ---
+
+#### Out of memory
+
+When the system has no memory left to give, the program **stops**: stderr gets
+
+```
+fatal error: out of memory
+```
+
+and the exit code is 134, as for a run-time check. Every allocation does it — a string (`a + b`, a conversion, `fly.str`), an object (`new`, from the object heap or the system allocator behind it), an array, a `fly.data` container growing, `fly.mem.alloc` and `fly.mem.realloc`, the runtime itself — so an allocation never hands back a null block (fly-lang/fly#359). It is not a failure: a `handle` cannot catch it, since handling it would need memory again. The message carries no position: the allocation that finds the memory gone is rarely the one that used it up. Like the other traps, it stops the program without the end-of-`main` release of the objects not deleted.
+
+```fly
+import fly.mem
+
+void main() {
+    pointer p = mem.alloc(4611686018427387904)   // 4 EiB: fatal error: out of memory, exit 134
+}
+```
+
+Up to 0.16.0 only a sized array stopped this way (`error 134: out of memory at main.fly:4:5`); any other allocation went on with a null block, and the program ended later on an invalid memory access, far from its cause.
 
 #### Stack size
 

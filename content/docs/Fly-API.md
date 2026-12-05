@@ -643,13 +643,15 @@ import fly.mem
 ```fly
 public pointer alloc(const pointer size)
 ```
-Allocates `size` bytes and returns the address. The memory is **not** zeroed.
+Allocates `size` bytes and returns the address. The memory is **not** zeroed. A `size` of 0 gives a 1-byte block.
+
+Never returns the null address: when the system cannot give the block, the program stops with `fatal error: out of memory` on stderr and exit code 134 (Language Reference §6.6, [Out of memory](@/docs/Fly-Language-Reference.md#out-of-memory); fly-lang/fly#359). Up to 0.16.0 it returned the null address, and the first access through it ended the program on an invalid memory access.
 
 #### `realloc`
 ```fly
 public pointer realloc(const pointer ptr, const pointer newSize)
 ```
-Resizes the block at `ptr` to `newSize` bytes and returns its (possibly new) address.
+Resizes the block at `ptr` to `newSize` bytes and returns its (possibly new) address. Like `alloc`, it never returns the null address: a block the system cannot give stops the program as out of memory.
 
 #### `free`
 ```fly

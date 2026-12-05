@@ -68,7 +68,7 @@ one was needed:
 | 0.13.19 | macOS arm64 (the language of 0.13.18) — the last C++ seed |
 | 0.14.9 | first self-host seed (`release/0.15.X`): stage 1 runs the same commands as stage 2 |
 | 0.15.2 | `release/0.16.X`: stage 1 is `fly build` on the repository's `Manifest.fly` |
-| 0.16.0 | `release/0.17.X`: stage 1 is the stage 2 command run by the seed, target by target; `fly` links the compiler library; the ABI probes against the seed run again |
+| 0.16.0 | `release/0.17.X`: stage 1 is the stage 2 command run by the seed, target by target; `fly` links the compiler library; the ABI probes against the seed run again; one `fly build` builds the tools too (`Workspace.fly`) |
 
 `stage0` checks the installed seed with `--version` and replaces it when it does
 not match the pin; the swap is atomic, so a failed download never leaves a
@@ -163,13 +163,18 @@ for a fast local build.
 .fly/bootstrap/stage1/bin/fly build --profile dist --out-dir .fly/bootstrap/stage2 --keep-objects
 ```
 
-run three times: on the root `Manifest.fly`, then in `tools/lsp` and in
-`tools/registry`, the two tools being packages of their own with their
-`Manifest.fly` and the same output directory. The root builds every target of
-its manifest — runtime, TLS archives, standard library, the compiler as a
-library (`lib/compiler`), and `fly`, the driver linked with that library — and
-the tools link those libraries: the compiler's sources are compiled once, for
-`fly` and `fly-lsp` alike (from 0.16.0).
+at the root of the repository. The root builds every target of its
+`Manifest.fly` — runtime, TLS archives, standard library, the compiler as a
+library (`lib/compiler`), and `fly`, the driver linked with that library — then
+the packages its `Workspace.fly` lists, `tools/lsp` and `tools/registry`, each
+from its own directory with its own `Manifest.fly`, into the same output
+directory. The tools link the libraries the root built: the compiler's sources
+are compiled once, for `fly` and `fly-lsp` alike (from 0.16.0), and the tools
+take their version from the root manifest. On `release/0.16.X` the command ran
+three times, once in each tool's directory; on `release/0.17.X` one command
+builds it all (a [workspace](@/docs/Fly-CLI.md#workspaces-workspace-fly),
+fly-lang/fly#297). Stage 1 builds the root's targets one by one with
+`--target`, which names no package: the seed never reads `Workspace.fly`.
 The root build also copies the LLVM pieces stage
 0 downloaded (the LLVM shared library, `ld.lld`, `lldb`, the compiler-rt
 builtins, on Windows the mingw sysroot), laid out as `bin/` and `lib/`.
@@ -263,7 +268,7 @@ stage 2, and stage 3 follows it:
 | Fixpoint | `stage3` | the compiler generating different code depending on which compiler built it. |
 | Seed library boundary | `test_abi` | a calling-convention mismatch between two releases: each probe under `ci/abi_probes` has a library compiled by the seed and a program compiled by the self-host. Suspended in the 0.16 series, whose seed (0.15.2) spelled the symbols differently; back with the 0.16.0 seed. |
 | Leaks | `test_leaks` | an ownership defect in codegen. Each probe loops millions of times over one pattern and fails above a 20 MB peak, measured from outside the program. |
-| Tools | `test_lsp`, `test_registry`, `test_tools` | the shipped companion binaries. |
+| Tools | `test_lsp`, `test_registry`, `test_tools` | the shipped companion binaries. `test_tools` is `fly test --out-dir .fly/bootstrap/stage2` in each tool's directory: the suites are compiled with the tool's own target settings (on `release/0.17.X`, fly-lang/fly#297). |
 | Debugger | `test_dbg` | the bundled `lldb` starts and drives a program. |
 | Hardening | `test_hardening` | a program or a shipped tool that lost a protection of its system: the script reads their headers (ASLR, NX and CET compatibility on Windows; PIE, full RELRO, a non-executable stack and the stack probes on Linux; PIE and a non-executable stack on macOS). From 0.16.0 (fly-lang/fly#320). |
 

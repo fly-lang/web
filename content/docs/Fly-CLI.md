@@ -535,7 +535,9 @@ manifest while it is edited.
 
 The schema holds what Fly reads and nothing else: `repositories`, `tst`,
 `workspace` and `hooks`, which `fly.meta` declared before 0.16.0 and no command
-read, are no longer part of it (registries are declared with `registries`).
+read, are no longer part of it (registries are declared with `registries`; the
+packages built together are listed in a file of their own,
+[`Workspace.fly`](#workspaces-workspace-fly)).
 
 #### Targets and profiles, named form (0.15.2)
 
@@ -618,8 +620,10 @@ linker, the debugger and (on Windows) the mingw sysroot, `lib/` with the
 archives, their headers and the LLVM shared libraries, copied from the LLVM the
 bootstrap downloads. From 0.16.0 the two tools are packages of their own inside
 the repository - `tools/lsp` and `tools/registry`, each with its `Manifest.fly` -
-built after the root with the same command and the same `--out-dir`, run in the
-tool's directory. They link what the root built instead of compiling it again:
+built after the root into the same output directory: on `release/0.16.X` by the
+same command run in each tool's directory, on `release/0.17.X` by the same
+`fly build` at the root, the tools being the packages of the repository's
+[workspace](#workspaces-workspace-fly). They link what the root built instead of compiling it again:
 the standard library and, for `fly-lsp`, the compiler's front end, which the
 root manifest also builds as a library (`lib/compiler`, a directory no build
 reads unless it names it, and which a release leaves out). The executables find `lib/` through `$ORIGIN/../lib`, so
@@ -630,6 +634,54 @@ every build (`test_fly_build`) that the stage-2 `fly` starts and compiles a
 program with nothing on `PATH` or in the loader path and no option. Since 0.15.2 that `Manifest.fly` is
 the only place the version is written: `fly --version` reads it through
 `fly.meta.package`.
+
+#### Workspaces: `Workspace.fly`
+
+A project made of several packages - a library and the programs that link it,
+say - lists them in a `Workspace.fly` next to its `Manifest.fly` (on
+`release/0.17.X`, fly-lang/fly#297):
+
+```fly
+import fly.meta.*
+
+class Workspace : fly.meta.Workspace {
+    string[] packages = { "tools/lsp", "tools/registry" }
+}
+```
+
+`packages` are directories below the workspace, written with `/` (no `.`, `..`
+or absolute path), each holding a `Manifest.fly`; a field the schema does not
+have, a package written twice or a directory with no manifest is an error with
+its place, as in a manifest. The workspace's own `Manifest.fly` is optional.
+
+- **`fly build`** at the workspace builds its own package, then each package
+  in the order written, from the package's directory, into **one output
+  directory**: the workspace's `.fly/<profile>`, or the `--out-dir` given.
+  `@out` names that directory in every package, so a package links what the
+  ones before it built (`libDirs = { "@out/lib" }`). `--target` names a target
+  of the workspace's own package and builds nothing else.
+- **A package built in its own directory** (`fly build`, `fly run`, `fly test`)
+  is still a package of its workspace - the nearest directory above it whose
+  `Workspace.fly` lists it: it writes into the workspace's output directory, so
+  it finds what the workspace built.
+- **Versions**: a package that writes no `version` or `flyVersion` takes those
+  of the workspace's `Manifest.fly` (its `fly.meta.package` reports them too).
+  Fly's own tools write none: the root manifest is the one place the version
+  of a release is written.
+- **`fly test`** at the workspace runs its own suites (those of its packages
+  left out), then each package's from the package's directory; **`fly clean`**
+  cleans the workspace's `.fly/` and each package's.
+
+```text
+my-app/
+  Workspace.fly            packages = { "apps/cli" }
+  Manifest.fly             target `core`: lib = "static", dir = "lib"
+  core/
+  apps/cli/
+    Manifest.fly           target `cli`: dir = "bin", libDirs = { "@out/lib" }; no version
+    src/
+  .fly/debug/              one output: lib/core.a (+ headers), bin/cli
+```
 
 ### Dependencies
 
@@ -775,8 +827,8 @@ Run from the directory holding the manifest.
 | `fly init [--name N] [--version V]` | scaffold `Manifest.fly` + `src/main.fly` |
 | `fly build [--target N] [--out-dir D] [--keep-objects]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves each executable's object (`<name>.o`) next to it |
 | `fly run [--bin N]` | build, then run the (named) executable target. It takes no other argument: `fly run a b` is an error (up to 0.15.x `a` and `b` were dropped) |
-| `fly test` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line |
-| `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays |
+| `fly test [--target N] [--out-dir D]` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line. A suite is compiled like the package's program: with the `linkLibs`, `libDirs`, `flags` and `rpaths` of its first executable target built on this system, or of target `N`, `@out` being the output of the package's builds - `D` when given, the suites then going to `D/test/<package name>` (on `release/0.17.X`, fly-lang/fly#297; before, a suite got no setting of a target) |
+| `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays. In a workspace, each package's too |
 | `fly lock` | resolve dependencies and write `Lock.fly` |
 | `fly add <name> [--git URL] [--tag T \| --branch B \| --rev R] [--dev]` | add a dependency and re-lock |
 | `fly remove <name>` | drop a dependency and re-lock |

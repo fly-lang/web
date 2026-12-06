@@ -307,6 +307,7 @@ green result for suites that never ran).
 | `--debug-symbols` | emit DWARF: functions, files, source lines, parameters and locals (from 0.14.8; ignored with a warning in 0.14.7, silently in 0.14.6) |
 | `--debug-prefix-map=OLD=NEW` | write `NEW` instead of the directory prefix `OLD` in the DWARF file names and, from 0.15.0, in the source positions of run-time trap messages (repeatable; the last match wins; `/` and `\` compare equal). Keeps the build machine's paths out of the object (from 0.14.8) |
 | `--trace-calls` | instrument every function entry/exit with [`fly.log`](@/docs/Fly-API.md) trace hooks (see below) |
+| `--no-guard-cf` | build without Control Flow Guard (Windows). A program is built with it by default after 0.16.0: every indirect call (a virtual or interface method, a function pointer) is checked against the table of valid targets, which costs up to +49% on a loop of virtual calls; ignored on the other targets (fly-lang/fly#357) |
 
 ### `--trace-calls`: function-call tracing
 

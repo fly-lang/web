@@ -581,7 +581,8 @@ Consequences worth keeping in mind:
 ### Protections of the programs
 
 From 0.16.0 every program Fly links carries the protections of its system, at no
-cost once it runs (fly-lang/fly#320). A guard of the bootstrap (`test_hardening`)
+cost once it runs (fly-lang/fly#320); after 0.16.0 Control Flow Guard too on Windows,
+which has a cost (below). A guard of the bootstrap (`test_hardening`)
 reads the headers of a built program and of the shipped tools and fails the
 build when one is missing.
 
@@ -592,7 +593,7 @@ build when one is missing.
 | Relocated data read-only after start-up (full RELRO) | — | **on from 0.16.0** (up to 0.15.x partial) | — |
 | Hardware shadow stack (CET) | **compatible from 0.16.0**: the CPU checks every return, where it can | not yet (fly-lang/fly#358) | — |
 | A frame larger than a page touches each page (stack-clash probes) | on (`__chkstk`) | **on from 0.16.0** | **on from 0.16.0** |
-| Control Flow Guard | not yet (fly-lang/fly#357): it checks every indirect call, so its cost is measured first | — | — |
+| Control Flow Guard | **on after 0.16.0** (fly-lang/fly#357), in every program and in the shipped tools: each indirect call (a virtual or interface method, a function pointer) is checked against the table of valid targets. It costs: measured +49% on a loop of virtual calls, +20% on interface calls, +2.3% on the compiler building itself, +1.5–3% of code. `--no-guard-cf` builds without it | — | — |
 
 **No stack canaries.** Arrays live on the heap and every subscript is checked,
 so a local buffer cannot overflow into the return address; the canaries would run

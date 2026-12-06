@@ -1876,8 +1876,10 @@ how the libraries themselves are built during the bootstrap is described in
 
 ### 19.1 The archives
 
-A Fly installation is `bin/` plus `lib/`. `lib/` holds static archives and one
-`.fly.h` header per public module:
+A Fly installation is `bin/` plus `lib/` (on Windows, built from `release/0.17.X`,
+the programs and their DLLs in the top directory next to `lib/` and `mingw/`,
+fly-lang/fly#365). `lib/` holds static archives and one `.fly.h` header per
+public module:
 
 | Archive | Source | Contents |
 |---------|--------|----------|
@@ -1988,9 +1990,17 @@ what owning means: a store **retains** (`CodeGenModule.emitStrRetain`: null test
 **release** (`emitStrRelease`: a call to the runtime's `str_release` — null test,
 `count - 1`, `free(ptr - 8)` at zero — where 0.16.0 called `free`; inline, it grew
 `fly` by half), and
-a buffer is made by `emitStrAlloc` (count 1): the concatenation and `strMake`,
-which copies the block it is given and frees it (fly-lang/fly#368 removes the
-copy). A literal is a private writable global `{ i64 2^62, [N+1 x i8] }`
+a buffer is made by `emitStrAlloc` (count 1) for a concatenation. The standard
+library builds its strings in a buffer of the runtime's `str_alloc` — the bytes
+after a count of 1 — and `strMake` takes that buffer as it is, without a copy
+(fly-lang/fly#368). The runtime and the std are compiled by two compilers in the
+bootstrap — at stage 1 the seed (strings without a count) builds the runtime and
+the compiler under build rebuilds the std against it — so the caller's compiler
+decides the layout: the bodies of `str_alloc`, `str_realloc` and `str_free` are
+plain blocks, what the seed compiles, and the compiler under build lowers every
+call to them in the caller (`CodeGenIntrinsics.genStrBuffer`), as it lowers the
+4-byte atomics. A buffer that would be much larger than its string (a fixed-size read,
+a doubling builder) is cut to the string's length with `str_realloc` first. A literal is a private writable global `{ i64 2^62, [N+1 x i8] }`
 (`CodeGenLLVM.flyStringBytes`, `CodeGenModule.constStr`): retains and releases of
 a literal never bring its count near zero, so they need no test; a retain or a
 release whose operand is a constant is not emitted. The count is not atomic, as
@@ -2055,9 +2065,9 @@ A `fly` binary locates everything relative to **its own executable**:
 
 | What | Default | Override |
 |------|---------|----------|
-| std and runtime archives, headers | `<exe>/../lib` | `--runtime-lib-dir <dir>` |
+| std and runtime archives, headers | `<exe>/../lib`; built from `release/0.17.X`, `<exe>/lib` then `<exe>/../lib` | `--runtime-lib-dir <dir>` (the archives; the headers too when neither default exists) |
 | the linker | `<exe>/` then `PATH` | — |
-| mingw sysroot (Windows) | `<exe>/mingw` | `--mingw-sysroot <dir>` |
+| mingw sysroot (Windows) | `<exe>/mingw` (then `<exe>/../mingw`, built from `release/0.17.X`) | `--mingw-sysroot <dir>` |
 | LLVM library for programs using the LLVM C API | `<exe>/llvm/lib` | `--llvm-lib-dir <dir>` |
 
 There is no install prefix baked into the binary, so an installation can be

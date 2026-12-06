@@ -183,10 +183,13 @@ byte b = str.byteAt("abc", 1)   // b = 98 ('b')
 ```fly
 public string fromBytes(const pointer ptr, const int size)
 ```
-Builds a string value from a raw buffer and a byte length. **Takes ownership of the buffer**: the bytes go into a string buffer with its reference count and the buffer is freed, so the caller must not free it as well (fly-lang/fly#368 makes this a move without the copy).
+A string holding a **copy** of the `size` bytes at `ptr`. The caller keeps its memory and may free or reuse it right after; a size of 0 or less gives the empty string. (Up to 0.16.0 `fromBytes` took the buffer over and the caller had to leave it alone — fly-lang/fly#368.)
 
 ```fly
+pointer buf = mem.alloc(n)
+// … write n bytes …
 string s = str.fromBytes(buf, n)
+mem.free(buf, n)
 ```
 
 ---

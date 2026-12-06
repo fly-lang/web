@@ -327,7 +327,7 @@ Using `case` outside a suite test-method is a compile error.
 ### Cases that end their process — `expect`
 
 Some outcomes end the whole process: a run-time error such as a division by
-zero or a null reference (exit code 134), an out-of-memory stop, a crash the
+zero (exit code 134), an out-of-memory stop, a crash the
 language does not check (a stack overflow, a raw pointer that points nowhere),
 or a failure that reaches the end of a program. A case cannot watch them from
 inside the suite's process, since they would stop it. A case that **must** end

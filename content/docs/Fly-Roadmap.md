@@ -138,9 +138,9 @@ Done:
 
 - **Errors cannot be ignored**: a failure in a called function stops the caller
   too, up to a `handle` or `main` — always, with no switch and no annotation.
-- **Diagnosed run-time faults**, in every build: a null reference, a division by
-  zero and an integer overflow stop the program with a message and a source
-  position; an index out of range fails with its position; an access through a
+- **Diagnosed run-time faults**, in every build: a division by zero and an
+  integer overflow stop the program with a message and a source position; an
+  index out of range and a null reference fail with their position; an access through a
   raw pointer that points nowhere and a stack overflow print what happened
   before the system ends the program.
 - **Deterministic release**: `new` requires `delete`, written by the program;

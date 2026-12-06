@@ -517,25 +517,51 @@ MyClass obj = null
 Type instance = null
 ```
 
-A method call or a field access on a `null` reference stops the program, in every
-build (from 0.15.0):
+A method call or a field access on a `null` reference **fails** with code 2993,
+in every build (after 0.16.0, fly-lang/fly#367):
 
 ```fly
 Box b = null
-int n = b.size()     // error 134: null reference: calling 'size' on a null 'Box' at main.fly:2:5
+int n = b.size()     // error 2993: null reference: calling 'size' on a null 'Box' at main.fly:2:5
 ```
 
-The exit code is 134. It is not a failure: a `handle` cannot catch it, and the
-end-of-`main` release of the objects not deleted does not run. Access through `this`
-is not checked, since the caller already checked it.
+It is a failure like any other: a `handle` catches it, it leaves the function, and
+unhandled it reaches `main`, which prints it and runs the end-of-`main` release of
+the objects not deleted. In a `nofail` function it stops the program at the
+function's edge. Access through `this` is not checked, since the caller already
+checked it. Up to 0.16.0 a null reference stopped the program with
+`error 134` and exit code 134, which no `handle` could catch.
 
-The check is a compare and a branch before the access. After 0.16.0 the message is
-shared: every check calls one routine with the text, the file, the line and the
-column, and each module keeps a file name only once. A compiler binary is about 8%
-smaller. Catching a null with the processor's memory fault instead of the compare
-was evaluated and not adopted: Windows object files cannot carry it, the program
-would have to install a handler for invalid memory accesses, and the gain over the
-shared message is small (fly-lang/fly#318).
+A reference the compiler knows is not null gets no check, so a function whose
+accesses are all of that kind cannot fail through them (fly-lang/fly#317):
+
+- `this`;
+- a local variable or a parameter after `x = new T(…)`, after `x = y` with `y`
+  known, and after an access of its own: once `x.f` is checked, `x.g` is not;
+- where a condition proves it: inside `if x != null { … }` and
+  `while x != null { … }`, on the right of `x != null && …`, in the `else` of
+  `if x == null`, and after an `if x == null { … }` whose block cannot reach the
+  end of the `if` (it ends with `return`, `fail`, `break` or `continue`).
+
+```fly
+int area(Rect r) {
+    if r == null {
+        return 0
+    }
+    return r.w * r.h     // no check here: area cannot fail
+}
+```
+
+Writing the variable (an assignment, `delete x`) forgets what was known of it. A
+field (`this.next`) is never known: any call may change it. Inside a loop, what
+was known before the loop counts only when the loop does not write the variable.
+
+The check is a compare and a branch before the access. The message is put
+together only when the failure happens, from one copy of each text and file name
+per module (fly-lang/fly#318). Catching a null with the processor's memory fault
+instead of the compare was evaluated and not adopted: Windows object files cannot
+carry it, the program would have to install a handler for invalid memory
+accesses, and the gain is small (fly-lang/fly#318).
 
 #### 4.2.3 Array Initialization
 
@@ -1283,7 +1309,7 @@ A `new` on a `class` allocates on the **heap** — from 0.16.0 the runtime's own
 1. does nothing when `x` is `null`;
 2. runs the **destructor** of the object's class, then those of its base classes (from 0.16.0, see [Destructors](#destructors-delete)) — that is where a class releases what it owns: the objects in its fields, a buffer. Up to 0.16.0 a class with no destructor in its hierarchy had its `free()` method called instead, when it declared one with no parameters; now `free` is an ordinary method name (see [Destructors](#destructors-delete));
 3. releases the object itself. Steps 2 and 3 follow the class the object was created with, not the type of `x` (from 0.16.0);
-4. sets `x` to `null`, so a second `delete x` is harmless and a later use of `x` stops on the null-reference trap instead of reading freed memory.
+4. sets `x` to `null`, so a second `delete x` is harmless and a later use of `x` fails on the null check instead of reading freed memory (up to 0.16.0 it stopped the program).
 
 After the destructor, `delete` releases the **values** the object's fields hold (from 0.16.0): the buffer of each `string` field, one reference to each array field, and the strings and arrays of each `struct` field — the base classes' fields included. It never deletes the **objects** its fields refer to: the class's destructor deletes them, or the caller does before the `delete` (from 0.16.0; up to 0.15.x the fields filled with `new unique`, `new shared` or `weak` went with the object, and the string and array fields were never released: every `delete` of an object with a `string` field leaked it).
 
@@ -2796,7 +2822,7 @@ void main() {
 
 Nothing has to be written for this: no annotation on the function, no marker at the call. The check is a load and a branch after the call, and costs nothing else on the success path. Calls into C (the `fly.bridge` bridge) and the runtime intrinsics take no error pointer and are not checked.
 
-**Only a call that can bring a failure back is checked** (fly-lang/fly#317). The compiler follows what each function it compiles can do: a `fail` that leaves it, a run-time check whose failure leaves it (an index, a shift, a conversion, an array size), a `new` whose constructor or field initializers can fail, a `delete` or a `handle` (a destructor can fail), a static initializer, a call to a function that can fail. A call to a function that can do none of these has no check: in the compiler itself most calls are of that kind. A call keeps its check when the function behind it is not known: a method an override can stand for (not `final`, of a class that is not `final`, or an interface method) and a function of a library whose header does not say `nofail` (next section). Up to 0.16.0 every call was checked. A run-time error that stops the program (null, integer overflow, division by zero, out of memory) is not a failure and never involved the check.
+**Only a call that can bring a failure back is checked** (fly-lang/fly#317). The compiler follows what each function it compiles can do: a `fail` that leaves it, a run-time check whose failure leaves it (a null reference, an index, a shift, a conversion, an array size), a `new` whose constructor or field initializers can fail, a `delete` or a `handle` (a destructor can fail), a static initializer, a call to a function that can fail. A call to a function that can do none of these has no check: in the compiler itself most calls are of that kind. A call keeps its check when the function behind it is not known: a method an override can stand for (not `final`, of a class that is not `final`, or an interface method) and a function of a library whose header does not say `nofail` (next section). Up to 0.16.0 every call was checked. A run-time error that stops the program (integer overflow, division by zero, out of memory) is not a failure and never involved the check. A null reference is a failure after 0.16.0 (fly-lang/fly#367): an access the compiler cannot prove safe counts like an index, one it can (see [Null Initialization](#4-2-2-null-initialization)) does not.
 
 ##### Functions that cannot fail: `nofail`
 

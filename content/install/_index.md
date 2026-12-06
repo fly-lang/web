@@ -18,6 +18,13 @@ enclosing folder, so unpack it into a directory of its own.
 | `bin/` | `fly`, `fly-lsp`, `fly-registry`, the linker (`ld.lld`) and `lldb` |
 | `lib/` | the runtime, the standard library and its headers |
 
+Built from `release/0.17.X`, the compiler is a dynamic library, `fly_compiler`, which
+`fly` and `fly-lsp` load at start-up, with the shared runtime `fly_runtime`. On Windows
+both are in `bin/`, next to `fly.exe` (`fly_compiler.dll`, `fly_runtime.dll`). On Linux
+and macOS they are in `lib/` (`fly_compiler.so`, `libfly_runtime.so`; `.dylib` on macOS).
+Keep the archive's layout as it is: `fly` finds them there by itself, with nothing to
+add to `PATH` or to the loader path.
+
 The commands below install Fly in `~/fly` (`%USERPROFILE%\fly` on Windows). For another version, change `VERSION`.
 
 <div class="install-os" data-os="linux">

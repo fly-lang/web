@@ -113,6 +113,10 @@ when the build embeds DWARF; `-O0`, and the seed's warnings are not errors):
 .fly/bootstrap/stage1/bin/fly0 build --profile stage1 --target <name> --out-dir .fly/bootstrap/stage1
 ```
 
+run at the root for the root's targets, and in `compiler/` and `driver/` for
+theirs: the seed knows no `Workspace.fly`, so stage 1 visits those packages
+itself.
+
 `fly0` is a hard link to the seed. A compiler reads headers from the `lib/`
 next to its own directory, so the seed run as `fly0` reads
 `.fly/bootstrap/stage1/lib`, the output directory, where each target finds the
@@ -126,11 +130,15 @@ outside `.fly/` (from 0.16.0; up to 0.15.x the bootstrap wrote `build/`).
    (`tls-schannel` or `tls-openssl-<os>`) as separate archives.
 2. **std** — target `std`: the whole `std/lib` directory as one library and
    one `.fly.h` header per public module.
-3. **compiler** — target `compiler`: the compiler library (`compiler/lib`), in
-   `lib/compiler`.
-4. **fly** — target `fly`: the driver (`driver/lib`, whose `Driver.fly` holds
-   the only `main()`) linked with the compiler library, std, runtime and LLVM
-   into `.fly/bootstrap/stage1/bin/fly`.
+3. **compiler** — package `compiler/`, target `compiler`: the compiler
+   (`compiler/lib`) as the dynamic library `fly_compiler`, linked with LLVM,
+   into `lib/compiler` with its headers; then the copy target that puts it where
+   `fly` finds it at run time (`bin/` on Windows, `lib/` with the shared runtime
+   on Linux and macOS).
+4. **fly** — package `driver/`, target `fly`: the driver (`driver/lib`, whose
+   `Driver.fly` holds the only `main()`) linked with the compiler library into
+   `.fly/bootstrap/stage1/bin/fly`. It does not name LLVM: the library carries
+   it.
 5. **LLVM pieces** — the copy targets of `Manifest.fly`: on Linux always the
    compiler-rt builtins and, with `FLY_BUNDLE_LLVM=1`, the LLVM shared
    library, the linker and `lldb` (`llvm-windows` on Windows).
@@ -149,7 +157,9 @@ The compiler reads its version from the `fly.meta.package` module that
 `fly build` generates from `Manifest.fly`; the seed writes the one of the
 compiler to `.fly/bootstrap/stage1/.state/gen/fly`, where stage 2 keeps its
 own, and the compiler suites compile the compiler sources with the copy that
-belongs to the stage under test.
+belongs to the stage under test. The driver package writes no version and the
+0.16.0 seed does not take the root's, so stage 1 writes the root manifest's
+version into that module before the suites.
 
 Only then do the suites run, and they are compiled and executed by the `fly`
 that stage 1 just linked — never by the seed. `FLY_STAGE1_TESTS=0` skips them
@@ -164,13 +174,16 @@ for a fast local build.
 ```
 
 at the root of the repository. The root builds every target of its
-`Manifest.fly` — runtime, TLS archives, standard library, the compiler as a
-library (`lib/compiler`), and `fly`, the driver linked with that library — then
-the packages its `Workspace.fly` lists, `tools/lsp` and `tools/registry`, each
-from its own directory with its own `Manifest.fly`, into the same output
-directory. The tools link the libraries the root built: the compiler's sources
-are compiled once, for `fly` and `fly-lsp` alike (from 0.16.0), and the tools
-take their version from the root manifest. On `release/0.16.X` the command ran
+`Manifest.fly` — runtime, TLS archives, standard library — then the packages
+its `Workspace.fly` lists, each from its own directory with its own
+`Manifest.fly`, into the same output directory: `compiler` (the compiler as
+the dynamic library `fly_compiler`, linked with LLVM), `driver` (`fly`, the
+driver linked with that library), `tools/lsp` (`fly-lsp`, linking it too) and
+`tools/registry`. The compiler's sources are compiled once, for `fly` and
+`fly-lsp` alike (from 0.16.0), and only the compiler library names LLVM
+(`release/0.17.X`, fly-lang/fly#354; up to 0.16.0 it was a static archive, and
+`fly` and `fly-lsp` named LLVM themselves). The packages take their version
+from the root manifest. On `release/0.16.X` the command ran
 three times, once in each tool's directory; on `release/0.17.X` one command
 builds it all (a [workspace](@/docs/Fly-CLI.md#workspaces-workspace-fly),
 fly-lang/fly#297). Stage 1 builds the root's targets one by one with
@@ -179,20 +192,23 @@ The root build also copies the LLVM pieces stage
 0 downloaded (the LLVM shared library, `ld.lld`, `lldb`, the compiler-rt
 builtins, on Windows the mingw sysroot), laid out as `bin/` and `lib/`.
 `.fly/bootstrap/stage2/{bin,lib}` is exactly what a release packages, `lib/compiler`
-left out. Both `dist` profiles optimize at `-O2` (from 0.16.0). The profile is
+(the compiler library's build directory, with its headers) left out. Both `dist` profiles optimize at `-O2` (from 0.16.0). The profile is
 `dist-debug` when the build embeds DWARF (CI on every push), `dist` for a
 release; its prefix map writes the repository, the `lib/` of the compiling
 `fly` and the output directory as `.`, `lib` and `out`, so nothing that ships
-holds a path of the build machine. The executables' objects are kept
-(`--keep-objects`) and set aside in `.fly/bootstrap/stage2/obj` for stage 3. The
+holds a path of the build machine. The objects of the executables and of the
+compiler library are kept (`--keep-objects`) and set aside in
+`.fly/bootstrap/stage2/obj` for stage 3. The
 guards follow (below).
 
 ### Stage 3 — the fixpoint
 
 `.fly/bootstrap/stage2/bin/fly` builds the compiler library and the `fly` program once
 more, with the same profile, into `.fly/bootstrap/stage3` (whose `lib/` starts as a copy
-of stage 2's). The library archive and the driver's object must be byte-identical to the
-ones stage 2 produced. If they differ, the compiler's
+of stage 2's), from the `compiler/` and `driver/` packages. The objects of the library
+(`fly_compiler.o`) and of the driver (`fly.o`) must be byte-identical to the
+ones stage 2 produced; the objects, not the linked files, because a linked file records
+what the linker saw (on macOS the path of its object). If they differ, the compiler's
 output depends on which compiler built it: a defect no suite can see, because a
 suite runs a single compiler. CI runs it on every build.
 

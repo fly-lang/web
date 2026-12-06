@@ -237,7 +237,12 @@ fly --src-dir prog -o app --out-dir out -L out       # out/app, linked against o
   is built from the archives in one piece, as before. Up to 0.15.x each side had
   its own copy: on Windows an object created by the library and deleted by the
   program corrupted the heap (`0xC0000374`), and the library's objects were not
-  reported. The shared runtime also makes the library small: it holds its own
+  reported. On `release/0.17.X` (fly-lang/fly#354), on Linux and macOS, a program
+  that links a dynamic library whose directory already holds the shared runtime
+  uses that one and writes no copy next to itself: at run time the loader finds
+  the runtime where it finds the library. The shared runtime is linked from the
+  archives alone, never with the native libraries the library's code asks for
+  (`new CLang(…)`), which go into the library's own link. The shared runtime also makes the library small: it holds its own
   code alone (a one-class library: 67 KB instead of 1.5 MB on Windows).
 
 Up to 0.15.2 a program could not link what `--lib-dyn` built: `-L` linked
@@ -626,7 +631,15 @@ same command run in each tool's directory, on `release/0.17.X` by the same
 [workspace](#workspaces-workspace-fly). They link what the root built instead of compiling it again:
 the standard library and, for `fly-lsp`, the compiler's front end, which the
 root manifest also builds as a library (`lib/compiler`, a directory no build
-reads unless it names it, and which a release leaves out). The executables find `lib/` through `$ORIGIN/../lib`, so
+reads unless it names it, and which a release leaves out). On `release/0.17.X`
+(fly-lang/fly#354) the compiler and the driver are packages of the workspace
+too, `compiler/` and `driver/`, built after the root and before the tools: the
+compiler is the dynamic library `fly_compiler`, linked with LLVM, built into
+`lib/compiler` with its headers and copied where the programs load it (`bin/`
+on Windows, `lib/` with the shared runtime on Linux and macOS); `fly` and
+`fly-lsp` link it through `lib/compiler` and never name LLVM. A `-L` directory
+that holds the standard library's archive is the toolchain's own `lib/`: none
+of its dynamic libraries is linked by being there. The executables find `lib/` through `$ORIGIN/../lib`, so
 the result is a toolchain of its own. From 0.16 that is how Fly is built: stage 2
 of the bootstrap is `fly build --profile dist --out-dir .fly/bootstrap/stage2` and stage 3
 the compiler once more with the result, compared byte for byte; the CI checks at
@@ -645,7 +658,7 @@ say - lists them in a `Workspace.fly` next to its `Manifest.fly` (on
 import fly.meta.*
 
 class Workspace : fly.meta.Workspace {
-    string[] packages = { "tools/lsp", "tools/registry" }
+    string[] packages = { "compiler", "driver", "tools/lsp", "tools/registry" }
 }
 ```
 
@@ -825,7 +838,7 @@ Run from the directory holding the manifest.
 | Command | Meaning |
 |---|---|
 | `fly init [--name N] [--version V]` | scaffold `Manifest.fly` + `src/main.fly` |
-| `fly build [--target N] [--out-dir D] [--keep-objects]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves each executable's object (`<name>.o`) next to it |
+| `fly build [--target N] [--out-dir D] [--keep-objects]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, on `release/0.17.X`, of each dynamic library next to it |
 | `fly run [--bin N]` | build, then run the (named) executable target. It takes no other argument: `fly run a b` is an error (up to 0.15.x `a` and `b` were dropped) |
 | `fly test [--target N] [--out-dir D]` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line. A case with an `expect` runs in a process of its own ([Testing](@/docs/Fly-Testing.md)). A suite is compiled like the package's program: with the `linkLibs`, `libDirs`, `flags` and `rpaths` of its first executable target built on this system, or of target `N`, `@out` being the output of the package's builds - `D` when given, the suites then going to `D/test/<package name>` (on `release/0.17.X`, fly-lang/fly#297; before, a suite got no setting of a target) |
 | `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays. In a workspace, each package's too |

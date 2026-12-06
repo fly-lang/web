@@ -198,7 +198,7 @@ shipped artifact.
 | `--src-dir <dir>` | source root for discovery and import resolution (default: `.`). **Repeatable** — the first is the discovery root, all of them resolve imports. Each must be a directory that exists (from 0.16.0) |
 | `--entry <file>` | the file declaring `main()`, instead of discovering it; with `--test`/`--suite`, the one suite file to build |
 | `-L <dir>` | package dir: its `.fly.h` headers resolve imports, its `.a`/`.lib` archives and its dynamic libraries (`.so`, `.dylib` or `.dll`, the target system's) are linked; where the directory holds an archive and a dynamic library of one name, the archive is linked. **Repeatable** — one per library directory: every directory resolves imports and is linked, in the order given (up to 0.15.2 only the last one was read, and no dynamic library was linked). Each must be a directory that exists (from 0.16.0) |
-| `--runtime-lib-dir <dir>` | dir holding `fly_std_lib.a` / `fly_runtime_lib.a` (default: `<exe>/../lib`). Built from `release/0.17.X` the default is the `lib/` of the installation `fly` belongs to, `<exe>/lib` (a Windows release) then `<exe>/../lib` (Linux and macOS); when neither exists, this directory also holds the standard library's headers (fly-lang/fly#365) |
+| `--runtime-lib-dir <dir>` | dir holding `fly_std_lib.a` / `fly_runtime_lib.a` (default: `<exe>/../lib`). From 0.17.0 the default is the `lib/` of the installation `fly` belongs to, `<exe>/lib` (a Windows release) then `<exe>/../lib` (Linux and macOS); when neither exists, this directory also holds the standard library's headers (fly-lang/fly#365) |
 | `--mingw-sysroot <dir>` | mingw/UCRT sysroot for Windows linking (default: `<exe>/mingw`) |
 | `--llvm-lib-dir <dir>` | dir holding `LLVM-20.lib` for programs using the LLVM-C API (default: `<exe>/llvm/lib`) |
 | `--link-lib <name>` | link a native library (`-lname`) |
@@ -237,7 +237,7 @@ fly --src-dir prog -o app --out-dir out -L out       # out/app, linked against o
   is built from the archives in one piece, as before. Up to 0.15.x each side had
   its own copy: on Windows an object created by the library and deleted by the
   program corrupted the heap (`0xC0000374`), and the library's objects were not
-  reported. On `release/0.17.X` (fly-lang/fly#354), on Linux and macOS, a program
+  reported. From 0.17.0 (fly-lang/fly#354), on Linux and macOS, a program
   that links a dynamic library whose directory already holds the shared runtime
   uses that one and writes no copy next to itself: at run time the loader finds
   the runtime where it finds the library. The shared runtime is linked from the
@@ -307,8 +307,8 @@ green result for suites that never ran).
 | `--debug-symbols` | emit DWARF: functions, files, source lines, parameters and locals (from 0.14.8; ignored with a warning in 0.14.7, silently in 0.14.6) |
 | `--debug-prefix-map=OLD=NEW` | write `NEW` instead of the directory prefix `OLD` in the DWARF file names and, from 0.15.0, in the source positions of run-time trap messages (repeatable; the last match wins; `/` and `\` compare equal). Keeps the build machine's paths out of the object (from 0.14.8) |
 | `--trace-calls` | instrument every function entry/exit with [`fly.log`](@/docs/Fly-API.md) trace hooks (see below) |
-| `--no-guard-cf` | build without Control Flow Guard (Windows). A program is built with it by default after 0.16.0: every indirect call (a virtual or interface method, a function pointer) is checked against the table of valid targets, which costs up to +49% on a loop of virtual calls; ignored on the other targets (fly-lang/fly#357) |
-| `--no-cet` | build without Intel CET (x86-64 Linux). A program is built with it by default after 0.16.0: every function reachable through a pointer starts with `endbr64` (IBT) and the program is marked for the hardware shadow stack (SHSTK), at no measurable cost at run time; ignored on the other targets (fly-lang/fly#358) |
+| `--no-guard-cf` | build without Control Flow Guard (Windows). A program is built with it by default since 0.17.0: every indirect call (a virtual or interface method, a function pointer) is checked against the table of valid targets, which costs up to +49% on a loop of virtual calls; ignored on the other targets (fly-lang/fly#357) |
+| `--no-cet` | build without Intel CET (x86-64 Linux). A program is built with it by default since 0.17.0: every function reachable through a pointer starts with `endbr64` (IBT) and the program is marked for the hardware shadow stack (SHSTK), at no measurable cost at run time; ignored on the other targets (fly-lang/fly#358) |
 
 ### `--trace-calls`: function-call tracing
 
@@ -586,7 +586,7 @@ In `libDirs`, `flags`, `copy`, `rpaths` and a profile's `debugPrefixMap`,
 target finds the libraries an earlier one put there. **`@root`** is the package
 root (the directory `fly build` runs in) and **`@fly`** the installation of the
 `fly` that compiles (the directory above its `bin/`, so `@fly/lib` is where it
-reads the standard library's headers; on Windows, built from `release/0.17.X`,
+reads the standard library's headers; on Windows, from 0.17.0,
 the directory of `fly.exe` itself, which holds `lib/`).
 
 | Profile field | Type | Meaning |
@@ -626,19 +626,19 @@ runtime, TLS archives, standard library and compiler,
 laid out as a release: `bin/` with the executables, the
 linker, the debugger and (on Windows) the mingw sysroot, `lib/` with the
 archives, their headers and the LLVM shared libraries, copied from the LLVM the
-bootstrap downloads. On `release/0.17.X` a Windows build has no `bin/`: the
+bootstrap downloads. From 0.17.0 a Windows build has no `bin/`: the
 executables, the linker, the debugger and every DLL they load sit in the top
 directory, next to `lib/` and `mingw/` (fly-lang/fly#365); its manifests give
 each program one target per system (`fly-windows`, `fly-linux`, `fly-macos`),
 each naming its program `fly` with `artifact`. From 0.16.0 the two tools are packages of their own inside
 the repository - `tools/lsp` and `tools/registry`, each with its `Manifest.fly` -
 built after the root into the same output directory: on `release/0.16.X` by the
-same command run in each tool's directory, on `release/0.17.X` by the same
+same command run in each tool's directory, from 0.17.0 by the same
 `fly build` at the root, the tools being the packages of the repository's
 [workspace](#workspaces-workspace-fly). They link what the root built instead of compiling it again:
 the standard library and, for `fly-lsp`, the compiler's front end, which the
 root manifest also builds as a library (`lib/compiler`, a directory no build
-reads unless it names it, and which a release leaves out). On `release/0.17.X`
+reads unless it names it, and which a release leaves out). From 0.17.0
 (fly-lang/fly#354) the compiler and the driver are packages of the workspace
 too, `compiler/` and `driver/`, built after the root and before the tools: the
 compiler is the dynamic library `fly_compiler`, linked with LLVM, built into
@@ -658,8 +658,8 @@ the only place the version is written: `fly --version` reads it through
 #### Workspaces: `Workspace.fly`
 
 A project made of several packages - a library and the programs that link it,
-say - lists them in a `Workspace.fly` next to its `Manifest.fly` (on
-`release/0.17.X`, fly-lang/fly#297):
+say - lists them in a `Workspace.fly` next to its `Manifest.fly` (since
+0.17.0, fly-lang/fly#297):
 
 ```fly
 import fly.meta.*
@@ -845,9 +845,9 @@ Run from the directory holding the manifest.
 | Command | Meaning |
 |---|---|
 | `fly init [--name N] [--version V]` | scaffold `Manifest.fly` + `src/main.fly` |
-| `fly build [--target N] [--out-dir D] [--keep-objects]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, on `release/0.17.X`, of each dynamic library next to it |
+| `fly build [--target N] [--out-dir D] [--keep-objects]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, from 0.17.0, of each dynamic library next to it |
 | `fly run [--bin N]` | build, then run the (named) executable target. It takes no other argument: `fly run a b` is an error (up to 0.15.x `a` and `b` were dropped) |
-| `fly test [--target N] [--out-dir D]` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line. A case with an `expect` runs in a process of its own ([Testing](@/docs/Fly-Testing.md)). A suite is compiled like the package's program: with the `linkLibs`, `libDirs`, `flags` and `rpaths` of its first executable target built on this system, or of target `N`, `@out` being the output of the package's builds - `D` when given, the suites then going to `D/test/<package name>` (on `release/0.17.X`, fly-lang/fly#297; before, a suite got no setting of a target) |
+| `fly test [--target N] [--out-dir D]` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line. A case with an `expect` runs in a process of its own ([Testing](@/docs/Fly-Testing.md)). A suite is compiled like the package's program: with the `linkLibs`, `libDirs`, `flags` and `rpaths` of its first executable target built on this system, or of target `N`, `@out` being the output of the package's builds - `D` when given, the suites then going to `D/test/<package name>` (since 0.17.0, fly-lang/fly#297; before, a suite got no setting of a target) |
 | `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays. In a workspace, each package's too |
 | `fly lock` | resolve dependencies and write `Lock.fly` |
 | `fly add <name> [--git URL] [--tag T \| --branch B \| --rev R] [--dev]` | add a dependency and re-lock |
@@ -1075,7 +1075,7 @@ your editor's Fly client at the binary:
 <install>/bin/fly-lsp
 ```
 
-Built from `release/0.17.X` it takes one option, `--lib-dir <dir>`: the `lib/`
+From 0.17.0 it takes one option, `--lib-dir <dir>`: the `lib/`
 of a Fly installation, read only when `fly-lsp` finds none of its own
 (`<exe>/lib`, then `<exe>/../lib`, fly-lang/fly#365); the VS Code extension
 passes its `fly.libPath` setting there. On Windows it is then
@@ -1217,8 +1217,8 @@ Storage layout is one directory per package:
 
 The LLDB driver from the project's own LLVM build, shipped under its original
 name next to `fly` — fully **self-contained**: no Python, no libedit, no
-curses, no system LLDB. On Windows `liblldb.dll` sits beside it (built from
-`release/0.17.X`, all of them in the installation's top directory:
+curses, no system LLDB. On Windows `liblldb.dll` sits beside it (from
+0.17.0, all of them in the installation's top directory:
 `<install>\lldb.exe`, fly-lang/fly#365); on Linux `liblldb` lives in `lib/` and
 `lldb-server` (which lldb launches local processes through) in `bin/`.
 

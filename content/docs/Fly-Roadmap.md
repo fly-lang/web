@@ -47,7 +47,8 @@ Releases: [v0.13.19](https://github.com/fly-lang/fly/releases/tag/v0.13.19) (the
 last C++ seed), [v0.14.9](https://github.com/fly-lang/fly/releases/tag/v0.14.9),
 [v0.15.0](https://github.com/fly-lang/fly/releases/tag/v0.15.0),
 [v0.15.2](https://github.com/fly-lang/fly/releases/tag/v0.15.2),
-[v0.16.0](https://github.com/fly-lang/fly/releases/tag/v0.16.0).
+[v0.16.0](https://github.com/fly-lang/fly/releases/tag/v0.16.0),
+[v0.17.0](https://github.com/fly-lang/fly/releases/tag/v0.17.0).
 
 ---
 
@@ -58,7 +59,7 @@ the **self-host** written in Fly — see [Building Fly](@/docs/Fly-Bootstrap.md)
 The end state the plan set out to reach is the one Rust and Go reached, and it
 is reached: **the seed of a release line is the previous self-host release**.
 v0.13.19 built the 0.14 line, v0.14.9 built the 0.15 line, v0.15.2 built the
-0.16 line, and v0.16.0 builds the next one (`release/0.17.X`). Each line lives on its own `release/<version>.X` branch, so the whole
+0.16 line, and v0.16.0 built the 0.17 line (`release/0.17.X`). Each line lives on its own `release/<version>.X` branch, so the whole
 chain can be rebuilt in order from the C++ compiler. A change that needs a
 different seed opens the next line; every new feature, check and library goes
 into the self-host only.
@@ -231,7 +232,7 @@ Fly, SHA-256. What it lacks is uniformity.
 2. **Typed handles**: `Socket`, `TlsConn`, `JsonValue`, `PollSet`, `Process`
    instead of opaque `pointer` and `long` values.
 3. **Collections**: a balanced `Tree` and seeded hashing (done in 0.16.0);
-   `sort`, `has`, `insert` and `keys()`/`values()` (on `release/0.17.X`,
+   `sort`, `has`, `insert` and `keys()`/`values()` (done in 0.17.0,
    fly-lang/fly#213). Iteration over every container comes with the iteration
    protocol of phase 4b.
 4. **Text**: `split`, `join`, formatting, number parsing, a string builder.

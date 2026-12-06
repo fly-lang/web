@@ -1876,7 +1876,7 @@ how the libraries themselves are built during the bootstrap is described in
 
 ### 19.1 The archives
 
-A Fly installation is `bin/` plus `lib/` (on Windows, built from `release/0.17.X`,
+A Fly installation is `bin/` plus `lib/` (on Windows, from 0.17.0,
 the programs and their DLLs in the top directory next to `lib/` and `mingw/`,
 fly-lang/fly#365). `lib/` holds static archives and one `.fly.h` header per
 public module:
@@ -1929,7 +1929,7 @@ handed to the object heap before it counts the objects not deleted
 (`CodeGenClass.staticRootsFn`, `CodeGenModule.staticMarkFn`).
 
 A static field of a generic class is one variable for the generic class, not
-one per instantiation (after 0.16.0, fly-lang/fly#366). It is named after the
+one per instantiation (since 0.17.0, fly-lang/fly#366). It is named after the
 generic class (`<ns>.<Class>.static.<field>`, no type arguments) and is
 defined, with the generic class's `staticinit` state and routines when an
 initializer is not a constant, by the object that compiles the generic class
@@ -2065,9 +2065,9 @@ A `fly` binary locates everything relative to **its own executable**:
 
 | What | Default | Override |
 |------|---------|----------|
-| std and runtime archives, headers | `<exe>/../lib`; built from `release/0.17.X`, `<exe>/lib` then `<exe>/../lib` | `--runtime-lib-dir <dir>` (the archives; the headers too when neither default exists) |
+| std and runtime archives, headers | `<exe>/../lib`; from 0.17.0, `<exe>/lib` then `<exe>/../lib` | `--runtime-lib-dir <dir>` (the archives; the headers too when neither default exists) |
 | the linker | `<exe>/` then `PATH` | — |
-| mingw sysroot (Windows) | `<exe>/mingw` (then `<exe>/../mingw`, built from `release/0.17.X`) | `--mingw-sysroot <dir>` |
+| mingw sysroot (Windows) | `<exe>/mingw` (then `<exe>/../mingw`, from 0.17.0) | `--mingw-sysroot <dir>` |
 | LLVM library for programs using the LLVM C API | `<exe>/llvm/lib` | `--llvm-lib-dir <dir>` |
 
 There is no install prefix baked into the binary, so an installation can be

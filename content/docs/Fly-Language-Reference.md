@@ -75,7 +75,7 @@ from 0.16.0: a variable without an initializer holds the zero value of its type 
 [Section 4.2](#4-2-variable-initialization)), an enum its first constant, a struct the
 initializers of its fields ([Section 6.2](#6-2-structure-declaration)).
 
-`nofail` is reserved after 0.16.0 (up to 0.16.0 an ordinary name): written after the
+`nofail` is reserved since 0.17.0 (up to 0.16.0 an ordinary name): written after the
 parameter list it says that no failure leaves a function (see
 [Functions that cannot fail](#functions-that-cannot-fail-nofail), fly-lang/fly#317).
 
@@ -518,7 +518,7 @@ Type instance = null
 ```
 
 A method call or a field access on a `null` reference **fails** with code 2993,
-in every build (after 0.16.0, fly-lang/fly#367):
+in every build (since 0.17.0, fly-lang/fly#367):
 
 ```fly
 Box b = null
@@ -2861,7 +2861,7 @@ void main() {
 
 Nothing has to be written for this: no annotation on the function, no marker at the call. The check is a load and a branch after the call, and costs nothing else on the success path. Calls into C (the `fly.bridge` bridge) and the runtime intrinsics take no error pointer and are not checked.
 
-**Only a call that can bring a failure back is checked** (fly-lang/fly#317). The compiler follows what each function it compiles can do: a `fail` that leaves it, a run-time check whose failure leaves it (a null reference, an index, a shift, a conversion, an array size), a `new` whose constructor or field initializers can fail, a `delete` or a `handle` (a destructor can fail), a static initializer, a call to a function that can fail. A call to a function that can do none of these has no check: in the compiler itself most calls are of that kind. A call keeps its check when the function behind it is not known: a method an override can stand for (not `final`, of a class that is not `final`, or an interface method) and a function of a library whose header does not say `nofail` (next section). Up to 0.16.0 every call was checked. A run-time error that stops the program (integer overflow, division by zero, out of memory) is not a failure and never involved the check. A null reference is a failure after 0.16.0 (fly-lang/fly#367): an access the compiler cannot prove safe counts like an index, one it can (see [Null Initialization](#4-2-2-null-initialization)) does not.
+**Only a call that can bring a failure back is checked** (fly-lang/fly#317). The compiler follows what each function it compiles can do: a `fail` that leaves it, a run-time check whose failure leaves it (a null reference, an index, a shift, a conversion, an array size), a `new` whose constructor or field initializers can fail, a `delete` or a `handle` (a destructor can fail), a static initializer, a call to a function that can fail. A call to a function that can do none of these has no check: in the compiler itself most calls are of that kind. A call keeps its check when the function behind it is not known: a method an override can stand for (not `final`, of a class that is not `final`, or an interface method) and a function of a library whose header does not say `nofail` (next section). Up to 0.16.0 every call was checked. A run-time error that stops the program (integer overflow, division by zero, out of memory) is not a failure and never involved the check. A null reference is a failure since 0.17.0 (fly-lang/fly#367): an access the compiler cannot prove safe counts like an index, one it can (see [Null Initialization](#4-2-2-null-initialization)) does not.
 
 ##### Functions that cannot fail: `nofail`
 

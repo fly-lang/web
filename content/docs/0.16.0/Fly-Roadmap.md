@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-roadmap/"]
 title = "Roadmap"
 description = "Where Fly stands and the ordered plan to maturity — a truthful compiler, a sound bootstrap, a safe language, expressive power, a coherent standard library and the criteria for 1.0 — tracked phase by phase in milestones and issues on GitHub."
 template = "docs-page.html"

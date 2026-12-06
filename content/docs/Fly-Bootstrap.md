@@ -30,7 +30,7 @@ branch, so the whole chain can be rebuilt from sources in order:
 | 0.14.x | `release/0.14.X` | 0.13.19, the C++ reference (`release/0.13.X`) | C++ |
 | 0.15.x | `release/0.15.X` | 0.14.9, the last 0.14.x release | Fly |
 | 0.16.x | `release/0.16.X` | 0.15.2 | Fly |
-| next | `release/0.17.X` | **0.16.0** | Fly |
+| 0.17.x | `release/0.17.X` | **0.16.0** | Fly |
 
 From 0.15 the seed is the previous **self-host** release: the C++ compiler is
 frozen at 0.13.19 and only starts the chain from scratch (0.13.19 builds 0.14.x,
@@ -122,8 +122,8 @@ next to its own directory, so the seed run as `fly0` reads
 `.fly/bootstrap/stage1/lib`, the output directory, where each target finds the
 headers of the ones before it, and never its own standard library, whose
 headers would clash with the tree's. Each target lands where its `dir` says
-(`bin/`, `lib/`, `lib/compiler`), as at stage 2. On Windows, built from
-`release/0.17.X`, the programs and their DLLs land in the stage's top directory
+(`bin/`, `lib/`, `lib/compiler`), as at stage 2. From 0.17.0, on Windows,
+the programs and their DLLs land in the stage's top directory
 instead of `bin/`, the layout of a Windows release (fly-lang/fly#365): only
 `fly0` stays in `bin/`. Building Fly writes nothing outside `.fly/` (from
 0.16.0; up to 0.15.x the bootstrap wrote `build/`).
@@ -186,17 +186,17 @@ the dynamic library `fly_compiler`, linked with LLVM), `driver` (`fly`, the
 driver linked with that library), `tools/lsp` (`fly-lsp`, linking it too) and
 `tools/registry`. The compiler's sources are compiled once, for `fly` and
 `fly-lsp` alike (from 0.16.0), and only the compiler library names LLVM
-(`release/0.17.X`, fly-lang/fly#354; up to 0.16.0 it was a static archive, and
+(from 0.17.0, fly-lang/fly#354; up to 0.16.0 it was a static archive, and
 `fly` and `fly-lsp` named LLVM themselves). The packages take their version
 from the root manifest. On `release/0.16.X` the command ran
-three times, once in each tool's directory; on `release/0.17.X` one command
+three times, once in each tool's directory; from 0.17.0 one command
 builds it all (a [workspace](@/docs/Fly-CLI.md#workspaces-workspace-fly),
 fly-lang/fly#297). Stage 1 builds the root's targets one by one with
 `--target`, which names no package: the seed never reads `Workspace.fly`.
 The root build also copies the LLVM pieces stage
 0 downloaded (the LLVM shared library, `ld.lld`, `lldb`, the compiler-rt
 builtins, on Windows the mingw sysroot), laid out as a release: `bin/` and
-`lib/` on Linux and macOS; on Windows, built from `release/0.17.X`, the programs
+`lib/` on Linux and macOS; on Windows, from 0.17.0, the programs
 and their DLLs in the top directory next to `lib/` and `mingw/`
 (fly-lang/fly#365). That is exactly what a release packages, `lib/compiler`
 (the compiler library's build directory, with its headers) left out. Both `dist` profiles optimize at `-O2` (from 0.16.0). The profile is
@@ -291,9 +291,9 @@ stage 2, and stage 3 follows it:
 | Fixpoint | `stage3` | the compiler generating different code depending on which compiler built it. |
 | Seed library boundary | `test_abi` | a calling-convention mismatch between two releases: each probe under `ci/abi_probes` has a library compiled by the seed and a program compiled by the self-host. Suspended in the 0.16 series, whose seed (0.15.2) spelled the symbols differently; back with the 0.16.0 seed. |
 | Leaks | `test_leaks` | an ownership defect in codegen. Each probe loops millions of times over one pattern and fails above a 20 MB peak, measured from outside the program. |
-| Tools | `test_lsp`, `test_registry`, `test_tools` | the shipped companion binaries. `test_tools` is `fly test --out-dir .fly/bootstrap/stage2` in each tool's directory: the suites are compiled with the tool's own target settings (on `release/0.17.X`, fly-lang/fly#297). |
+| Tools | `test_lsp`, `test_registry`, `test_tools` | the shipped companion binaries. `test_tools` is `fly test --out-dir .fly/bootstrap/stage2` in each tool's directory: the suites are compiled with the tool's own target settings (since 0.17.0, fly-lang/fly#297). |
 | Debugger | `test_dbg` | the bundled `lldb` starts and drives a program. |
-| Hardening | `test_hardening` | a program or a shipped tool that lost a protection of its system: the script reads their headers (ASLR, NX, CET compatibility and, after 0.16.0, Control Flow Guard on Windows (fly-lang/fly#357); PIE, full RELRO, a non-executable stack, the stack probes and, after 0.16.0, the CET property `IBT, SHSTK` on x86-64 Linux (fly-lang/fly#358), with a run under the enforced shadow stack where the machine supports it; PIE and a non-executable stack on macOS). From 0.16.0 (fly-lang/fly#320). |
+| Hardening | `test_hardening` | a program or a shipped tool that lost a protection of its system: the script reads their headers (ASLR, NX, CET compatibility and, since 0.17.0, Control Flow Guard on Windows (fly-lang/fly#357); PIE, full RELRO, a non-executable stack, the stack probes and, since 0.17.0, the CET property `IBT, SHSTK` on x86-64 Linux (fly-lang/fly#358), with a run under the enforced shadow stack where the machine supports it; PIE and a non-executable stack on macOS). From 0.16.0 (fly-lang/fly#320). |
 
 Test order is always bottom-up — runtime, std, compiler — so a failure is
 reported at the lowest broken layer.
@@ -353,8 +353,8 @@ repository writes in `.fly/<profile>` (the repository is a Fly project too), so
 nothing else is written in the checkout and `.gitignore` names `.fly/` alone for
 it (from 0.16.0; up to 0.15.x this was `build/`).
 
-A `fly` binary finds its libraries at `<exe>/../lib`; built from
-`release/0.17.X`, at `<exe>/lib` first, then `<exe>/../lib` (fly-lang/fly#365).
+A `fly` binary finds its libraries at `<exe>/../lib`; from
+0.17.0, at `<exe>/lib` first, then `<exe>/../lib` (fly-lang/fly#365).
 That is why stage 1 hard links the seed as `.fly/bootstrap/stage1/bin/fly0`:
 the seed then picks up `.fly/bootstrap/stage1/lib` rather than its own.
 

@@ -2119,7 +2119,7 @@ public class List<T> {
 }
 ```
 
-The last three are on `release/0.17.X` (fly-lang/fly#213):
+The last three are in 0.17.0 (fly-lang/fly#213):
 
 - `insert(idx, val)` makes `val` the element at `idx`, and the elements from
   `idx` on move up by one. `insert(size(), val)` appends. An index past `size()`
@@ -2229,7 +2229,7 @@ public class Deque<T> {
 }
 ```
 
-`has(val)` (on `release/0.17.X`, fly-lang/fly#213) tells whether an element equal
+`has(val)` (since 0.17.0, fly-lang/fly#213) tells whether an element equal
 to `val` is in the deque, in the natural order above; it walks from the front.
 
 ---
@@ -2249,8 +2249,8 @@ public class Set<T> {
 }
 ```
 
-Adding a key that is already present leaves the set unchanged. `values()` (on
-`release/0.17.X`, fly-lang/fly#213) returns the elements in a **new `List`** that
+Adding a key that is already present leaves the set unchanged. `values()` (since
+0.17.0, fly-lang/fly#213) returns the elements in a **new `List`** that
 the caller deletes, in an unspecified order (see Map).
 
 ---
@@ -2294,7 +2294,7 @@ per hash, and the final round adds one 64-bit multiplication to each hash.
 program may rely on it, including when `Map` and `Set` become iterable; use `Tree`
 for an order.
 
-**`keys()` and `values()`** (on `release/0.17.X`, fly-lang/fly#213) return the keys
+**`keys()` and `values()`** (since 0.17.0, fly-lang/fly#213) return the keys
 and the values in a **new `List`** that the caller deletes: a copy, which stays
 valid when the map changes or is deleted. Their order is unspecified, but it is
 the same for both: while the map does not change, the value at index `i` of
@@ -2347,8 +2347,8 @@ public class Tree<K, V> {
 ```
 
 `keys()` returns the keys in ascending order and `values()` the values in the
-order of their keys, each in a **new `List`** the caller deletes (on
-`release/0.17.X`, fly-lang/fly#213). Keys are ordered in the natural order above.
+order of their keys, each in a **new `List`** the caller deletes (since
+0.17.0, fly-lang/fly#213). Keys are ordered in the natural order above.
 
 The tree is an **AVL tree** (from 0.16.0): the two subtrees of every node differ
 in height by at most one level, so `n` keys take at most about 1.44·log2(n)
@@ -2487,7 +2487,7 @@ The inverse, accepting either case. `errOut`: `0` ok, `1` a non-hex character,
 SHA-256, SHA-512, HMAC and CRC-32, in pure Fly. A digest comes in two forms:
 hex (`…Hex`) and the raw bytes (`…Bytes`), for keys and for feeding another
 hash; `codec.hexEncode` turns the second into the first. SHA-512, HMAC and the
-byte forms are on `release/0.17.X` (fly-lang/fly#216). Compare a MAC you
+byte forms are in 0.17.0 (fly-lang/fly#216). Compare a MAC you
 received with `crypto.equalsConstantTime`, never with `str.equals`.
 
 ```fly
@@ -2579,7 +2579,7 @@ The CRC-32 as 8 lowercase hex characters.
 
 ## fly.crypto
 
-Random bytes for secrets, and the comparison of secrets (on `release/0.17.X`,
+Random bytes for secrets, and the comparison of secrets (since 0.17.0,
 fly-lang/fly#216). The digests and HMAC are in `fly.hash`.
 
 ```fly

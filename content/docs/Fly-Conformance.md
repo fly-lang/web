@@ -582,7 +582,7 @@ Consequences worth keeping in mind:
 
 From 0.16.0 every program Fly links carries the protections of its system, at no
 cost once it runs (fly-lang/fly#320); after 0.16.0 Control Flow Guard too on Windows,
-which has a cost (below). A guard of the bootstrap (`test_hardening`)
+which has a cost (below), and Intel CET on Linux, which has none. A guard of the bootstrap (`test_hardening`)
 reads the headers of a built program and of the shipped tools and fails the
 build when one is missing.
 
@@ -591,7 +591,8 @@ build when one is missing.
 | Address randomization (ASLR) of the program itself | on, 64-bit range (high entropy) | **on from 0.16.0**: the program is position independent (PIE); `-static` links it at a fixed address. Up to 0.15.x it was always at a fixed address | on (PIE) |
 | Data and stack never executable (NX) | on | on | on |
 | Relocated data read-only after start-up (full RELRO) | — | **on from 0.16.0** (up to 0.15.x partial) | — |
-| Hardware shadow stack (CET) | **compatible from 0.16.0**: the CPU checks every return, where it can | not yet (fly-lang/fly#358) | — |
+| Hardware shadow stack (CET) | **compatible from 0.16.0**: the CPU checks every return, where it can | **on after 0.16.0** (fly-lang/fly#358), x86-64: every program and the shipped tools carry the `IBT, SHSTK` property, so where the CPU, kernel and glibc support it the CPU checks every return against its shadow stack. No measurable cost at run time, +1.5–3% of code. The program keeps the property only when every object linked in has it: a C archive built without `-fcf-protection` drops it, silently, as with gcc and clang. `--no-cet` builds without it | — |
+| Indirect branch tracking (CET IBT) | — | **marked after 0.16.0** (fly-lang/fly#358), x86-64: every function that can be reached through a pointer starts with `endbr64`. Linux does not enforce IBT for programs yet; the marking is ready for when it does | — |
 | A frame larger than a page touches each page (stack-clash probes) | on (`__chkstk`) | **on from 0.16.0** | **on from 0.16.0** |
 | Control Flow Guard | **on after 0.16.0** (fly-lang/fly#357), in every program and in the shipped tools: each indirect call (a virtual or interface method, a function pointer) is checked against the table of valid targets. It costs: measured +49% on a loop of virtual calls, +20% on interface calls, +2.3% on the compiler building itself, +1.5–3% of code. `--no-guard-cf` builds without it | — | — |
 

@@ -207,8 +207,8 @@ own sources want to use goes through a new seed release line.
    inside templates.
 3. **Algebraic data types and `match`**: enums with data, exhaustive `match`;
    `Option<T>` and `Result<T, E>` next to `fail`.
-4. **Iteration**: `Iterable`/`Iterator` for `for x in coll` over user types;
-   ranges `0..n`.
+4. **Iteration**: `Iterable`/`Iterator` for `for x in coll` over user types and
+   every std container; ranges `0..n`.
 5. **Ergonomics**: string interpolation, destructuring of multiple returns,
    compile-time constants.
 6. **Concurrency**: threads and channels (or async) in the standard library,
@@ -230,8 +230,10 @@ Fly, SHA-256. What it lacks is uniformity.
    sentinel values, `errOut` parameters or silent defaults.
 2. **Typed handles**: `Socket`, `TlsConn`, `JsonValue`, `PollSet`, `Process`
    instead of opaque `pointer` and `long` values.
-3. **Collections**: iteration over every container, sorting, searching,
-   `keys()`/`values()`; a balanced `Tree`; seeded hashing.
+3. **Collections**: a balanced `Tree` and seeded hashing (done in 0.16.0);
+   `sort`, `has`, `insert` and `keys()`/`values()` (on `release/0.17.X`,
+   fly-lang/fly#213). Iteration over every container comes with the iteration
+   protocol of phase 4b.
 4. **Text**: `split`, `join`, formatting, number parsing, a string builder.
 5. **Networking**: IPv6 (names and addresses already go through `getaddrinfo`
    and `getnameinfo` from 0.16.0);

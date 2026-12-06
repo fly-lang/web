@@ -2048,10 +2048,10 @@ import fly.data.*        // … or all of them
 
 | Class | Structure | Complexity |
 |---|---|---|
-| `List<T>` | growable contiguous array | append O(1) amortised, index O(1), remove O(n) |
+| `List<T>` | growable contiguous array | append O(1) amortised, index O(1), insert/remove/has O(n), sort O(n log n) |
 | `Stack<T>` | growable array, LIFO | push/pop O(1) amortised |
 | `Queue<T>` | ring buffer, FIFO | enqueue/dequeue O(1) amortised |
-| `Deque<T>` | ring buffer, both ends | push/pop at either end O(1) amortised |
+| `Deque<T>` | ring buffer, both ends | push/pop at either end O(1) amortised, has O(n) |
 | `Set<T>` | hash set, open addressing | add/has/remove O(1) average |
 | `Map<K, V>` | hash map, open addressing | put/get/has/remove O(1) average |
 | `Tree<K, V>` | AVL tree, ordered by key | put/get/has/remove O(log n) |
@@ -2078,8 +2078,22 @@ value of the element type (`0`, `""`, `null`) — they do not fail. Test with
 `size()`, `isEmpty()` or `has()` when a zero value is also a legitimate element.
 `set` and `remove` with an out-of-range index or absent key do nothing.
 
-**Keys.** `Set`, `Map` and `Tree` work with integer and `string` keys. Strings
-compare byte-wise; integers compare as signed values.
+**Keys.** `Set`, `Map` and `Tree` work with integer and `string` keys.
+
+**The natural order.** `List.sort()`, the order of `Tree` and the equality of
+`has` compare elements the same way: integers by value (signed types as signed,
+`byte`, `ushort`, `uint`, `ulong` and `pointer` as unsigned), `float` and `double`
+by value (`-0.0` equals `0.0`; every NaN equals every other and comes after every
+number), `bool` with `false` first, enums by their position, strings byte by byte
+(a prefix first, `"Z"` before `"a"`), structs member by member in declaration
+order (the first member that differs decides), arrays and class instances by
+their address (the same object, not equal contents). Up to 0.16.0 unsigned
+integers compared as signed (`3000000000` came before `1` as a `Tree<uint, …>`
+key), and `float`/`double` or struct elements could not be compared.
+
+**Iteration.** `for … in` walks a `List`. The other containers are walked through
+the `List` that `keys()` or `values()` returns; an iteration protocol for every
+container is planned (fly-lang/fly#206).
 
 **Thread safety.** None. Guard a shared container with a `fly.sync` mutex.
 
@@ -2097,8 +2111,44 @@ public class List<T> {
     public void set(const pointer idx, const T val)
     public pointer size()
     public void remove(const pointer idx)
+    public void insert(const pointer idx, const T val)
+    public bool has(const T val)
+    public void sort()
     public void clear()
     delete()
+}
+```
+
+The last three are on `release/0.17.X` (fly-lang/fly#213):
+
+- `insert(idx, val)` makes `val` the element at `idx`, and the elements from
+  `idx` on move up by one. `insert(size(), val)` appends. An index past `size()`
+  **fails** with code 2989 (`index out of range`), as an array index does; the
+  list is unchanged.
+- `has(val)` tells whether an element equal to `val` is in the list, in the
+  natural order above: a string by its content, a struct member by member. It
+  walks the list from the start: O(n).
+- `sort()` puts the elements in their natural order, in place. It is not stable
+  (equal elements may change places, which only shows for elements that compare
+  equal without being the same, such as `-0.0` and `0.0`) and uses no memory
+  beyond one element: an introsort, that is a quicksort on the median of three
+  elements, a heapsort when the quicksort goes deeper than 2·log2(n) levels (so
+  O(n log n) whatever the input), and an insertion sort under 17 elements.
+  There is no comparator yet: sort by another order by putting the key first in
+  a struct.
+
+```fly
+import fly.data.List
+
+void main() {
+    List<int> xs = new List<int>()
+    xs.add(30)
+    xs.add(10)
+    xs.insert(1, 20)          // 30, 20, 10
+    xs.sort()                 // 10, 20, 30
+    bool there = xs.has(20)   // true
+    xs.insert(9, 40)          // fails: error 2989: index out of range
+    delete xs
 }
 ```
 
@@ -2171,12 +2221,16 @@ public class Deque<T> {
     public T popBack()
     public T peekFront()
     public T peekBack()
+    public bool has(const T val)
     public bool isEmpty()
     public pointer size()
     public void clear()
     delete()
 }
 ```
+
+`has(val)` (on `release/0.17.X`, fly-lang/fly#213) tells whether an element equal
+to `val` is in the deque, in the natural order above; it walks from the front.
 
 ---
 
@@ -2189,12 +2243,15 @@ public class Set<T> {
     public bool has(const T key)
     public void remove(const T key)
     public pointer size()
+    public List<T> values()
     public void clear()
     delete()
 }
 ```
 
-Adding a key that is already present leaves the set unchanged.
+Adding a key that is already present leaves the set unchanged. `values()` (on
+`release/0.17.X`, fly-lang/fly#213) returns the elements in a **new `List`** that
+the caller deletes, in an unspecified order (see Map).
 
 ---
 
@@ -2208,6 +2265,8 @@ public class Map<K, V> {
     public bool has(const K key)
     public void remove(const K key)
     public pointer size()
+    public List<K> keys()
+    public List<V> values()
     public void clear()
     delete()
 }
@@ -2235,17 +2294,33 @@ per hash, and the final round adds one 64-bit multiplication to each hash.
 program may rely on it, including when `Map` and `Set` become iterable; use `Tree`
 for an order.
 
+**`keys()` and `values()`** (on `release/0.17.X`, fly-lang/fly#213) return the keys
+and the values in a **new `List`** that the caller deletes: a copy, which stays
+valid when the map changes or is deleted. Their order is unspecified, but it is
+the same for both: while the map does not change, the value at index `i` of
+`values()` belongs to the key at index `i` of `keys()`. Sort the keys for a
+stable output.
+
 ```fly
+import fly.data.List
 import fly.data.Map
 
 void main() {
     Map<string, int> ages = new Map<string, int>()
     ages.put("ada", 36)
     ages.put("ada", 37)            // replaces
+    ages.put("alan", 41)
     if ages.has("ada") {
         int a = ages.get("ada")    // 37
     }
     int missing = ages.get("bob")  // 0 — indistinguishable from a stored 0
+
+    List<string> names = ages.keys()
+    names.sort()                   // "ada", "alan"
+    for name in names {
+        int age = ages.get(name)
+    }
+    delete names
     delete ages
 }
 ```
@@ -2264,10 +2339,16 @@ public class Tree<K, V> {
     public bool has(const K key)
     public void remove(const K key)
     public pointer size()
+    public List<K> keys()
+    public List<V> values()
     public void clear()
     delete()
 }
 ```
+
+`keys()` returns the keys in ascending order and `values()` the values in the
+order of their keys, each in a **new `List`** the caller deletes (on
+`release/0.17.X`, fly-lang/fly#213). Keys are ordered in the natural order above.
 
 The tree is an **AVL tree** (from 0.16.0): the two subtrees of every node differ
 in height by at most one level, so `n` keys take at most about 1.44·log2(n)
@@ -2303,9 +2384,9 @@ void main() {
 
 ### Not yet available
 
-`Map`, `Set` and `Tree` cannot be iterated and do not expose their keys. There
-is no sort, search (`contains`/`indexOf`), insertion at an index, or slicing.
-These are planned — see the [roadmap](@/docs/Fly-Roadmap.md).
+`for … in` on `Map`, `Set`, `Tree`, `Deque`, `Stack` and `Queue` (an iteration
+protocol, fly-lang/fly#206; until then walk `keys()` or `values()`), a comparator
+for `sort`, `indexOf`, and slicing. See the [roadmap](@/docs/Fly-Roadmap.md).
 
 ---
 

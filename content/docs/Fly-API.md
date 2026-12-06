@@ -1,6 +1,6 @@
 +++
 title = "Fly API"
-description = "Reference for the Fly standard library — fly.str, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.net, fly.targz, fly.log, fly.meta, fly.assert, fly.bridge — with the conventions every module follows."
+description = "Reference for the Fly standard library — fly.str, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.crypto, fly.net, fly.targz, fly.log, fly.meta, fly.assert, fly.bridge — with the conventions every module follows."
 template = "docs-page.html"
 weight = 4
 +++
@@ -183,7 +183,7 @@ byte b = str.byteAt("abc", 1)   // b = 98 ('b')
 ```fly
 public string fromBytes(const pointer ptr, const int size)
 ```
-Builds a string value from a raw buffer and a byte length. **Takes ownership of the buffer**: the string frees it, so the caller must not free it as well.
+Builds a string value from a raw buffer and a byte length. **Takes ownership of the buffer**: the bytes go into a string buffer with its reference count and the buffer is freed, so the caller must not free it as well (fly-lang/fly#368 makes this a move without the copy).
 
 ```fly
 string s = str.fromBytes(buf, n)
@@ -354,7 +354,8 @@ void main() {
 
 ## fly.math
 
-Mathematical functions and a random-number generator (xoshiro256**).
+Mathematical functions and a random-number generator (xoshiro256**). The
+generator is predictable: for keys, tokens and salts use `fly.crypto`.
 
 ```fly
 import fly.math
@@ -2059,9 +2060,9 @@ import fly.data.*        // … or all of them
 
 | Element type | On insert | On remove / `clear` / `delete` |
 |---|---|---|
-| `string` | the container stores its **own copy** | the copy is released |
+| `string` | the container stores one more **reference** to the string (a copy up to 0.16.0); `get` and the like hand out one more reference | the reference is released |
 | numbers, `bool`, enums | copied by value | nothing to release |
-| structs | the container stores its **own copy**, member by member (strings copied, arrays one more reference); `get` and the like hand out a copy (from 0.16.0) | the copy's members are released |
+| structs | the container stores its **own copy**, member by member (strings and arrays one more reference); `get` and the like hand out a copy (from 0.16.0) | the copy's members are released |
 | arrays | one more **reference** to the array (from 0.16.0, fly-lang/fly#343: `List<int[]>`, `Map<string, int[]>`); `get` and the like hand out one more reference | the reference is released |
 | class instances | the **reference** is stored | nothing — the object stays yours to `delete` |
 
@@ -2399,7 +2400,11 @@ The inverse, accepting either case. `errOut`: `0` ok, `1` a non-hex character,
 
 ## fly.hash
 
-SHA-256 and CRC-32, in pure Fly.
+SHA-256, SHA-512, HMAC and CRC-32, in pure Fly. A digest comes in two forms:
+hex (`…Hex`) and the raw bytes (`…Bytes`), for keys and for feeding another
+hash; `codec.hexEncode` turns the second into the first. SHA-512, HMAC and the
+byte forms are on `release/0.17.X` (fly-lang/fly#216). Compare a MAC you
+received with `crypto.equalsConstantTime`, never with `str.equals`.
 
 ```fly
 import fly.hash
@@ -2431,6 +2436,49 @@ public bool sha256Verify(const string path, const string expected)
 `true` when the file hashes to `expected` (`"sha256:<hex>"`). A missing file
 hashes to `""` and therefore never matches.
 
+#### `sha256Bytes`
+```fly
+public string sha256Bytes(const string data)
+```
+The 32 bytes of the SHA-256 digest.
+
+#### `sha512Hex`
+```fly
+public string sha512Hex(const string data)
+```
+The 128-character lowercase hex SHA-512 digest (FIPS 180-4) of a string's bytes.
+
+#### `sha512Bytes`
+```fly
+public string sha512Bytes(const string data)
+```
+The 64 bytes of the SHA-512 digest.
+
+#### `hmacSha256Hex` / `hmacSha256Bytes`
+```fly
+public string hmacSha256Hex(const string key, const string data)
+public string hmacSha256Bytes(const string key, const string data)
+```
+HMAC-SHA-256 (RFC 2104) of `data` under `key`: 64 hex characters, or 32 bytes.
+Any key length: a key longer than the 64-byte block is hashed first.
+
+#### `hmacSha512Hex` / `hmacSha512Bytes`
+```fly
+public string hmacSha512Hex(const string key, const string data)
+public string hmacSha512Bytes(const string key, const string data)
+```
+HMAC-SHA-512: 128 hex characters, or 64 bytes. A key longer than the 128-byte
+block is hashed first.
+
+```fly
+import fly.hash
+import fly.crypto
+
+bool signed(const string secret, const string body, const string received) {
+    return crypto.equalsConstantTime(hash.hmacSha256Hex(secret, body), received)
+}
+```
+
 #### `crc32`
 ```fly
 public uint crc32(const string data)
@@ -2442,6 +2490,60 @@ The CRC-32 of a string's bytes. Empty input is `0`.
 public string crc32Hex(const string data)
 ```
 The CRC-32 as 8 lowercase hex characters.
+
+---
+
+## fly.crypto
+
+Random bytes for secrets, and the comparison of secrets (on `release/0.17.X`,
+fly-lang/fly#216). The digests and HMAC are in `fly.hash`.
+
+```fly
+import fly.crypto
+```
+
+The bytes come from the operating system's generator, never from a seed the
+program chose: `getrandom` on Linux, `getentropy` on macOS, `RtlGenRandom` on
+Windows. Use them for keys, tokens, salts and nonces; the `fly.math` generator
+is fast and reproducible, and therefore predictable.
+
+If the system gives no random bytes (only a broken system does: Linux waits
+until its generator is seeded, Windows and macOS do not fail), the program stops
+with `fatal error: no random bytes from the system` and exit code 134, like a
+program out of memory. It is not a failure: `handle` cannot catch it, and a
+program never goes on with weaker bytes.
+
+#### `randomBytes`
+```fly
+public string randomBytes(const int n)
+```
+`n` random bytes, as a string of length `n`; `""` when `n <= 0`.
+
+#### `randomLong`
+```fly
+public long randomLong(const long a, const long b)
+```
+A random value in `[a, b]`, both included, every value equally likely; `a` when
+`a > b`. Any range works, `randomLong(-9223372036854775807 - 1, 9223372036854775807)`
+included.
+
+#### `equalsConstantTime`
+```fly
+public bool equalsConstantTime(const string a, const string b)
+```
+`true` when `a` and `b` hold the same bytes. The time it takes depends on the
+length alone, not on where the first difference is: use it for MACs, tokens and
+password hashes. `str.equals` stops at the first difference, and an attacker who
+times it can guess a secret one byte at a time. Strings of different lengths are
+unequal at once: the length is not the secret.
+
+```fly
+import fly.codec
+import fly.crypto
+
+string token = codec.base64UrlEncode(crypto.randomBytes(32))   // 256 bits
+long die = crypto.randomLong(1, 6)
+```
 
 ---
 

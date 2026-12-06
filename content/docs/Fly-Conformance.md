@@ -400,7 +400,7 @@ class).
 | An object deleted through a base class or interface reference | Defined **from 0.16.0**: destroyed as the class it was created with — that class's destructor and then its bases' run. In 0.15.x only the fields of the reference's type were released: those of the subclass leaked, and a `free()` declared only by the subclass did not run. |
 | An object created by a dynamic library (`--lib-dyn`) and deleted by the program that links it | **Works from 0.16.0**: both take the runtime from one shared library, `fly_runtime` (`.dll`, `.so`, `.dylib`), linked next to them; an object nobody deletes is in the report at the end of `main`. Up to 0.15.x each had its own copy of the runtime: on Windows the `delete` corrupted the heap (`0xC0000374`) and the library's objects were not reported; Linux worked because the loader bound both to one copy. |
 | A number stored into a `bool` (`bool b = 4`, `return n` from a `bool` function, `(bool)4`) | **Becomes `n != 0` from 0.16.0** (`true` for `4`). Up to 0.15.x (the v0.15.2 seed included) it kept the lowest bit only: `4`, `256` and `(bool)4` were `false`, and a `string` or an object stored into a `bool` compiled. |
-| A `string` | Released automatically at scope exit and on reassignment. From 0.16.0 the same in a field, an array element and a struct member: a store copies it, an assignment frees the old buffer, the container frees it when it goes (`delete`, the array's last reference, the struct's scope). Up to 0.15.x only a local's was freed. |
+| A `string` | Shared by reference count: a store takes a reference to the same buffer, scope exit and reassignment give it back, the last one frees the buffer; a literal is never freed (its count is immortal). The same in a field, an array element and a struct member (from 0.16.0): the container gives its references back when it goes (`delete`, the array's last reference, the struct's scope). Up to 0.16.0 a store copied the bytes into a buffer of its own; up to 0.15.x only a local's was freed. |
 | A `struct` | Stack storage, released at scope exit, with the strings and arrays of its members (from 0.16.0). A copy (assignment, element, field, literal) duplicates them member by member. Up to 0.15.x a copy shared them with its source and none was freed. |
 | `delete` of an object with `string`, array or `struct` fields | **Releases them from 0.16.0**, after the destructor (the objects its fields refer to stay). Up to 0.15.x they were never released: 2,000,000 objects with one `string` field, created and deleted, reached 59 MB against 4 MB from 0.16.0. |
 
@@ -549,7 +549,13 @@ Consequences worth keeping in mind:
   `314` (`json.parseDepth` takes another limit). Up to 0.15.x it had no limit and
   a deeply nested document overflowed the stack.
 - `fly.math` random functions are a fast statistical generator
-  (xoshiro256**), **not** a cryptographic one. The library has no CSPRNG.
+  (xoshiro256**), **not** a cryptographic one. For secrets use `fly.crypto`
+  (on `release/0.17.X`, fly-lang/fly#216): `randomBytes` and `randomLong` draw
+  from the system's generator (`getrandom`, `getentropy`, `RtlGenRandom`), and a
+  system that gives none stops the program instead of falling back to weaker
+  bytes; `equalsConstantTime` compares secrets in a time that does not depend on
+  their content. `fly.hash` has SHA-256, SHA-512 and HMAC over both. Up to 0.16.0
+  the library had no CSPRNG, no SHA-512, no HMAC and no constant-time comparison.
 - `fly.net` addresses are IPv4 only.
 - `fly.sync` threads are detached; there is no `join`. Containers are not
   thread-safe.

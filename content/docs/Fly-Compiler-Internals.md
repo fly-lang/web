@@ -1926,6 +1926,19 @@ archive's `done` and calls the archive's entry. What the static fields hold is
 handed to the object heap before it counts the objects not deleted
 (`CodeGenClass.staticRootsFn`, `CodeGenModule.staticMarkFn`).
 
+A static field of a generic class is one variable for the generic class, not
+one per instantiation (after 0.16.0, fly-lang/fly#366). It is named after the
+generic class (`<ns>.<Class>.static.<field>`, no type arguments) and is
+defined, with the generic class's `staticinit` state and routines when an
+initializer is not a constant, by the object that compiles the generic class
+from source, even when nothing there uses it (`CodeGenClass.emitGenericStatics`).
+An instantiation has no static variable of its own: an access through it, by
+the class name or bare inside the class, reaches the generic class's field
+(`CodeGenClass.staticOwner`). A generic class travels whole in its header, its
+static initializers included: the reader resolves them, so it knows a constant
+from an initializer that runs on first use, and declares the variables without
+defining them.
+
 The methods a header lists are exactly the ones with a slot of the class's
 method table, in the same order (from 0.16.0): a method takes a slot unless it
 is a constructor or `private`, and those two are called directly

@@ -1813,6 +1813,24 @@ void main() {
 
 `Wrapper<string>` and `Wrapper<int>` are entirely separate types: the compiler emits a distinct LLVM struct and a distinct set of methods for each instantiation.
 
+**Static fields are one per generic class.** A `static` field of a generic class is a single variable shared by all its instantiations, named through the generic class (`Tally.made`), or bare inside it. Its initializer runs once, the first time any instantiation uses it (see Field initializers in [§6.4](#6-4-class-members)). Because the field is shared, its type cannot name a type parameter: `static T last` is an error (`a static field of a generic class is one for all its instances: its type cannot name 'T'`).
+
+```fly
+class Tally<T> {
+    static int made = 0
+
+    Tally(const T v) {
+        Tally.made = Tally.made + 1
+    }
+}
+
+Tally<int> a = new Tally<int>(1)
+Tally<string> b = new Tally<string>("x")
+// Tally.made == 2
+```
+
+The variable lives where the generic class is defined. A program that instantiates the generic class of a library, through `-L` from a static or a dynamic library, counts in the library's variable, and an initializer that is not a constant runs in the library. Up to 0.16.0 such a program did not link (`duplicate symbol` or `undefined symbol`), an initializer that is not a constant did not link even in a single program, and a static field whose type named `T` was accepted, with every instantiation writing its own type into the same variable (fly-lang/fly#366).
+
 #### 6.7.3 Generic Functions
 
 Functions can also declare type parameters, placed between the function name and the parameter list.

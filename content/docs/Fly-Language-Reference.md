@@ -517,6 +517,26 @@ MyClass obj = null
 Type instance = null
 ```
 
+A method call or a field access on a `null` reference stops the program, in every
+build (from 0.15.0):
+
+```fly
+Box b = null
+int n = b.size()     // error 134: null reference: calling 'size' on a null 'Box' at main.fly:2:5
+```
+
+The exit code is 134. It is not a failure: a `handle` cannot catch it, and the
+end-of-`main` release of the objects not deleted does not run. Access through `this`
+is not checked, since the caller already checked it.
+
+The check is a compare and a branch before the access. After 0.16.0 the message is
+shared: every check calls one routine with the text, the file, the line and the
+column, and each module keeps a file name only once. A compiler binary is about 8%
+smaller. Catching a null with the processor's memory fault instead of the compare
+was evaluated and not adopted: Windows object files cannot carry it, the program
+would have to install a handler for invalid memory accesses, and the gain over the
+shared message is small (fly-lang/fly#318).
+
 #### 4.2.3 Array Initialization
 
 ```fly

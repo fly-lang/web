@@ -19,11 +19,19 @@ enclosing folder, so unpack it into a directory of its own.
 | `lib/` | the runtime, the standard library and its headers |
 
 Built from `release/0.17.X`, the compiler is a dynamic library, `fly_compiler`, which
-`fly` and `fly-lsp` load at start-up, with the shared runtime `fly_runtime`. On Windows
-both are in `bin/`, next to `fly.exe` (`fly_compiler.dll`, `fly_runtime.dll`). On Linux
+`fly` and `fly-lsp` load at start-up, with the shared runtime `fly_runtime`. On Linux
 and macOS they are in `lib/` (`fly_compiler.so`, `libfly_runtime.so`; `.dylib` on macOS).
-Keep the archive's layout as it is: `fly` finds them there by itself, with nothing to
-add to `PATH` or to the loader path.
+
+Built from `release/0.17.X`, the Windows archive has **no `bin/`**: `fly.exe`, `fly-lsp.exe`,
+`fly-registry.exe`, the linker, `lldb` and every DLL they load (`fly_compiler.dll`,
+`fly_runtime.dll`, `LLVM-C.dll`, `liblldb.dll`) sit at its root, next to `lib\` and
+`mingw\` (the UCRT sysroot programs are linked against). The folder you unpack it into is
+the one that goes on `PATH`. Windows loads a DLL from the directory of the program, and
+nothing installs Fly into a shared prefix there, so a `bin\` level would add nothing.
+
+Keep the archive's layout as it is: `fly` finds its libraries by itself (`lib/` next to
+it, else next to its `bin/`), with nothing to add to `PATH` or to the loader path but
+the directory of `fly`.
 
 The commands below install Fly in `~/fly` (`%USERPROFILE%\fly` on Windows). For another version, change `VERSION`.
 
@@ -59,14 +67,16 @@ fly --version
 
 ### Windows (x64, PowerShell)
 
-No Visual Studio is needed to use Fly.
+No Visual Studio is needed to use Fly. The commands work for both layouts: `fly.exe` in
+`bin\` (releases up to 0.16.0) or at the root of the archive (built from `release/0.17.X`).
 
 ```powershell
 $VERSION = "{{ config.extra.docs.latest }}"
 Expand-Archive "fly-$VERSION-win-x64.zip" -DestinationPath "$HOME\fly"
+$flyDir = if (Test-Path "$HOME\fly\bin\fly.exe") { "$HOME\fly\bin" } else { "$HOME\fly" }
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-[Environment]::SetEnvironmentVariable("Path", "$HOME\fly\bin;$userPath", "User")
-$env:Path = "$HOME\fly\bin;$env:Path"
+[Environment]::SetEnvironmentVariable("Path", "$flyDir;$userPath", "User")
+$env:Path = "$flyDir;$env:Path"
 fly --version
 ```
 

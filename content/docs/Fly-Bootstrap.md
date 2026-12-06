@@ -122,8 +122,11 @@ next to its own directory, so the seed run as `fly0` reads
 `.fly/bootstrap/stage1/lib`, the output directory, where each target finds the
 headers of the ones before it, and never its own standard library, whose
 headers would clash with the tree's. Each target lands where its `dir` says
-(`bin/`, `lib/`, `lib/compiler`), as at stage 2. Building Fly writes nothing
-outside `.fly/` (from 0.16.0; up to 0.15.x the bootstrap wrote `build/`).
+(`bin/`, `lib/`, `lib/compiler`), as at stage 2. On Windows, built from
+`release/0.17.X`, the programs and their DLLs land in the stage's top directory
+instead of `bin/`, the layout of a Windows release (fly-lang/fly#365): only
+`fly0` stays in `bin/`. Building Fly writes nothing outside `.fly/` (from
+0.16.0; up to 0.15.x the bootstrap wrote `build/`).
 
 1. **runtime** — target `runtime-<os>`: `runtime/lib/Runtime<Platform>.fly`
    into `fly_runtime_lib`, then `tls-stub` and the real TLS backend
@@ -133,12 +136,14 @@ outside `.fly/` (from 0.16.0; up to 0.15.x the bootstrap wrote `build/`).
 3. **compiler** — package `compiler/`, target `compiler`: the compiler
    (`compiler/lib`) as the dynamic library `fly_compiler`, linked with LLVM,
    into `lib/compiler` with its headers; then the copy target that puts it where
-   `fly` finds it at run time (`bin/` on Windows, `lib/` with the shared runtime
-   on Linux and macOS).
-4. **fly** — package `driver/`, target `fly`: the driver (`driver/lib`, whose
-   `Driver.fly` holds the only `main()`) linked with the compiler library into
-   `.fly/bootstrap/stage1/bin/fly`. It does not name LLVM: the library carries
-   it.
+   `fly` finds it at run time (next to `fly.exe` on Windows, `lib/` with the
+   shared runtime on Linux and macOS).
+4. **fly** — package `driver/`, target `fly-<os>` (`fly` on `release/0.16.X`;
+   one target per system, each naming its program `fly`): the driver
+   (`driver/lib`, whose `Driver.fly` holds the only `main()`) linked with the
+   compiler library into `.fly/bootstrap/stage1/bin/fly`
+   (`.fly\bootstrap\stage1\fly.exe` on Windows). It does not name LLVM: the
+   library carries it.
 5. **LLVM pieces** — the copy targets of `Manifest.fly`: on Linux always the
    compiler-rt builtins and, with `FLY_BUNDLE_LLVM=1`, the LLVM shared
    library, the linker and `lldb` (`llvm-windows` on Windows).
@@ -190,8 +195,10 @@ fly-lang/fly#297). Stage 1 builds the root's targets one by one with
 `--target`, which names no package: the seed never reads `Workspace.fly`.
 The root build also copies the LLVM pieces stage
 0 downloaded (the LLVM shared library, `ld.lld`, `lldb`, the compiler-rt
-builtins, on Windows the mingw sysroot), laid out as `bin/` and `lib/`.
-`.fly/bootstrap/stage2/{bin,lib}` is exactly what a release packages, `lib/compiler`
+builtins, on Windows the mingw sysroot), laid out as a release: `bin/` and
+`lib/` on Linux and macOS; on Windows, built from `release/0.17.X`, the programs
+and their DLLs in the top directory next to `lib/` and `mingw/`
+(fly-lang/fly#365). That is exactly what a release packages, `lib/compiler`
 (the compiler library's build directory, with its headers) left out. Both `dist` profiles optimize at `-O2` (from 0.16.0). The profile is
 `dist-debug` when the build embeds DWARF (CI on every push), `dist` for a
 release; its prefix map writes the repository, the `lib/` of the compiling
@@ -203,7 +210,7 @@ guards follow (below).
 
 ### Stage 3 — the fixpoint
 
-`.fly/bootstrap/stage2/bin/fly` builds the compiler library and the `fly` program once
+`.fly/bootstrap/stage2/bin/fly` (`.fly\bootstrap\stage2\fly.exe` on Windows) builds the compiler library and the `fly` program once
 more, with the same profile, into `.fly/bootstrap/stage3` (whose `lib/` starts as a copy
 of stage 2's), from the `compiler/` and `driver/` packages. The objects of the library
 (`fly_compiler.o`) and of the driver (`fly.o`) must be byte-identical to the
@@ -335,7 +342,8 @@ per-artifact build script: a single target is `fly build --target <name>`.
   llvm/            fork LLVM (stage 0)
   stage0/          the seed: bin/fly + lib/
   stage1/          bin/fly0 (the seed, hard-linked), bin/fly, lib/, lib/compiler/, .state/ (build state)
-  stage2/          bin/, lib/   ← the release; obj/ (the objects stage 3 compares), .state/ (build state)
+  stage2/          bin/, lib/   ← the release (Windows: fly.exe and the DLLs, lib/, mingw/);
+                   obj/ (the objects stage 3 compares), .state/ (build state)
   stage3/          the compiler library and fly again, built by stage 2
   test/            suite binaries and probe output
 ```
@@ -345,9 +353,10 @@ repository writes in `.fly/<profile>` (the repository is a Fly project too), so
 nothing else is written in the checkout and `.gitignore` names `.fly/` alone for
 it (from 0.16.0; up to 0.15.x this was `build/`).
 
-A `fly` binary finds its libraries at `<exe>/../lib`. That is why stage 1 hard
-links the seed as `.fly/bootstrap/stage1/bin/fly0`: the seed then picks up
-`.fly/bootstrap/stage1/lib` rather than its own.
+A `fly` binary finds its libraries at `<exe>/../lib`; built from
+`release/0.17.X`, at `<exe>/lib` first, then `<exe>/../lib` (fly-lang/fly#365).
+That is why stage 1 hard links the seed as `.fly/bootstrap/stage1/bin/fly0`:
+the seed then picks up `.fly/bootstrap/stage1/lib` rather than its own.
 
 ---
 

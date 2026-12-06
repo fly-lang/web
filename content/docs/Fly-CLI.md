@@ -198,7 +198,7 @@ shipped artifact.
 | `--src-dir <dir>` | source root for discovery and import resolution (default: `.`). **Repeatable** — the first is the discovery root, all of them resolve imports. Each must be a directory that exists (from 0.16.0) |
 | `--entry <file>` | the file declaring `main()`, instead of discovering it; with `--test`/`--suite`, the one suite file to build |
 | `-L <dir>` | package dir: its `.fly.h` headers resolve imports, its `.a`/`.lib` archives and its dynamic libraries (`.so`, `.dylib` or `.dll`, the target system's) are linked; where the directory holds an archive and a dynamic library of one name, the archive is linked. **Repeatable** — one per library directory: every directory resolves imports and is linked, in the order given (up to 0.15.2 only the last one was read, and no dynamic library was linked). Each must be a directory that exists (from 0.16.0) |
-| `--runtime-lib-dir <dir>` | dir holding `fly_std_lib.a` / `fly_runtime_lib.a` (default: `<exe>/../lib`) |
+| `--runtime-lib-dir <dir>` | dir holding `fly_std_lib.a` / `fly_runtime_lib.a` (default: `<exe>/../lib`). Built from `release/0.17.X` the default is the `lib/` of the installation `fly` belongs to, `<exe>/lib` (a Windows release) then `<exe>/../lib` (Linux and macOS); when neither exists, this directory also holds the standard library's headers (fly-lang/fly#365) |
 | `--mingw-sysroot <dir>` | mingw/UCRT sysroot for Windows linking (default: `<exe>/mingw`) |
 | `--llvm-lib-dir <dir>` | dir holding `LLVM-20.lib` for programs using the LLVM-C API (default: `<exe>/llvm/lib`) |
 | `--link-lib <name>` | link a native library (`-lname`) |
@@ -584,7 +584,8 @@ In `libDirs`, `flags`, `copy`, `rpaths` and a profile's `debugPrefixMap`,
 target finds the libraries an earlier one put there. **`@root`** is the package
 root (the directory `fly build` runs in) and **`@fly`** the installation of the
 `fly` that compiles (the directory above its `bin/`, so `@fly/lib` is where it
-reads the standard library's headers).
+reads the standard library's headers; on Windows, built from `release/0.17.X`,
+the directory of `fly.exe` itself, which holds `lib/`).
 
 | Profile field | Type | Meaning |
 |---|---|---|
@@ -623,7 +624,11 @@ runtime, TLS archives, standard library and compiler,
 laid out as a release: `bin/` with the executables, the
 linker, the debugger and (on Windows) the mingw sysroot, `lib/` with the
 archives, their headers and the LLVM shared libraries, copied from the LLVM the
-bootstrap downloads. From 0.16.0 the two tools are packages of their own inside
+bootstrap downloads. On `release/0.17.X` a Windows build has no `bin/`: the
+executables, the linker, the debugger and every DLL they load sit in the top
+directory, next to `lib/` and `mingw/` (fly-lang/fly#365); its manifests give
+each program one target per system (`fly-windows`, `fly-linux`, `fly-macos`),
+each naming its program `fly` with `artifact`. From 0.16.0 the two tools are packages of their own inside
 the repository - `tools/lsp` and `tools/registry`, each with its `Manifest.fly` -
 built after the root into the same output directory: on `release/0.16.X` by the
 same command run in each tool's directory, on `release/0.17.X` by the same
@@ -635,12 +640,12 @@ reads unless it names it, and which a release leaves out). On `release/0.17.X`
 (fly-lang/fly#354) the compiler and the driver are packages of the workspace
 too, `compiler/` and `driver/`, built after the root and before the tools: the
 compiler is the dynamic library `fly_compiler`, linked with LLVM, built into
-`lib/compiler` with its headers and copied where the programs load it (`bin/`
-on Windows, `lib/` with the shared runtime on Linux and macOS); `fly` and
+`lib/compiler` with its headers and copied where the programs load it (next to
+`fly.exe` on Windows, `lib/` with the shared runtime on Linux and macOS); `fly` and
 `fly-lsp` link it through `lib/compiler` and never name LLVM. A `-L` directory
 that holds the standard library's archive is the toolchain's own `lib/`: none
-of its dynamic libraries is linked by being there. The executables find `lib/` through `$ORIGIN/../lib`, so
-the result is a toolchain of its own. From 0.16 that is how Fly is built: stage 2
+of its dynamic libraries is linked by being there. The executables find `lib/` through `$ORIGIN/../lib`
+(on Windows the DLLs sit next to them), so the result is a toolchain of its own. From 0.16 that is how Fly is built: stage 2
 of the bootstrap is `fly build --profile dist --out-dir .fly/bootstrap/stage2` and stage 3
 the compiler once more with the result, compared byte for byte; the CI checks at
 every build (`test_fly_build`) that the stage-2 `fly` starts and compiles a
@@ -1068,6 +1073,12 @@ your editor's Fly client at the binary:
 <install>/bin/fly-lsp
 ```
 
+Built from `release/0.17.X` it takes one option, `--lib-dir <dir>`: the `lib/`
+of a Fly installation, read only when `fly-lsp` finds none of its own
+(`<exe>/lib`, then `<exe>/../lib`, fly-lang/fly#365); the VS Code extension
+passes its `fly.libPath` setting there. On Windows it is then
+`<install>\fly-lsp.exe`, in the installation's top directory.
+
 Diagnostics come from the real compiler pipeline — the same parser and semantic
 analysis `fly` itself runs — so what the editor underlines is what the build
 will report.
@@ -1204,9 +1215,10 @@ Storage layout is one directory per package:
 
 The LLDB driver from the project's own LLVM build, shipped under its original
 name next to `fly` — fully **self-contained**: no Python, no libedit, no
-curses, no system LLDB. On Windows `liblldb.dll` sits beside it; on Linux
-`liblldb` lives in `lib/` and `lldb-server` (which lldb launches local
-processes through) in `bin/`.
+curses, no system LLDB. On Windows `liblldb.dll` sits beside it (built from
+`release/0.17.X`, all of them in the installation's top directory:
+`<install>\lldb.exe`, fly-lang/fly#365); on Linux `liblldb` lives in `lib/` and
+`lldb-server` (which lldb launches local processes through) in `bin/`.
 
 ```sh
 <install>/bin/lldb ./myprog

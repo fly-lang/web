@@ -1956,6 +1956,35 @@ A header does not describe a class's memory layout. Two compilers that lay out a
 class differently can therefore disagree across a header; this is why the
 bootstrap ships a guard for exactly that boundary (`test_abi`).
 
+**The header's first line is `// fly-abi 2`** (`HeaderGen.abiMark`): the layout of
+the values its declarations pass. Version 2 is the reference-counted string
+(fly-lang/fly#319, below). `Frontend.loadHeadersFromDir` refuses a header it uses
+that lacks the line and names `string` (`HeaderGen.olderAbi`): a library compiled
+by 0.16.0 or earlier hands out buffers with no count in front. The headers of
+`fly.runtime` and `fly.llvm` are exempt (`HeaderGen.abiExempt`): the runtime only
+reads a string's bytes, and at stage 1 it is always the seed's. `test_abi` builds its library
+with the seed, so its probe passes no string across.
+
+#### Strings by reference count
+
+A `%string` is `{ ptr, i32 len }` and `ptr` points at the bytes of a buffer laid
+out as `[i64 count | bytes]`, the layout of an array's buffer. The code generator
+keeps the rule of 0.16.0 — every slot that holds a string owns it — and changes
+what owning means: a store **retains** (`CodeGenModule.emitStrRetain`: null test,
+`count + 1`), an overwrite, the end of a scope and the release of a container
+**release** (`emitStrRelease`: a call to the runtime's `str_release` — null test,
+`count - 1`, `free(ptr - 8)` at zero — where 0.16.0 called `free`; inline, it grew
+`fly` by half), and
+a buffer is made by `emitStrAlloc` (count 1): the concatenation and `strMake`,
+which copies the block it is given and frees it (fly-lang/fly#368 removes the
+copy). A literal is a private writable global `{ i64 2^62, [N+1 x i8] }`
+(`CodeGenLLVM.flyStringBytes`, `CodeGenModule.constStr`): retains and releases of
+a literal never bring its count near zero, so they need no test; a retain or a
+release whose operand is a constant is not emitted. The count is not atomic, as
+an array's (fly-lang/fly#208). An owned temporary (a call result, a concatenation)
+holds the one reference its slot takes, so a store moves it. The error's message
+stays a NUL-terminated C copy, apart from the string ABI.
+
 ### 19.3 The linker: LLD as a subprocess
 
 The self-host does not link in process. It builds an argument list and runs the

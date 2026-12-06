@@ -705,7 +705,7 @@ function it is an error.
 
 A function hands a value back with `return expr`. The caller receives it as if the function returned by value — but the compiler generates a hidden by-reference output parameter, writes the value into it and then returns, so **the result is never copied out of the callee's frame**.
 
-That is a statement about the calling convention, not a promise that returning is free. `return expr` is lowered to an ordinary assignment into that hidden slot and obeys the ownership rules of [6.6](#6-6-allocation-and-lifetime): returning a *borrowed* string — a parameter or a field — clones its buffer, which is exactly what makes every call result independently owned; returning an array transfers ownership without copying a single element.
+That is a statement about the calling convention, not a promise that returning is free. `return expr` is lowered to an ordinary assignment into that hidden slot and obeys the ownership rules of [6.6](#6-6-allocation-and-lifetime): returning a *borrowed* string — a parameter or a field — takes one more reference to its buffer, never a copy of the bytes; returning an array likewise transfers a reference without copying a single element.
 
 ```fly
 // Looks like return-by-value to the caller…
@@ -1513,39 +1513,60 @@ main.fly:8:13: error: 'new unique' was removed from the language: create the obj
 
 > **A `new` requires `delete`.** From 0.16.0 an object belongs to the program until a `delete` releases it: leaving the scope of the variable that holds it releases nothing, and an object that is never deleted is reported at the end of `main` (see below). In 0.15.x a local initialized directly with `new` that had not escaped (passed to a call or assigned elsewhere) was still released at the end of its scope — only the object, not what its `free()` would release. Up to 0.14.x there was no `delete`: classes exposed `free()` and the caller invoked it.
 
-#### Strings: managed automatically
+#### Strings: shared by reference count, freed automatically
 
-`string` values are heap-backed but managed for you. A non-`const` `string` variable with an initializer owns its buffer: the compiler frees it at scope exit, and **reassigning** the variable frees the previous buffer before storing the new one. `const` strings and uninitialized strings point at static/null data and are never freed.
+`string` values are heap-backed but managed for you. A string's buffer carries an 8-byte **reference count** before its bytes, as an array's does; the value itself stays `{ptr, len}`, with `ptr` at the bytes:
+
+```
+value:   { ptr ──┐ , len = 4 }
+                 ▼
+buffer:  [ count, 8 bytes ][ c i a o ]
+```
+
+Storing a string somewhere takes **one more reference** to its buffer; the end of a scope, an overwrite and the release of the container that held it give one back; the last one frees the buffer. The bytes are never copied: an assignment costs an increment and a decrement, whatever the length.
 
 ```fly
 void demo() {
-    string s = str.toUpper("hello")  // owns a heap buffer
-    s = str.toLower("WORLD")         // old buffer freed automatically before reassignment
-}   // ← final buffer freed automatically at scope exit
+    string s = str.toUpper("hello")  // a fresh buffer, count 1
+    string t = s                     // the same buffer, count 2
+    s = str.toLower("WORLD")         // s gives its reference back (count 1) and takes the new buffer
+}   // ← t gives back the last reference: "HELLO" is freed; then "world"
 ```
 
-**Every slot that holds a string owns it** (from 0.16.0): a local, a field, an element of an array, a member of a struct. A store copies the string into the slot, an assignment frees the buffer it replaces, and the container frees what it holds when it goes — an object at its `delete`, an array with its last reference, a struct at the end of its scope. Up to 0.15.x only locals did: a field or an element was never freed (a `string` field leaked at every `delete`) and an element kept the very buffer it was given.
+**Strings never change in place.** Every operation that produces a string — a concatenation, `+=`, a function of `fly.str` — builds a new buffer, so sharing is never seen:
 
-**The rule that makes this work.** Everything above follows from one invariant: *every owned string slot holds a buffer that nothing else owns*. That is what lets the compiler free at scope exit unconditionally, with no escape analysis and no reference counting. Storing into an owned slot therefore takes one of three forms, chosen by what the right-hand side is:
+```fly
+string a = "ciao"
+string b = a      // a and b share one buffer
+b = b + "!"       // b gets a new buffer: b == "ciao!", a == "ciao"
+```
+
+**Every slot that holds a string holds a reference** (from 0.16.0 for fields, elements and members): a local, a field, an element of an array, a member of a struct, an element of a `fly.data` container. An assignment gives back the reference it replaces, and the container gives back what it holds when it goes — an object at its `delete`, an array with its last reference, a struct at the end of its scope. Up to 0.15.x only locals did: a field or an element was never freed (a `string` field leaked at every `delete`).
+
+Storing into a slot takes one of three forms, chosen by what the right-hand side is:
 
 | Right-hand side | What is stored | Why |
 |---|---|---|
-| a string **literal** | a fresh heap **copy** of the constant | the constant lives in static memory and must never be freed |
-| a string **lvalue** — variable, parameter, field, member, **array element** | a **deep clone** of its buffer | the original still owns its buffer; sharing it would free it twice |
-| a **fresh producer** — a call result, a concatenation | the buffer as-is, **moved** | it is already unique and unowned, so copying it would be waste |
+| a string **literal** | the literal itself | a literal lives in static memory with an **immortal** count (2^62): references taken and given back never bring it near zero, so it is never freed |
+| a string **lvalue** — variable, parameter, field, member, **array element** | one more **reference** to its buffer | the original keeps its own reference |
+| a **fresh producer** — a call result, a concatenation | the buffer as-is, **moved** | it already holds the one reference the slot needs |
 
 ```fly
 void demo(const string param) {
-    string a = "hello"        // copy of the constant
-    string b = a              // deep clone — a and b own different buffers
-    string c = param          // deep clone — the caller still owns param's buffer
-    string d = a + b          // moved — the concatenation's buffer was already fresh
-}   // ← a, b, c and d each free their own buffer
+    string a = "hello"        // the literal: no allocation
+    string b = a + "!"        // moved — a fresh buffer, count 1
+    string c = b              // b's buffer, count 2
+    string d = param          // param's buffer, one more reference: the caller still holds its own
+}   // ← d, c and b give their references back; b's buffer is freed with the last
 ```
 
-The empty string is the one case that goes the other way: it owns no heap at all, so cloning it allocates nothing and freeing it is a no-op.
+The empty string `{null, 0}` owns nothing: taking or giving back a reference to it does nothing.
 
-Because `return <lvalue>` is lowered to that same assignment, a function that returns a *borrowed* string — a parameter or a field — returns a **clone**. That is what makes every call result a fresh buffer, and why the third row above is safe.
+The count is not atomic: a string shared between threads is not safe, as an array is not (fly-lang/fly#208). **Up to 0.16.0** every store copied the bytes into a buffer of the slot's own (about 40 ns for a 40-byte string) and a literal was copied too.
+
+Because `return <lvalue>` is lowered to that same assignment, a function that returns a *borrowed* string — a parameter or a field — returns one more reference to it, never a copy.
+
+**Libraries.** A library header (`.fly.h`) starts with the line `// fly-abi 2`: its strings carry the count. A header without that line that passes strings was written by 0.16.0 or earlier, whose strings have no count: it is refused (`… was written by an older Fly, whose strings have another layout: rebuild the library`).
 
 #### Arrays: reference-counted, freed automatically
 
@@ -1696,11 +1717,11 @@ same recursion overflowed there about eight times sooner than on Linux and macOS
 |---|---|---|
 | `struct S = new S()` | stack (alloca) | automatic at scope exit |
 | `class C = new C()` | heap (the object heap) | `delete x` (runs the destructor, releases, sets `x` to null); never deleted, it is reported and released at the end of `main` |
-| `string s = …` (non-const, initialized) | heap | automatic at scope exit; reassignment frees the old buffer |
+| `string s = …` (non-const, initialized) | heap, `[count \| bytes]` (a literal: static) | a reference: given back at scope exit and on reassignment; the last one frees the buffer |
 | `const string s = …` | static/null | nothing to free |
 | `int[] xs = …` / `int[3] xs` | heap, `[refcount \| elements]` | reference counted: released at scope exit, freed when the last owner goes |
-| an array's **elements** | strings and arrays: their own copy / reference; objects: wherever they came from | the array releases the strings, arrays and struct members it holds with its last reference; each object is freed by whoever is responsible for it |
-| a field or struct member of type `string`, array or `struct` | its own copy / reference | the container: an assignment releases the old value, `delete` (or the end of a struct's scope) releases the rest |
+| an array's **elements** | strings and arrays: a reference of their own; objects: wherever they came from | the array releases the strings, arrays and struct members it holds with its last reference; each object is freed by whoever is responsible for it |
+| a field or struct member of type `string`, array or `struct` | a reference of its own (string, array) / its own copy (struct) | the container: an assignment releases the old value, `delete` (or the end of a struct's scope) releases the rest |
 | `C[3] cells` (array of classes) | heap buffer + one `new C()` per index | the buffer automatically; the **instances** by the class convention |
 
 #### Objects never deleted: the report at the end of `main`
@@ -2039,7 +2060,7 @@ void demo() {
 
 A caught failure leaves the array — and every other local — untouched and still usable: control resumes in the same scope, so nothing is released early.
 
-What the subscript yields depends on the element type, and follows the ownership rules of §6.6: a **number** is a value, a **class** element is the instance itself (a reference), a **struct** element is copied by value, and a **string** element is a borrow that is cloned when it is bound to an owned slot.
+What the subscript yields depends on the element type, and follows the ownership rules of §6.6: a **number** is a value, a **class** element is the instance itself (a reference), a **struct** element is copied by value, and a **string** element is a borrow that takes a reference of its own when it is bound to a slot.
 
 > **Note.** Chaining a subscript directly into a member access — `cells[0].set(7)` — is accepted by the self-host compiler but **not** by the reference, whose subscript does not chain. For code that must build with either, bind the element first: `Cell c = cells[0]` then `c.set(7)`.
 

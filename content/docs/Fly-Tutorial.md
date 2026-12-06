@@ -427,7 +427,7 @@ arguments belong to generic **classes**: `new Box<int>(42)`.
 ## Collections
 
 `fly.data` provides `List`, `Stack`, `Queue`, `Deque`, `Set`, `Map` and `Tree`,
-all generic. Owned values such as strings are copied in and released by the
+all generic. Owned values such as strings are shared in (one more reference) and released by the
 container.
 
 ```fly

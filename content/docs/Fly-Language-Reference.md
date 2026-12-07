@@ -1533,7 +1533,7 @@ void demo() {
 }   // ← t gives back the last reference: "HELLO" is freed; then "world"
 ```
 
-**Strings never change in place.** Every operation that produces a string — a concatenation, `+=`, a function of `fly.str` — builds a new buffer, so sharing is never seen:
+**Strings never change in place where anyone can see it.** Every operation that produces a string — a concatenation, `+=`, a function of `fly.str` — gives a string of its own, so sharing is never seen. When the left side of an append holds the only reference to its buffer — `s += t` or `s = s + t` on a local, a field or an element, and the intermediate results of `a + b + c` — the buffer grows in place instead of being copied (from 0.18.0, fly-lang/fly#369): a loop of `s += "x"` costs one `realloc` per round, not a copy of the whole string. When the buffer is shared, the append copies, and the other holders keep the old value:
 
 ```fly
 string a = "ciao"
@@ -1550,6 +1550,7 @@ Storing into a slot takes one of three forms, chosen by what the right-hand side
 | a string **literal** | the literal itself | a literal lives in static memory with an **immortal** count (2^62): references taken and given back never bring it near zero, so it is never freed |
 | a string **lvalue** — variable, parameter, field, member, **array element** | one more **reference** to its buffer | the original keeps its own reference |
 | a **fresh producer** — a call result, a concatenation | the buffer as-is, **moved** | it already holds the one reference the slot needs |
+| `return x` of one local string or array | the local's own reference, **moved** (from 0.18.0) | nothing else holds it after the return: no reference taken and given back |
 
 ```fly
 void demo(const string param) {

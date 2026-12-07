@@ -1990,7 +1990,7 @@ what owning means: a store **retains** (`CodeGenModule.emitStrRetain`: null test
 **release** (`emitStrRelease`: a call to the runtime's `str_release` — null test,
 `count - 1`, `free(ptr - 8)` at zero — where 0.16.0 called `free`; inline, it grew
 `fly` by half), and
-a buffer is made by `emitStrAlloc` (count 1) for a concatenation. The standard
+a buffer is made by `emitStrAlloc` (count 1) where the compiler builds one inline. The standard
 library builds its strings in a buffer of the runtime's `str_alloc` — the bytes
 after a count of 1 — and `strMake` takes that buffer as it is, without a copy
 (fly-lang/fly#368). The runtime and the std are compiled by two compilers in the
@@ -2005,7 +2005,7 @@ a doubling builder) is cut to the string's length with `str_realloc` first. A li
 a literal never bring its count near zero, so they need no test; a retain or a
 release whose operand is a constant is not emitted. The count is not atomic, as
 an array's (fly-lang/fly#208). An owned temporary (a call result, a concatenation)
-holds the one reference its slot takes, so a store moves it. The error's message
+holds the one reference its slot takes, so a store moves it; so does the local of a one-value `return x` (the resolver marks the slot assignment `SemaBinary.isReturnMove`, and the return's cleanup skips the local: `CodeGenExpr.movedVar`). A concatenation is one call to the runtime (fly-lang/fly#369): `str_concat` copies both operands into a new buffer, or shares one side when the other is empty; `str_append` takes over the reference of its left operand — the slot's own value for `s += t` and `s = s + t` on a local (`CodeGenExprOps.selfAppendTail`), an owned temporary for `a + b + c` — and grows the buffer with `realloc` when its count is 1, copying and giving the reference back otherwise (`s += s` reads its bytes from the moved buffer). Their bodies use raw pointers, so the seed compiles them unchanged at stage 1. The error's message
 stays a NUL-terminated C copy, apart from the string ABI.
 
 ### 19.3 The linker: LLD as a subprocess

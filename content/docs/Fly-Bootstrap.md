@@ -30,7 +30,8 @@ branch, so the whole chain can be rebuilt from sources in order:
 | 0.14.x | `release/0.14.X` | 0.13.19, the C++ reference (`release/0.13.X`) | C++ |
 | 0.15.x | `release/0.15.X` | 0.14.9, the last 0.14.x release | Fly |
 | 0.16.x | `release/0.16.X` | 0.15.2 | Fly |
-| 0.17.x | `release/0.17.X` | **0.16.0** | Fly |
+| 0.17.x | `release/0.17.X` | 0.16.0 | Fly |
+| 0.18.x | `release/0.18.X` | **0.17.0** | Fly |
 
 From 0.15 the seed is the previous **self-host** release: the C++ compiler is
 frozen at 0.13.19 and only starts the chain from scratch (0.13.19 builds 0.14.x,
@@ -45,14 +46,16 @@ and no test runner: it exists to turn the 0.14.x sources into a first working
 > the pinned seed can parse, because the seed compiles all of them at stage 1.
 > From 0.15 the limit is what the previous self-host release compiles.
 
-Language features that go beyond the seed are available to user programs and to
-the tools (which are built at stage 2), not to the compiler tree itself.
+Language features that go beyond the seed are available to user programs, not to
+the tree itself: the compiler, the runtime, the std and, from `release/0.18.X`,
+the tools, which the seed builds at stage 1 too.
 
 ### The seed pin
 
 The seed version is pinned in `ci/linux/stage0.sh` and `ci/windows/stage0.ps1`
 (`FLY_VERSION`: **0.13.19** on `release/0.14.X`, **0.14.9** on `release/0.15.X`,
-**0.15.2** on `release/0.16.X`, **0.16.0** on `release/0.17.X`),
+**0.15.2** on `release/0.16.X`, **0.16.0** on `release/0.17.X`, **0.17.0** on
+`release/0.18.X`),
 with the SHA-256 of each platform's archive. A C++ seed was re-cut only when the
 tree needed something from it. The history of the C++ pins documents why each
 one was needed:
@@ -69,6 +72,7 @@ one was needed:
 | 0.14.9 | first self-host seed (`release/0.15.X`): stage 1 runs the same commands as stage 2 |
 | 0.15.2 | `release/0.16.X`: stage 1 is `fly build` on the repository's `Manifest.fly` |
 | 0.16.0 | `release/0.17.X`: stage 1 is the stage 2 command run by the seed, target by target; `fly` links the compiler library; the ABI probes against the seed run again; one `fly build` builds the tools too (`Workspace.fly`) |
+| 0.17.0 | `release/0.18.X`: the seed knows `Workspace.fly`, so stage 1 is one `fly build` of the workspace, tools included; the seed's `fly` loads its compiler library and shared runtime; its Windows archive has no `bin/` (fly-lang/fly#375) |
 
 `stage0` checks the installed seed with `--version` and replaces it when it does
 not match the pin; the swap is atomic, so a failed download never leaves a
@@ -79,9 +83,9 @@ machine without a seed.
 ## The stages
 
 ```text
-stage 0   download          seed fly (0.16.0 on release/0.17.X)  +  LLVM 20.1.8
+stage 0   download          seed fly (0.17.0 on release/0.18.X)  +  LLVM 20.1.8
               │
-stage 1   seed fly build    runtime → std → compiler → fly  ──▶  .fly/bootstrap/stage1/{bin,lib}
+stage 1   seed fly build    runtime → std → compiler → fly → tools  ──▶  .fly/bootstrap/stage1/{bin,lib}
               │             then stage1 fly rebuilds the std
               │             then: test_runtime, test_std, test_compiler   (run by stage1 fly)
               │
@@ -105,23 +109,30 @@ Downloads two things into `.fly/bootstrap/`, and needs no system package manager
 ### Stage 1 — the seed builds the self-host
 
 `STAGE=1`. The seed builds the tree the way any Fly project is built:
-`fly build` on the repository's own `Manifest.fly`, the same command stage 2
-runs, but one target at a time and with the profile `stage1` (`stage1-debug`
-when the build embeds DWARF; `-O0`, and the seed's warnings are not errors):
+`fly build` on the repository's workspace, the same command stage 2 runs, with
+the profile `stage1` (`stage1-debug` when the build embeds DWARF; `-O0`, and
+the seed's warnings are not errors):
 
 ```sh
-.fly/bootstrap/stage1/bin/fly0 build --profile stage1 --target <name> --out-dir .fly/bootstrap/stage1
+.fly/bootstrap/stage1/bin/fly0 build --profile stage1 --out-dir .fly/bootstrap/stage1
 ```
 
-run at the root for the root's targets, and in `compiler/` and `driver/` for
-theirs: the seed knows no `Workspace.fly`, so stage 1 visits those packages
-itself.
+It builds the targets of the root `Manifest.fly`, then the packages that
+`Workspace.fly` lists, in order. Up to `release/0.17.X` the seed (0.16.0) knew no
+workspace, so stage 1 ran it once per target, at the root and in `compiler/` and
+`driver/`, and the tools waited for stage 2.
 
 `fly0` is a hard link to the seed. A compiler reads headers from the `lib/`
 next to its own directory, so the seed run as `fly0` reads
 `.fly/bootstrap/stage1/lib`, the output directory, where each target finds the
 headers of the ones before it, and never its own standard library, whose
-headers would clash with the tree's. Each target lands where its `dir` says
+headers would clash with the tree's. From the 0.17.0 seed `fly` loads the
+compiler library and the shared runtime: as `fly0` it would find those of the
+output, which this very build writes, so it is given the seed's own — its DLLs
+hard-linked next to `fly0.exe` on Windows, the seed's `lib/` on the loader path
+(`LD_LIBRARY_PATH`, `DYLD_LIBRARY_PATH`) on Linux and macOS. The 0.17.0 Windows
+archive has no `bin/`: stage 0 moves its `fly.exe` and DLLs into
+`.fly\bootstrap\stage0\bin`. Each target lands where its `dir` says
 (`bin/`, `lib/`, `lib/compiler`), as at stage 2. From 0.17.0, on Windows,
 the programs and their DLLs land in the stage's top directory
 instead of `bin/`, the layout of a Windows release (fly-lang/fly#365): only
@@ -144,10 +155,12 @@ instead of `bin/`, the layout of a Windows release (fly-lang/fly#365): only
    compiler library into `.fly/bootstrap/stage1/bin/fly`
    (`.fly\bootstrap\stage1\fly.exe` on Windows). It does not name LLVM: the
    library carries it.
-5. **LLVM pieces** — the copy targets of `Manifest.fly`: on Linux always the
-   compiler-rt builtins and, with `FLY_BUNDLE_LLVM=1`, the LLVM shared
-   library, the linker and `lldb` (`llvm-windows` on Windows).
-6. **std again** — the `fly` just linked runs `fly build --target std` itself
+5. **LLVM pieces** — the copy targets of `Manifest.fly`, built with the root's
+   other targets, before the packages: the compiler-rt builtins on Linux, the
+   LLVM shared library, the linker and `lldb` (`llvm-windows` on Windows,
+   with the mingw sysroot every link needs).
+6. **tools** — packages `tools/lsp` and `tools/registry`, as at stage 2.
+7. **std again** — the `fly` just linked runs `fly build --target std` itself
    and replaces the std in `.fly/bootstrap/stage1/lib`. The seed's build only
    served to link that compiler.
 
@@ -156,15 +169,16 @@ artifact. On `release/0.16.X` the seed (0.15.2) had neither `--out-dir` nor
 `dir`, `rpaths` and copy targets, and could not link `fly` against the compiler
 library, so stage 1 ran it in a working copy of the sources, compiled the
 driver and the compiler into one object, and laid the results out itself. From
-the 0.16.0 seed none of that is left (fly-lang/fly#308).
+the 0.16.0 seed none of that is left (fly-lang/fly#308), and from the 0.17.0 seed
+not the visit of each target either (fly-lang/fly#375).
 
 The compiler reads its version from the `fly.meta.package` module that
 `fly build` generates from `Manifest.fly`; the seed writes the one of the
 compiler to `.fly/bootstrap/stage1/.state/gen/fly`, where stage 2 keeps its
 own, and the compiler suites compile the compiler sources with the copy that
-belongs to the stage under test. The driver package writes no version and the
-0.16.0 seed does not take the root's, so stage 1 writes the root manifest's
-version into that module before the suites.
+belongs to the stage under test. The driver package writes no version: it takes
+the root manifest's, which stage 1 checks (up to `release/0.17.X` the 0.16.0 seed
+did not, and stage 1 wrote it in).
 
 Only then do the suites run, and they are compiled and executed by the `fly`
 that stage 1 just linked — never by the seed. `FLY_STAGE1_TESTS=0` skips them

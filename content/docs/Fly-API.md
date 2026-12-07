@@ -2290,6 +2290,24 @@ drawn keys, 1000 such keys in a `Map` never sat more than 51 buckets past their
 own, as with an ideal random hash. `Set` uses the same hash. The cost is one call
 per hash, and the final round adds one 64-bit multiplication to each hash.
 
+**Every key type is hashed by value (from 0.18.0, fly-lang/fly#373).** Two keys
+that compare equal in the natural order hash alike, so `get`, `has` and `remove`
+find a key equal to the stored one wherever it was built. A `float` or `double`
+is hashed by its value: `-0.0` and `0.0` are one key, and so is every NaN. A
+struct is hashed member by member in declaration order (base members first, a
+struct member by its own members, a string by its bytes, an array by its
+reference, as it is compared). Up to 0.17.0 a `Map<double, V>` or `Set<float>`
+did not compile, and a struct key was hashed by the address of its storage, so an
+equal key built elsewhere was never found.
+
+```fly
+Map<double, string> m = new Map<double, string>()
+double zero = 0.0
+m.put(zero, "zero")
+m.put(-zero, "minus zero")      // the same key: replaces the value
+// m.size() == 1, m.get(0.0) == "minus zero"
+```
+
 **The order of the keys is unspecified.** It changes from one run to the next. No
 program may rely on it, including when `Map` and `Set` become iterable; use `Tree`
 for an order.

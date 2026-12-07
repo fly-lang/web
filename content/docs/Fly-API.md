@@ -2279,7 +2279,7 @@ quarters full.
 multiply-and-fold hash in the manner of wyhash: a string 8 bytes at a time, an
 integer or a pointer over its 64 bits. The key is drawn once per process from the
 system's random source (`getrandom` on Linux, `getentropy` on macOS,
-`RtlGenRandom` on Windows) before `main` runs. Where a key lands cannot be
+`BCryptGenRandom` on Windows) before `main` runs. Where a key lands cannot be
 predicted from outside the process, so keys chosen to collide (a HashDoS attack)
 spread like any others, and so do keys spaced by a power of two, which the
 earlier hash (the integer's low 32 bits, or unseeded FNV-1a for a string) piled
@@ -2605,9 +2605,10 @@ import fly.crypto
 ```
 
 The bytes come from the operating system's generator, never from a seed the
-program chose: `getrandom` on Linux, `getentropy` on macOS, `RtlGenRandom` on
-Windows. Use them for keys, tokens, salts and nonces; the `fly.math` generator
-is fast and reproducible, and therefore predictable.
+program chose: `getrandom` on Linux, `getentropy` on macOS, `BCryptGenRandom` on
+Windows (since 0.18.0; `RtlGenRandom` before). Use them for keys, tokens, salts
+and nonces; the `fly.math` generator is fast and reproducible, and therefore
+predictable.
 
 If the system gives no random bytes (only a broken system does: Linux waits
 until its generator is seeded, Windows and macOS do not fail), the program stops

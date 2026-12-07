@@ -552,8 +552,8 @@ Consequences worth keeping in mind:
 - `fly.math` random functions are a fast statistical generator
   (xoshiro256**), **not** a cryptographic one. For secrets use `fly.crypto`
   (since 0.17.0, fly-lang/fly#216): `randomBytes` and `randomLong` draw
-  from the system's generator (`getrandom`, `getentropy`, `RtlGenRandom`), and a
-  system that gives none stops the program instead of falling back to weaker
+  from the system's generator (`getrandom`, `getentropy`, `BCryptGenRandom`
+  on Windows since 0.18.0), and a system that gives none stops the program instead of falling back to weaker
   bytes; `equalsConstantTime` compares secrets in a time that does not depend on
   their content. `fly.hash` has SHA-256, SHA-512 and HMAC over both. Up to 0.16.0
   the library had no CSPRNG, no SHA-512, no HMAC and no constant-time comparison.

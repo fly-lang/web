@@ -2052,7 +2052,7 @@ reversing any pair produces unresolved symbols.
 
 On Windows the tail of the command line is the mingw set — `-lmingw32`, the
 compiler-rt builtins, `-lmoldname -lmingwex -lmsvcrt`, then
-`-ladvapi32 -lshell32 -luser32 -lkernel32 -lntdll` — and `--tls` adds
+`-ladvapi32 -lbcrypt -lshell32 -luser32 -lkernel32 -lntdll` — and `--tls` adds
 `-lsecur32 -lcrypt32` (Schannel) where Linux adds `-lssl -lcrypto`.
 
 The compiler-rt builtins archive is a hard requirement: when it cannot be found

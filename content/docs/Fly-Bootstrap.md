@@ -83,7 +83,7 @@ machine without a seed.
 ## The stages
 
 ```text
-stage 0   download          seed fly (0.17.0 on release/0.18.X)  +  LLVM 20.1.8
+stage 0   download          seed fly (0.17.0 on release/0.18.X)  +  LLVM 22.1.8
               │
 stage 1   seed fly build    runtime → std → compiler → fly → tools  ──▶  .fly/bootstrap/stage1/{bin,lib}
               │             then stage1 fly rebuilds the std
@@ -100,10 +100,14 @@ stage 3   stage2 fly build  the compiler object again, compared byte for byte wi
 
 Downloads two things into `.fly/bootstrap/`, and needs no system package manager:
 
-- **LLVM** 20.1.8 (upstream LLVM, built and released by `fly-lang/llvm`) → `.fly/bootstrap/llvm`: the LLVM
+- **LLVM** 22.1.8 (upstream LLVM, built and released by `fly-lang/llvm`) → `.fly/bootstrap/llvm`: the LLVM
   shared library, `ld.lld`, `llvm-config`, the compiler-rt builtins that every
   Fly executable links, and the `lldb` debugger set. On Windows it also
   provides the llvm-mingw UCRT sysroot, so no Visual Studio is required.
+  The tree moved from LLVM 20.1.8 to 22.1.8 on `release/0.18.X`
+  (fly-lang/fly#372). The 0.17.0 seed still runs on its own LLVM 20, the
+  one its archive carries; stage 0 writes the LLVM version into
+  `.fly/bootstrap/llvm/fly-llvm-version` and replaces a tree of another version.
 - **The pinned seed** → `.fly/bootstrap/stage0`.
 
 ### Stage 1 — the seed builds the self-host
@@ -130,7 +134,11 @@ headers would clash with the tree's. From the 0.17.0 seed `fly` loads the
 compiler library and the shared runtime: as `fly0` it would find those of the
 output, which this very build writes, so it is given the seed's own — its DLLs
 hard-linked next to `fly0.exe` on Windows, the seed's `lib/` on the loader path
-(`LD_LIBRARY_PATH`, `DYLD_LIBRARY_PATH`) on Linux and macOS. The 0.17.0 Windows
+(`LD_LIBRARY_PATH`, `DYLD_LIBRARY_PATH`) on Linux and macOS. On Linux the seed
+also links with the compiler-rt builtins of its own LLVM (20), which it looks
+for in `lib/clang/20` next to it: stage 1 copies the seed's `lib/clang` into
+`.fly/bootstrap/stage1/lib` before the build, and the tree's `lib/clang/22`
+lands beside it. The 0.17.0 Windows
 archive has no `bin/`: stage 0 moves its `fly.exe` and DLLs into
 `.fly\bootstrap\stage0\bin`. Each target lands where its `dir` says
 (`bin/`, `lib/`, `lib/compiler`), as at stage 2. From 0.17.0, on Windows,

@@ -200,7 +200,7 @@ shipped artifact.
 | `-L <dir>` | package dir: its `.fly.h` headers resolve imports, its `.a`/`.lib` archives and its dynamic libraries (`.so`, `.dylib` or `.dll`, the target system's) are linked; where the directory holds an archive and a dynamic library of one name, the archive is linked. **Repeatable** — one per library directory: every directory resolves imports and is linked, in the order given (up to 0.15.2 only the last one was read, and no dynamic library was linked). Each must be a directory that exists (from 0.16.0) |
 | `--runtime-lib-dir <dir>` | dir holding `fly_std_lib.a` / `fly_runtime_lib.a` (default: `<exe>/../lib`). From 0.17.0 the default is the `lib/` of the installation `fly` belongs to, `<exe>/lib` (a Windows release) then `<exe>/../lib` (Linux and macOS); when neither exists, this directory also holds the standard library's headers (fly-lang/fly#365) |
 | `--mingw-sysroot <dir>` | mingw/UCRT sysroot for Windows linking (default: `<exe>/mingw`) |
-| `--llvm-lib-dir <dir>` | dir holding `LLVM-20.lib` for programs using the LLVM-C API (default: `<exe>/llvm/lib`) |
+| `--llvm-lib-dir <dir>` | dir holding `LLVM-22.lib` for programs using the LLVM-C API (default: `<exe>/llvm/lib`) |
 | `--link-lib <name>` | link a native library (`-lname`) |
 | `--keep-object` | keep the object of a linked build (`<output>.o`) next to the output instead of deleting it |
 | `--rpath <dir>` | a run-time library search path of the executable, repeatable; `$ORIGIN` is the executable's directory (`@loader_path` on macOS), and is searched without asking when a dynamic library is linked. Windows has none: a DLL is found next to the executable |

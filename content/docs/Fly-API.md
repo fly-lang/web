@@ -2099,6 +2099,26 @@ container is planned (fly-lang/fly#206).
 
 **After `clear()`** a container is empty and may be filled again: `List` keeps its storage for the next elements, the other containers give it back as a new container has none.
 
+### Equatable, Comparable, Hashable
+
+Three generic interfaces the compiler knows, for the constraints of a type
+parameter (from 0.18.0, fly-lang/fly#382; [Language Reference 6.7.4](@/docs/Fly-Language-Reference.md#6-7-4-constraints)):
+
+```fly
+public interface Equatable<T>  { bool equals(const T o) }
+public interface Comparable<T> { int compare(const T o) }   // < 0, 0, > 0
+public interface Hashable<T>   { int hash() }
+
+T maxOf<T : Comparable<T>>(const T a, const T b) { … }
+bool same<K : Equatable<K> & Hashable<K>>(const K a, const K b) { … }
+```
+
+Numbers, `bool`, `pointer`, `string`, enums, and structs whose every member
+does, satisfy all three on their own, in the natural order above (`n.compare(7)`
+is `-1` for `int n = 3`, `"a".equals("a")` is `true`; the hash is seeded per process). A class
+satisfies one only by implementing it. The containers do not use them yet: they
+still compare and hash with the natural order, objects by their address.
+
 ---
 
 ### List

@@ -1765,10 +1765,10 @@ Add one or more **type parameters** in angle brackets after the class name.
 **Syntax:**
 ```
 GenericClass ::= [ Modifiers ] 'class' Identifier '<' TypeParam ( ',' TypeParam )* '>' [ ':' BaseType ( ',' BaseType )* ] '{' ClassMember* '}'
-TypeParam    ::= Identifier [ ':' Type ]
+TypeParam    ::= Identifier [ ':' Type ( '&' Type )* ]
 ```
 
-A type parameter may carry an optional **bound** after a colon (`<T : SomeType>`), constraining the types it can be instantiated with. The list names at least one type parameter: `class Box<> {}` is an error from 0.16.0 (a class that is not generic has no `<>`).
+A type parameter may carry **constraints** after a colon (`<T : Comparable<T>>`, several joined with `&`), which every type it is instantiated with must satisfy: see [6.7.4](#6-7-4-constraints). The list names at least one type parameter: `class Box<> {}` is an error from 0.16.0 (a class that is not generic has no `<>`).
 
 **Example:**
 ```fly
@@ -1839,7 +1839,7 @@ Functions can also declare type parameters, placed between the function name and
 **Syntax:**
 ```
 GenericFunc ::= [ Modifiers ] ReturnType Identifier '<' TypeParam ( ',' TypeParam )* '>' '(' [ Parameters ] ')' Block
-TypeParam   ::= Identifier [ ':' Type ]
+TypeParam   ::= Identifier [ ':' Type ( '&' Type )* ]
 ```
 
 **The type argument is inferred from the call's arguments** — and only from them. A generic function is called like any other, with no `<…>` at the call site:
@@ -1910,7 +1910,73 @@ void main() {
 }
 ```
 
-#### 6.7.4 Managing a List of Strings — fly.data.List\<string\> Pattern
+#### 6.7.4 Constraints
+
+A type parameter may require something of the types it takes (from 0.18.0, fly-lang/fly#382). A **constraint** follows the parameter after a colon; several are joined with `&`. Each names an interface, generic or not, or a class:
+
+```fly
+import fly.data.*
+
+T maxOf<T : Comparable<T>>(const T a, const T b) {
+    if a.compare(b) >= 0 {
+        return a
+    }
+    return b
+}
+
+bool same<K : Equatable<K> & Hashable<K>>(const K a, const K b) {
+    return a.equals(b) && a.hash() == b.hash()
+}
+
+class Pen<T : Animal> {      // Animal or a subclass of it
+    T a
+}
+```
+
+**Each instance is checked where it is named.** The constraint is read with `T` replaced by the type argument (`Comparable<T>` with `T = Person` is `Comparable<Person>`), and the error is at the line that names the instance — the call of a generic function, the type of a variable, a field, a signature, a `new`:
+
+```fly
+Socket s = maxOf(s1, s2)    // error: 'Socket' does not implement 'Comparable<Socket>'
+Pen<Socket> p = null        // error: 'Socket' is not 'Animal' or a subclass of it
+```
+
+- **An interface** is satisfied by a class that implements it, directly or through a base.
+- **A class** is satisfied by that class or a subclass.
+- In the body of a generic function, a method called on a value of type `T` is looked up in its constraints: `a.compare(b)` above is `Comparable<T>`'s `compare`. Each instance still calls the real method of its type directly, never through the interface: there is no run-time cost.
+- The constraints travel in the text of a generic that a library ships in its `.fly.h`: a program instantiating it is checked against them.
+- Up to 0.17.0 a constraint was read and dropped: `maxOf<T : Cmp>` called with an `int` compiled.
+
+**`Equatable`, `Comparable` and `Hashable`.** `fly.data` declares three interfaces the compiler knows:
+
+```fly
+interface Equatable<T>  { bool equals(const T o) }
+interface Comparable<T> { int compare(const T o) }    // < 0, 0, > 0
+interface Hashable<T>   { int hash() }
+```
+
+| Type | Satisfies them | `equals` / `compare` / `hash` |
+|---|---|---|
+| numbers, `bool`, `pointer` | on its own | by value; signed or unsigned as the type; `-0.0` equal to `0.0`, every NaN equal and after every number; `false < true` |
+| `string` | on its own | byte by byte, a prefix before the longer string |
+| enums | on its own | by the value of the entry |
+| structs | when every member does (its bases' included) | member by member, in declaration order |
+| classes | only by implementing the interface | the class's own method |
+
+A value of the first four kinds has the three methods without declaring them: `x.compare(y)`, `x.equals(y)` and `x.hash()` with `y` of the type of `x` compile to the code the `fly.data` containers use (the hash is seeded per process, the same as `Map`'s). A struct with an object, an array or an interface among its members satisfies none of them: comparing it would compare references. A class satisfies one only by implementing it — two objects with equal fields may be two different things, and only the class knows:
+
+```fly
+class Person : Comparable<Person> {
+    int age
+    public int compare(const Person o) {
+        return this.age - o.age
+    }
+}
+
+Person p = maxOf(ann, bob)   // Person's compare
+int    n = maxOf(3, 7)       // two integers compared, no call
+```
+
+#### 6.7.5 Managing a List of Strings — fly.data.List\<string\> Pattern
 
 `fly.data.List` is an untyped dynamic array that stores `long` values (raw integers or object addresses). To maintain a **typed list of strings**, wrap each string in a `Wrapper<string>` and store the wrapper reference in the list. Retrieve the wrapper and call `.get()` to recover the string.
 

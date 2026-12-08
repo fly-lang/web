@@ -490,7 +490,7 @@ parameter types in parentheses, then `nofail` when the function cannot fail:
 - The return types are always in parentheses, even one: `int(…)` would read as a
   call. A parameter's `const` is part of the type, as in a declaration: a
   non-`const` parameter is passed by reference.
-- **A function with a name is a value**: `(int)(const int) f = double`,
+- **A function with a name is a value**: `(int)(const int) f = square`,
   `twice(square, 3)`. An overloaded name is chosen by the type the value goes to
   (a variable, a field, a parameter, a return value); a generic function is
   specialized for the types that target binds (`(int)(const int) f = identity`).
@@ -1998,7 +1998,7 @@ Pen<Socket> p = null        // error: 'Socket' is not 'Animal' or a subclass of 
 - In the body of a generic function, a method called on a value of type `T` is looked up in its constraints: `a.compare(b)` above is `Comparable<T>`'s `compare`. Each instance still calls the real method of its type directly, never through the interface: there is no run-time cost.
 - The constraints travel in the text of a generic that a library ships in its `.fly.h`: a program instantiating it is checked against them.
 - A type parameter has **one** constraint: `T : A & B` is an error (`a type parameter has one constraint`).
-- Up to 0.17.0 a constraint was read and dropped: `maxOf<T : Cmp>` called with an `int` compiled.
+- Up to 0.17.0 a constraint was read and dropped: an instance that did not satisfy it compiled, and a method called on a `T` value was not found (`maxOf` above: `no function or method named 'compare' matches this call`).
 
 **`Equatable`, `Comparable` and `Hashable`.** `fly.data` declares three interfaces the compiler knows:
 

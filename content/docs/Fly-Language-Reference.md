@@ -19,6 +19,7 @@ weight = 1
 2. [Lexical Elements](#2-lexical-elements)
 3. [Types](#3-types)
    - [3.5 Function Types](#3-5-function-types)
+   - [3.6 Lambdas](#3-6-lambdas)
 4. [Variables](#4-variables)
 5. [Functions](#5-functions)
 6. [Classes and Structures](#6-classes-and-structures)
@@ -508,7 +509,7 @@ parameter types in parentheses, then `nofail` when the function cannot fail:
   (`List<(int)(const int)>`), parameters, return values, and the `.fly.h` header
   of a library. They are not compared (`==`, `<`) and take no other operator.
 - A value is 16 bytes: the code, and its environment, which is empty for a named
-  function (environments come with lambdas).
+  function and for a lambda (environments come with closures, fly-lang/fly#378).
 
 ```fly
 int square(const int x) {
@@ -524,6 +525,55 @@ void main() {
     int r = twice(f, 3)        // 81
 }
 ```
+
+### 3.6 Lambdas
+
+A **lambda** is a function written where a value of a function type is
+expected (from 0.18.0, fly-lang/fly#377): its parameter list, with names, then
+its body.
+
+```fly
+(int)(const int) inc = (const int x) {
+    return x + 1
+}
+int r = twice((const int x) { return x * 3 }, 2)    // 18
+(void)() hello = () {
+    io.print("hello
+")
+}
+```
+
+- **The return types and `nofail` come from the target type**: the variable,
+  field, parameter or return value the lambda goes to. Fly has no inferred
+  declarations, so a lambda always has one; a lambda with no function type to go
+  to is an error (`a lambda needs a function type to go to: …`). A `return` that
+  does not fit the target's return types, or a path that returns nothing, is the
+  same error as in a declared function.
+- **The parameters are written with their types**, and must be those of the
+  target type, `const` included: `(const string s) { … }` given to a parameter of
+  type `(int)(const int)` is
+  `a lambda of type '(int)(const string)' does not fit the function type '(int)(const int)'`.
+- **A lambda whose target type is `nofail`** follows the rules of a `nofail`
+  function (see [Functions that cannot fail](#functions-that-cannot-fail-nofail)): a
+  `fail` outside every `handle` is a compile error, and a failure that reaches its
+  edge stops the program with 134
+  (`a failure cannot leave the nofail function 'lambda'`). Otherwise a failure in
+  a lambda reaches its caller, as through any function value.
+- **A lambda uses its parameters and its own locals only.** A local or a
+  parameter of the code around it is an error
+  (`'k' belongs to the code around the lambda: a lambda without captures cannot use it`),
+  and so is `this` in a method: `this.n`, an instance field or method named
+  without `this`, `super`. Capturing comes with closures (fly-lang/fly#378). A
+  lambda may call functions, use static fields and methods, create objects and
+  use the type parameters of the generic class or function it is written in:
+  each specialization has lambdas of its own.
+- A lambda is a value like a named function: `{code, null}`, no allocation. Its
+  code is a function private to its object file, and a lambda may be written in a
+  generic function or class that a library ships in its `.fly.h`.
+
+`(Type name, …) {` and `() {` never begin an expression otherwise: a
+parenthesized expression holds no type followed by a name, and conditions are
+written without parentheses.
 
 ---
 
@@ -4357,9 +4407,12 @@ PostfixExpr     ::= PrimaryExpr ( '++' | '--' | '(' ArgList ')'
 PrimaryExpr     ::= Literal 
                   | Identifier 
                   | '(' Expr ')' 
+                  | Lambda
                   | 'new' NamedType [ '<' TypeArg ( ',' TypeArg )* '>' ] '(' ArgList ')'
                   | ArrayValue
                   | StructValue
+
+Lambda          ::= '(' [ Param ( ',' Param )* ] ')' Block
 
 ArrayValue      ::= '{' [ Expr ( ',' Expr )* ] '}'
 

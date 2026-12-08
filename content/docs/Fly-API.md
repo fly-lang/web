@@ -2091,9 +2091,9 @@ their address (the same object, not equal contents). Up to 0.16.0 unsigned
 integers compared as signed (`3000000000` came before `1` as a `Tree<uint, …>`
 key), and `float`/`double` or struct elements could not be compared.
 
-**Iteration.** `for … in` walks a `List`. The other containers are walked through
-the `List` that `keys()` or `values()` returns; an iteration protocol for every
-container is planned (fly-lang/fly#206).
+**Iteration.** `for … in` walks a `List`, an [`Iterable<T>`](#iterable-iterator).
+The other containers are walked through the `List` that `keys()` or `values()`
+returns until they implement it too (fly-lang/fly#395).
 
 **Thread safety.** None. Guard a shared container with a `fly.sync` mutex.
 
@@ -2118,6 +2118,64 @@ does, satisfy all three on their own, in the natural order above (`n.compare(7)`
 is `-1` for `int n = 3`, `"a".equals("a")` is `true`; the hash is seeded per process). A class
 satisfies one only by implementing it. The containers do not use them yet: they
 still compare and hash with the natural order, objects by their address.
+
+---
+
+### Iterable, Iterator
+
+What `for … in` walks (from 0.18.0, fly-lang/fly#394;
+[Language Reference 9.5.3](@/docs/Fly-Language-Reference.md#9-5-3-for-in-loop)):
+
+```fly
+public interface Iterator<T> {
+    bool hasNext()          // true while next() has an element to give
+    T next()                // the next element, and moves past it
+}
+
+public interface Iterable<T> {
+    Iterator<T> iterator()  // a new iterator at the first element
+}
+```
+
+`for x in c` accepts a class that implements `Iterable<T>`: it takes
+`c.iterator()`, calls `hasNext()` and `next()`, and deletes the iterator when the
+loop ends, by a `break`, a `return` or a failure too. An iterator taken by hand
+(`Iterator<int> it = c.iterator()`) is deleted by whoever took it. `List`
+implements `Iterable<T>`; the other containers follow (fly-lang/fly#395).
+
+```fly
+class Countdown : Iterable<int> {
+    int from
+
+    Countdown(const int from) {
+        this.from = from
+    }
+
+    public Iterator<int> iterator() {
+        return new CountIter(this.from)
+    }
+}
+
+class CountIter : Iterator<int> {
+    int left
+
+    CountIter(const int from) {
+        this.left = from
+    }
+
+    public bool hasNext() {
+        return this.left > 0
+    }
+
+    public int next() {
+        int x = this.left
+        this.left = this.left - 1
+        return x
+    }
+}
+
+// for x in new Countdown(3) gives 3, 2, 1
+```
 
 ---
 
@@ -2172,7 +2230,8 @@ void main() {
 }
 ```
 
-A `List` can be iterated with `for … in`:
+A `List` is an `Iterable<T>` (its `iterator()` walks it by index, from 0), so
+`for … in` walks it:
 
 ```fly
 import fly.os.io
@@ -2422,8 +2481,8 @@ void main() {
 
 ### Not yet available
 
-`for … in` on `Map`, `Set`, `Tree`, `Deque`, `Stack` and `Queue` (an iteration
-protocol, fly-lang/fly#206; until then walk `keys()` or `values()`), a comparator
+`for … in` on `Map`, `Set`, `Tree`, `Deque`, `Stack` and `Queue` (they do not
+implement `Iterable<T>` yet, fly-lang/fly#395; until then walk `keys()` or `values()`), a comparator
 for `sort`, `indexOf`, and slicing. See the [roadmap](@/docs/Fly-Roadmap.md).
 
 ---

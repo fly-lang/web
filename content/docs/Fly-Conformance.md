@@ -390,6 +390,7 @@ class).
 | `fly init` where `src/main.fly` exists, or with a `--name`/`--version` the manifest does not accept | **Refused from 0.16.0**, exit 3, nothing written. Up to 0.15.x it replaced `src/main.fly` with the template, and wrote a manifest no command could read. |
 | `fly fmt` over a path that does not exist or is not a `.fly` file; a directory below whose name starts with a dot; the comment after the `}` of a block that spans lines; a `switch` | **From 0.16.0**: an error with exit 2; not entered; left in place; laid out, one label per line and its statements below it. Up to 0.15.x: `0 file(s) reformatted` and exit 0; formatted (`.fly/` included); moved to the line of the `{`; left on one line or half expanded. A parse error now names its file. |
 | A struct written into an array: as an element of an array literal (`Cell[] cells = {c}`), by assignment to an element (`cells[0] = c`), or read as the item of a `for … in` | **Copied from 0.16.0**: the fields go into the element, as an assignment between two struct variables copies them, and the item of the loop is a copy of the element. Up to 0.15.x (and in the v0.15.2 seed) the element kept the address of the value instead of its fields and read back as something else, and a `for … in` over an array of structs could crash; neither was reported. |
+| `for x in c` over an object | **The class must be or implement `Iterable<T>` (fly.data) from 0.18.0** (fly-lang/fly#394): the loop takes `c.iterator()`, calls `hasNext()`/`next()`, and deletes the iterator by every way out of the loop. Up to 0.17.0 the loop walked any class with a `pointer size()` and a `get(pointer)` method, by index (`List` among them); such a class is now `for-in requires an array or a class that implements 'Iterable<T>' (fly.data)`, and `Map`, `Set`, `Tree` could not be walked at all. |
 | A struct with a string or array member returned by a method (`Pair q = box.get()`), stored in a `fly.data` container (`List<S>`, `Map<K, S>`, …), or bound from a brace literal (`S s = {a = "x", xs = {1}}`) | **Owned from 0.16.0**: the method result is the caller's own copy, a container stores, hands out and releases its own copy member by member, and a literal hands its strings and arrays to the variable. Up to 0.15.x a method returning a struct could free stack garbage (heap corruption), a container kept the address of the caller's variable (later changes showed through, `delete` of the container corrupted the heap), and a literal's strings and arrays were copied and left behind (a leak per declaration). |
 | A multiple assignment whose arguments name its receivers (`p, q = swap(p, q)` with `P, P swap(const P a, const P b)`) | **The receivers take the results after the call from 0.16.0**: `p, q = swap(p, q)` swaps. Up to 0.15.x the first result was written into `p` while `swap` still read `a` through it, and both receivers got `q`'s value. |
 | A sized array field (`struct W { int[2] a }`, a class field `Cell[3] cells`) | **Built when the object or struct is created from 0.16.0**, as a sized local is, with the field initializers. Up to 0.15.x (and in the v0.15.2 seed) the size was ignored: the field was an empty array and every subscript failed with `index out of range`. |
@@ -509,6 +510,15 @@ From 0.15.0 an ordinary string literal decodes escape sequences (`\n`, `\t`,
 is a raw literal that keeps backslashes and newlines as written (Language
 Reference §2.3.4). Up to 0.14.x escapes were **not translated**: `"\n"` was the
 two characters `\` and `n`.
+
+From 0.18.0 an ordinary string literal **interpolates** `{expr}`
+(fly-lang/fly#390): a string, an integer, a float or double, a bool or an enum
+value is written in it as text. `\{` and `\}` are braces. **Refused at compile
+time**: a `}` that closes nothing (`a '}' in a string literal closes nothing`),
+a `{` not closed on its line, an empty `{}`, two expressions in one pair of
+braces, and a value of any other type, a type parameter's included (`a value
+of type 'Point' cannot be interpolated`). Up to 0.17.0 the braces of a literal
+were text and `\{` an unknown escape.
 
 ### Number literals
 

@@ -170,6 +170,8 @@ string e = str.fromCharCode(233)           // "é"
 ""                    // empty string
 "tab\there\n"         // escape sequences (from 0.15.0)
 "caf\u{E9} \x41"      // a code point as UTF-8, a byte
+"n={n}, avg {avg}"    // interpolation (from 0.18.0)
+"\{\"a\": {n}\}"      // braces: {"a": 3}
 """C:\Users\fly"""    // raw: backslashes stay as written
 """first line
 second line"""        // raw literals may span lines
@@ -182,6 +184,7 @@ sequence**:
 |---|---|
 | `\n` `\t` `\r` `\0` | newline (10), tab (9), carriage return (13), NUL (0) |
 | `\` `\"` `\'` | backslash, double quote, apostrophe |
+| `\{` `\}` | a brace (from 0.18.0) |
 | `\xHH` | the byte with hex value `HH` (exactly two hex digits) |
 | `\u{H…}` | the code point `H…` (1 to 6 hex digits, up to `10FFFF`, not a surrogate), written as UTF-8 |
 
@@ -189,6 +192,46 @@ Any other sequence (`\q`, `\x4`, `\u41`) is a compile-time error. A **raw
 literal** between three double quotes, `"""…"""`, has no escapes: everything up
 to the closing `"""` is its text, backslashes, quotes and newlines included.
 `fly fmt` leaves the lines of a raw literal untouched.
+
+From 0.18.0 an ordinary string literal **interpolates**: each `{expr}` in it
+is replaced by the value of the expression, written as text
+(fly-lang/fly#390).
+
+```fly
+string name = "Ada"
+int n = 3
+double avg = 1.5
+io.printLn("user {name} has {n} items, avg {avg}")   // user Ada has 3 items, avg 1.5
+io.printLn("{n} item{n == 1 ? "" : "s"}")             // 3 items
+io.printLn("\{\"count\": {n}\}")                     // {"count": 3}
+```
+
+- The expression is any expression: a variable, a field, an operation, a call,
+  a string literal of its own. It is evaluated where the literal is, left to
+  right; one that can fail fails as it does outside the literal (`handle`
+  catches it).
+- Its type is a **string** (written as it is), an **integer** (in decimal, as
+  `str.convert` writes it), a **float** or **double** (the shortest text that
+  reads back as the same value, as `str.convertD` writes it: `0.1`, `1.0`,
+  `1e+16`), a **bool** (`true`, `false`) or an **enum** value (the constant's
+  name). Anything else is a compile-time error: an object, a struct, an array,
+  a function, a value of a type parameter `T` (a template body uses only what
+  its constraint declares, §6.7.5). Write the call that makes the text:
+  `"{p.describe()}"`.
+- There are no format specifiers: `"{str.padLeft(str.convert(n), 3, "0")}"`
+  pads.
+- `\{` and `\}` are braces. A `}` that closes no `{` is an error, so is a `{`
+  not closed on its line, and an empty `{}`.
+- A raw literal `"""…"""` does not interpolate: its braces are text.
+- The literal is built in **one buffer**, sized from its text and a maximum
+  width for each number; the numbers are written straight into it, with no
+  temporary string. It costs less than the same text built with `+` and
+  `str.convert`. `"n=" + n` stays an error: Fly converts nothing implicitly.
+
+> **Breaking change in 0.18.0.** Up to 0.17.0 a brace in an ordinary literal
+> was text, and `\{` was an unknown escape. A literal written for 0.17.0 that
+> holds a brace now interpolates, or is an error: write `\{` and `\}` (or, for
+> code that both compilers must read, `\x7B` and `\x7D`).
 
 Strings are sequences of **bytes** (`str.len`, `str.byteAt`, `str.substring`
 count bytes); text is UTF-8, read by character (code point) with `str.charAt`,
@@ -2902,6 +2945,18 @@ for item in items {
     process(item)
 }
 ```
+
+The collection is evaluated once. It is an **array** (the loop walks its elements, see [Arrays](#arrays-reference-counted-freed-automatically)) or an object of a class that is or implements `Iterable<T>` of `fly.data` (from 0.18.0, fly-lang/fly#394; see [the API](@/docs/Fly-API.md#iterable-iterator)). For such an object the loop is
+
+```fly
+Iterator<T> it = items.iterator()
+while it.hasNext() {
+    T item = it.next()
+    process(item)
+}
+```
+
+and the iterator is **deleted when the loop is left** — at its end, by a `break`, a `return`, or a failure from the body or from the iterator itself; a destructor of the iterator that fails is a failure of the loop (attached to the failure in flight when there is one). The item has the type `T` and is a copy of what `next()` gives, as a local initialized from it. Any other type is an error: `for-in requires an array or a class that implements 'Iterable<T>' (fly.data); type 'Box' does not`. Up to 0.17.0 a class was walked when it had a `pointer size()` and a `get(pointer)` method, by index; `List` now implements `Iterable<T>`, and a class of your own with those two methods implements it to be walked (see [the API](@/docs/Fly-API.md#iterable-iterator)).
 
 ### 9.6 Jump Statements
 

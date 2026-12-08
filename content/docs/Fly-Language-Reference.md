@@ -955,16 +955,13 @@ public int size() {
 int,int divmod(const int a, const int b) {
     return a / b, a % b   // quotient, remainder
 }
-
-void main() {
-    int q = divmod(17, 5)   // q = 3 — a plain assignment binds the first value
-}
 ```
 
 At the call site, a **multi-assignment** consumes every slot: list the
 receiving variables (comma-separated) before `=` — they bind to the return
 slots **in order**. Every receiver must be an **already-declared** variable
-(a multi-assignment never declares), the right side must be a call, and the
+(a multi-assignment never declares: `int q, int r = divmod(17, 5)` is an
+error), the right side must be a call, and the
 receiver count must match the callee's return count exactly. The call writes
 every receiver, so a `const` receiver is an error, the same as `k = …`
 (a `const` field follows the rule of [§6.4](#6-4-class-members)). The receivers
@@ -982,6 +979,48 @@ void main() {
     q, r = divmod(17, 5)   // q ← 3, r ← 2
 }
 ```
+
+**`_` discards a value** (from 0.18.0). A receiver written `_` takes the value
+of its slot and drops it, so a value that is not wanted needs no variable. It
+may stand in any position, and more than once:
+
+```fly
+void main() {
+    int q = 0
+    int r = 0
+    q, _ = divmod(17, 5)   // q ← 3, the remainder is discarded
+    _, r = divmod(17, 5)   // r ← 2, the quotient is discarded
+}
+```
+
+A discarded string, array or struct is released at once; a discarded object is
+not deleted, as with any value nobody keeps. `_` counts as a receiver, so the
+receivers still match the return values one for one. `_` is not a variable:
+it has no value to read (`int x = _` is an error: `'_' is not a variable: it
+only discards a value in a multi-assignment (a, _ = f())`), it is not an
+argument, and nothing can be named `_` — a variable, a parameter, a field, a
+function or a type (`'_' cannot be declared: …`).
+
+**A call with several return values is not a value** (from 0.18.0). Only a
+multi-assignment takes its values, each one received or discarded with `_`.
+Initializing or assigning a single variable from such a call, passing it as an
+argument, returning it or using it as an operand is a compile error:
+
+```fly
+void main() {
+    int q = divmod(17, 5)
+    // error: 'divmod' returns 2 values: receive them with a multi-assignment,
+    // and discard with '_' the ones not wanted (a, _ = divmod(…))
+}
+```
+
+Written as a statement of its own, `divmod(17, 5)` still runs the call and
+drops every value, like any call whose value is not used.
+
+> **Breaking change in 0.18.0.** Up to 0.17.0 a call with several return values
+> was a value: its first one. `int q = divmod(17, 5)` compiled, set `q` to 3
+> and dropped the remainder without a word; `_` was an ordinary name. Write
+> `q, _ = divmod(17, 5)`.
 
 A `return` with the wrong number of values is a compile error, as is a value in a function declared `void`.
 
@@ -4511,9 +4550,12 @@ VarDeclStmt     ::= Modifiers Type Identifier [ '=' Expr ]
 
 AssignStmt      ::= Identifier AssignOp Expr
 
-MultiAssignStmt ::= Identifier ( ',' Identifier )+ '=' CallExpr
-                    (* every receiver is an ALREADY-DECLARED variable; the
+MultiAssignStmt ::= Receiver ( ',' Receiver )+ '=' CallExpr
+                    (* every receiver is an ALREADY-DECLARED variable, or
+                       '_', which discards the value (from 0.18.0); the
                        call's return slots bind in order — see §5.4 *)
+
+Receiver        ::= Identifier | '_'
 ```
 
 ### 13.5 Expressions

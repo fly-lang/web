@@ -2045,7 +2045,7 @@ Pen<Socket> p = null        // error: 'Socket' is not 'Animal' or a subclass of 
 
 - **An interface** is satisfied by a class that implements it, directly or through a base.
 - **A class** is satisfied by that class or a subclass.
-- In the body of a generic function, a method called on a value of type `T` is looked up in its constraints: `a.compare(b)` above is `Comparable<T>`'s `compare`. Each instance still calls the real method of its type directly, never through the interface: there is no run-time cost.
+- In the body of a generic function or class, a method called on a value of type `T` is looked up in its constraint ([6.7.5](#6-7-5-a-template-s-body)): `a.compare(b)` above is `Comparable<T>`'s `compare`. Each instance still calls the real method of its type directly, never through the interface: there is no run-time cost.
 - The constraints travel in the text of a generic that a library ships in its `.fly.h`: a program instantiating it is checked against them.
 - A type parameter has **one** constraint: `T : A & B` is an error (`a type parameter has one constraint`).
 - Up to 0.17.0 a constraint was read and dropped: an instance that did not satisfy it compiled, and a method called on a `T` value was not found (`maxOf` above: `no function or method named 'compare' matches this call`).
@@ -2080,7 +2080,48 @@ Person p = maxOf(ann, bob)   // Person's compare
 int    n = maxOf(3, 7)       // two integers compared, no call
 ```
 
-#### 6.7.5 Managing a List of Strings — fly.data.List\<string\> Pattern
+#### 6.7.5 A Template's Body
+
+A generic function or class is checked once, where it is written, with its type parameters left abstract (from 0.18.0, fly-lang/fly#383) — whether a program uses it or not. In the body, a value of type `T` does only what its constraint declares:
+
+- **without a constraint**, it is declared, copied, assigned to a `T`, passed where a `T` goes and returned;
+- **with an interface constraint**, it also calls the interface's methods (`a.compare(b)`);
+- **with a class constraint**, it also calls the class's methods, reads its fields, and is stored where that class goes (`Animal x = t`).
+
+No operator applies to a `T` — `a + b`, `a < b`, `a == b`, `-a`, `a == null` — because a constraint declares methods: `Comparable<T>` gives `compare`, not `<`. A `T` converts to nothing but itself, and is stored only where a `T` goes. No static method is called through a type parameter: an interface declares none. A `nofail` template is checked like a `nofail` function.
+
+```fly
+class Sum<T> {
+    T total
+    public void add(const T x) {
+        this.total = this.total + x    // error: no operator applies to the type parameter 'T': call a method its constraint declares
+    }
+}
+
+class Runner<T> {
+    T job
+    public void go() {
+        this.job.run()                 // error: no function or method named 'run' matches this call
+    }
+}
+
+int asInt<T>(const T a) {
+    return (int)a                      // error: cannot convert 'T' to 'int': a type parameter converts to nothing but itself
+}
+
+T make<T>() {
+    return T.create()                  // error: no static method is called through the type parameter 'T'
+}
+```
+
+`Runner` needs the constraint it relies on: `class Runner<T : Job>`, or an interface that declares `run`.
+
+- An error in a template is reported where the template is written, to whoever compiles it: a library's templates are checked when the library is built, not in the program that uses them.
+- Each instance is still compiled on its own, with the real types: a call through a constraint is a direct call.
+- The `fly.llvm` intrinsics of the std (`slotCmpT`, `slotHashT`, …) accept any `T`.
+- Up to 0.17.0 the body of a generic class was checked only in its instances (an unused one with an error compiled), and a generic function's body could use a `T` as any type (`a + b`, `(int)a`) as long as every instance could.
+
+#### 6.7.6 Managing a List of Strings — fly.data.List\<string\> Pattern
 
 `fly.data.List` is an untyped dynamic array that stores `long` values (raw integers or object addresses). To maintain a **typed list of strings**, wrap each string in a `Wrapper<string>` and store the wrapper reference in the list. Retrieve the wrapper and call `.get()` to recover the string.
 

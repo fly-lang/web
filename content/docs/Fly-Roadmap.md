@@ -216,7 +216,8 @@ own sources want to use goes through a new seed release line.
 4. **Iteration**: `Iterable`/`Iterator` for `for x in coll` over user types and
    every std container; ranges `0..n`.
 5. **Ergonomics**: string interpolation, destructuring of multiple returns,
-   compile-time constants.
+   compile-time constants. String interpolation `"n={n}"`, with `\{` and `\}`
+   for braces, landed in 0.18.0 (fly-lang/fly#390).
 6. **Concurrency**: threads and channels (or async) in the standard library,
    designed around `shared`.
 7. **Modules and packages**: module and package visibility, versioned

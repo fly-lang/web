@@ -364,7 +364,7 @@ with and without the flag.
 | `--ftime-report` | no effect yet (a warning says so; silent in 0.14.6) — use `--print-stats` |
 | `-w`, `--no-warning` | report no warning (the compiler's and the driver's "no effect yet" notes) |
 | `--warnings-as-errors` | a warning fails the build like an error (from 0.15.0) |
-| `--no-warn=<name>` | switch off one warning, by the name shown after its message: `unused-variable`, `unused-import`, `shadow`, `lossy-conversion`, `non-exhaustive-switch`, `header-private`, `missing-const`, `free-not-destructor` (repeatable; from 0.15.0) |
+| `--no-warn=<name>` | switch off one warning, by the name shown after its message: `unused-variable`, `unused-import`, `shadow`, `lossy-conversion`, `header-private`, `missing-const`, `free-not-destructor` (repeatable; from 0.15.0; `non-exhaustive-switch` up to 0.17.0) |
 | `--version` | print the version |
 | `--help` | full usage |
 
@@ -385,7 +385,7 @@ main.fly:5:13: warning: 'total' shadows the local variable of the same name decl
 | `shadow` | a local variable that hides a local variable or a parameter of an enclosing scope |
 | `unused-import` | an `import` none of whose names the file writes: the prefix of `import fly.str` (`str.`), the symbol of `import fly.data.List`, any name of `import fly.str.*`. Checked on the source text, so it can only miss a case, never report a used import |
 | `lossy-conversion` | an integer converted implicitly to a floating type that cannot hold all its digits: `int`, `uint`, `long`, `ulong` into `float` (24-bit mantissa); `long`, `ulong` into `double` (53). Not for a literal, nor with an explicit cast |
-| `non-exhaustive-switch` | a `switch` over an enum, with no `default`, that does not handle every value of the enum; the message lists the values it misses |
+| `non-exhaustive-switch` | up to 0.17.0 only: a `switch` over an enum, with no `default`, that does not handle every value of the enum. From 0.18.0 it is an error ([Language Reference 9.4](@/docs/Fly-Language-Reference.md#9-4-switch-statements)), and the name is no longer accepted by `--no-warn` |
 | `header-private` | a private declaration shipped as readable source in a `.fly.h` because a generic template uses it |
 | `missing-const` | a parameter without `const` that the body never writes (from 0.16.0). A non-`const` parameter is an output: the callee may write the caller's variable, so one never written belongs as `const`. Written means the parameter itself: an assignment, `++`/`--`, a receiver of a multi-assignment, a variable passed to a non-`const` parameter, `delete`; a field or an element written through it (`p.x = 1`, `p[i] = 1`) does not count, as `const` protects the variable only. Not reported for a name starting with `_`, a generic function or class, `fly.runtime` and `fly.llvm` (where `const` decides the C signature), and a method with a slot in the method table, whose parameters must declare `const` as the method it overrides |
 | `free-not-destructor` | a class that declares `free()` with no parameters and has no destructor in its hierarchy (not static, not in a header). Up to 0.16.0 `delete` called such a `free()`; now it is an ordinary method, so what it releases would stay: move its body into the destructor `delete() { … }` |

@@ -306,7 +306,7 @@ was a parse error (`expected an identifier here`) (fly-lang/fly#349).
 
 From 0.15.0 the self-hosted compiler reports unused variables and imports,
 shadowed names, integer-to-float conversions that may round, and a `switch` over
-an enum that misses values (see the CLI reference); from 0.16.0 also a parameter
+an enum that misses values (see the CLI reference; an error from 0.18.0); from 0.16.0 also a parameter
 without `const` that the body never writes (`missing-const`). Up to 0.14.x it
 emitted no language warning.
 
@@ -477,6 +477,14 @@ an error at the label (a repeated one with a note at the first):
 | `switch s` with a `string` or `double` `s` | `a switch selects on an integer, 'bool' or enum value, not on a 'string'` | stopped in the LLVM verifier |
 | `case 300:` over a `byte`, `case 4294967299:` over an `int`, `case -1:` over a `uint` | `the case label 300 does not fit 'byte', the type of the switch value` | the label was cut to the type: a `byte` 44 took `case 300:` |
 | `case Color.RED:` over an `int`, `case 1:` over a `Color`, a constant of another enum | `a case label of type 'Color' in a switch over 'int'` | compiled, comparing the enum's number |
+
+From 0.18.0 a switch over an enum with no `default` handles every constant of
+the enum (fly-lang/fly#205):
+
+| Program | From 0.18.0 | Up to 0.17.0 |
+|---|---|---|
+| a switch over `Color` with no `default` and no case for `BLUE` | `switch over 'Color' has no default and does not handle: BLUE` | a warning (`non-exhaustive-switch`); `BLUE` went through the switch doing nothing |
+| a function whose only statement is a switch over `Color` handling every constant, each case returning | compiles | `must return a value on every path` |
 
 ### Operator precedence
 

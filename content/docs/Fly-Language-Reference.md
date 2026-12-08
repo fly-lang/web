@@ -773,7 +773,7 @@ void main() {
 
 This resolves the classic C++ ergonomics/performance tension: in C++ you must choose between `File f = open(path)` (readable, but implies a copy) or `open(path, &f)` (efficient, but noisy). Fly does both with the same syntax — the source reads as a plain return, and the compiler silently passes `x` by reference to `square`.
 
-**Every path must return.** In a function that declares a return type, reaching the closing brace without a `return` is a compile error rather than a silent zero. An `if` counts only when it has an `else` and every branch returns, a `switch` only when it has a `default` and no case falls out of it; `fail` also ends the function, and so does `while true` with no `break`. A `handle` never counts, even when its body ends in `return`: a failure in the body skips the rest of it, `return` included, and goes on after the handle (from 0.16).
+**Every path must return.** In a function that declares a return type, reaching the closing brace without a `return` is a compile error rather than a silent zero. An `if` counts only when it has an `else` and every branch returns, a `switch` only when no case falls out of it and it has a `default` or handles every constant of the enum it selects on (from 0.18.0); `fail` also ends the function, and so does `while true` with no `break`. A `handle` never counts, even when its body ends in `return`: a failure in the body skips the rest of it, `return` included, and goes on after the handle (from 0.16).
 
 ```fly
 // error: 'classify' must return a value on every path
@@ -2708,6 +2708,36 @@ enum, and no value may appear as a label twice, in one case's list or across
 cases. Up to 0.15.x none of this was checked: most mistakes stopped in the LLVM
 backend, and a label outside the type was cut to it and matched (a `byte` 44
 took `case 300:`).
+
+**A switch over an enum handles every value** (from 0.18.0). With no
+`default`, its cases must name every constant of the enum; one that leaves a
+constant out is a compile error that lists what it misses:
+`switch over 'Shape' has no default and does not handle: TRI`. A constant
+counts however its label is written (`Shape.TRI`, a `static const` holding it).
+A switch that handles every constant, and whose case bodies all `return` or
+`fail`, counts as returning on every path ([5.4](#5-4-return-values)): the
+function needs no `return` after it, and one written there is still accepted.
+A `default` still opts out: the cases may then leave constants to it. A
+switch over an integer or a `bool` needs neither.
+
+```fly
+enum Shape { CIRCLE, RECT, TRI }
+
+int sides(const Shape s) {
+    switch s {
+        case Shape.CIRCLE:
+            return 0
+        case Shape.RECT:
+            return 4
+        case Shape.TRI:
+            return 3
+    }
+}
+```
+
+Up to 0.17.0 a missing constant was only a warning (`non-exhaustive-switch`),
+the values left out went through the switch doing nothing, and `sides` above
+was refused: `'sides' must return a value on every path`.
 
 > Up to 0.14.x the `switch` was C-style: a case body that did not end in
 > `break`, `return` or `fail` fell through into the next case body, and stacked

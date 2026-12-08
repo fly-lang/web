@@ -149,7 +149,7 @@ Done:
   destructor `delete()` releases its fields. `new unique`, `new shared` and `weak` were removed
   (fly-lang/fly#321): they cost at run time in every program.
 - **Warnings** (`unused-variable`, `unused-import`, `shadow`, `lossy-conversion`,
-  `non-exhaustive-switch`, `missing-const`, `free-not-destructor`) with `--warnings-as-errors`; the tree
+  `missing-const`, `free-not-destructor`; `non-exhaustive-switch` became an error) with `--warnings-as-errors`; the tree
   builds with it.
 - **Conversions**: narrowing and signed-to-unsigned need a cast, also for
   arguments; mixed signed/unsigned comparisons are errors.
@@ -208,8 +208,10 @@ own sources want to use goes through a new seed release line.
    `f<int>(x)`, constraints (`T : Comparable`), generic interfaces, `this.m()`
    inside templates. Constraints checked at the instance (one per type parameter) and `fly.data`'s
    `Equatable`/`Comparable`/`Hashable` landed in 0.18.0 (fly-lang/fly#382).
-3. **Algebraic data types and `match`**: enums with data, exhaustive `match`;
-   `Option<T>` and `Result<T, E>` next to `fail`.
+3. **Exhaustive `switch` over enums** (fly-lang/fly#205): an enum stays a set
+   of integer constants; a switch with no `default` handles all of them and then
+   counts as returning. "No value" is a multiple return (`Map.find`,
+   fly-lang/fly#388), not an `Option`; errors stay `fail`.
 4. **Iteration**: `Iterable`/`Iterator` for `for x in coll` over user types and
    every std container; ranges `0..n`.
 5. **Ergonomics**: string interpolation, destructuring of multiple returns,

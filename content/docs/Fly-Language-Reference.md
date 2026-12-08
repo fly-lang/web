@@ -1235,6 +1235,8 @@ class Widget : BaseStruct, Drawable, Resizable {
 
 Structures are value types similar to classes. A struct can only extend another struct.
 
+**A struct declares only fields (from 0.18.0).** A method (a `static` one too), a constructor or a destructor in a struct is a compile error: `'hasNext': a struct declares only fields, not a method`, `'Point': a struct declares only fields, not a constructor`, `destructor 'delete()': only a class has a destructor, not a struct or an interface`. A struct is filled with a brace literal (`Point p = {x = 3, y = 4}`) or field by field; code that works on it is a function, and a type that needs methods is a class. Up to 0.17.0 a method and a constructor in a struct compiled, and the constructor ran only for `new`, not for `Point p`.
+
 **Syntax:**
 ```
 Struct ::= [ Modifiers ] 'struct' Identifier [ ':' Identifier ] '{' StructMember* '}'
@@ -1261,7 +1263,7 @@ struct Point3D : Point {
 }
 ```
 
-A struct field may have an **initializer** (`int x = 4`). From 0.16.0 every value of the struct starts from it, after the zero value: `new Point()`, a declaration `Point p`, a brace literal that does not give the field, a struct field inside an object or another struct, the base struct of a struct, the base struct of a class (see [Section 6.4](#6-4-class-members)), and each element of a sized struct array (`Point[3] ps`), in index order; a struct constructor does not run for them, as for `Point p`. Up to 0.15.x the initializer was ignored.
+A struct field may have an **initializer** (`int x = 4`). From 0.16.0 every value of the struct starts from it, after the zero value: `new Point()`, a declaration `Point p`, a brace literal that does not give the field, a struct field inside an object or another struct, the base struct of a struct, the base struct of a class (see [Section 6.4](#6-4-class-members)), and each element of a sized struct array (`Point[3] ps`), in index order. Up to 0.15.x the initializer was ignored.
 
 ```fly
 struct Pen {
@@ -1377,7 +1379,7 @@ only the first base counted: a call through `Widget` to a method of
 
 Classes can contain fields (attributes) and methods.
 
-**Each member is declared once (from 0.16.0).** Two fields with one name, two methods (or two constructors) with the same parameter types, two parameters with one name, are errors at the second, with a note at the first: `field 'f' is already declared in 'Box'`, `method 'k' with the same parameter types is already declared in 'Box'`, `parameter 'a' is declared twice`. Two methods that differ only in the return type are the same method declared twice. The same holds in a struct and an interface. A field and a method may share a name (`int size` and `int size()`), and overloads differ in their parameter types. Up to 0.15.x the second declaration was dropped or won the call, silently.
+**Each member is declared once (from 0.16.0).** Two fields with one name, two methods (or two constructors) with the same parameter types, two parameters with one name, are errors at the second, with a note at the first: `field 'f' is already declared in 'Box'`, `method 'k' with the same parameter types is already declared in 'Box'`, `parameter 'a' is declared twice`. Two methods that differ only in the return type are the same method declared twice. The same holds for the fields of a struct and the methods of an interface. A field and a method may share a name (`int size` and `int size()`), and overloads differ in their parameter types. Up to 0.15.x the second declaration was dropped or won the call, silently.
 
 **A method without a body is abstract**, and only an abstract class (or an interface) declares one: in any other class it is an error (`declare 'Shape' abstract or give the method a body`); an `abstract` method has no body ([11.5](#11-5-abstract-and-final-modifiers)).
 

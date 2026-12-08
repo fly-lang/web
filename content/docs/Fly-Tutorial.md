@@ -418,9 +418,10 @@ void main() {
 }
 ```
 
-A generic **function** is always called by inference — `identity<int>(10)` does
-not compile, so a type parameter must appear among the parameters. Explicit type
-arguments belong to generic **classes**: `new Box<int>(42)`.
+A generic **function** is usually called by inference, as above. Its type
+arguments can also be written — `identity<long>(3)`, or `make<int>()` for a type
+parameter that appears only in the return type — and then every one is written.
+Generic **classes** always name theirs: `new Box<int>(42)`.
 
 ---
 

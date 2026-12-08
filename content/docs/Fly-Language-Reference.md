@@ -2003,14 +2003,24 @@ void main() {
 }
 ```
 
-> **Explicit type arguments are for generic *classes*, not functions.**
-> `new Wrapper<int>(42)` is how you name an instantiation ([6.7.2](#6-7-2-instantiation));
-> `identity<int>(10)` does **not** compile — the compiler reads `<` as a comparison and
-> reports that `identity` is a function, not a value. Write `identity(10)` instead.
->
-> It follows that **a type parameter must appear among the parameters**: one that shows up
-> only in the return type (`T make<T>()`) has nothing to be inferred from, and such a
-> function cannot be called.
+**Type arguments can be written** after the function's name (from 0.18.0, fly-lang/fly#384), the same spelling as `new Wrapper<int>(42)`. Then nothing is inferred: the call is checked against the instance they name, and a type parameter that appears only in the return type can be given:
+
+```fly
+T make<T>() {
+    T t
+    return t
+}
+
+int  z = make<int>()             // 0: T only in the return, written
+long l = identity<long>(3)        // T is long; the int 3 widens to long
+(long)(const long) f = identity<long>   // an instance as a function value
+int  w = make()                  // error: cannot infer the type arguments of 'make' from the call's arguments: write them ('make<int>(…)')
+```
+
+- Either every type argument is written or none: `first<int>(4, "x")` for `A first<A, B>(…)` is `'first' has the type parameters <A, B>: write a type argument for each, or none`.
+- A name, `<`, a list of types, `>`, followed by `(` or by the end of the expression (a `)`, `,`, `]`, `}`, `;` or the end of the line) is a list of type arguments. Anything else is a comparison: `a < b`, `f(a < b, c > d)`, `a < b && c > d` compare as before. The other reading of `pick<int>(3)`, `(pick < int) > (3)`, compares a `bool` with a number, which Fly refuses: `a < b > c` is `this operator cannot be applied to operands of type 'bool' and 'int'`.
+- A function that is not generic, a variable or a method takes none: `'one' takes no type arguments: it is not generic`. (Generic methods are a later step.)
+- Up to 0.17.0 `identity<int>(10)` did not compile (the `<` was read as a comparison), and a type parameter that appeared only in the return type made the function impossible to call.
 
 **Each type parameter is bound by the first argument that gives it**, either a parameter of
 type `T` or an array parameter `T[]` (an `int[]` binds `T` to `int`). The call is then checked

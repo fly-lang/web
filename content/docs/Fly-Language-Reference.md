@@ -645,6 +645,39 @@ void func() {
 }
 ```
 
+**Local constants** (from 0.18.0). A `const` local is read-only: it takes its
+value from its initializer and is never assigned again. When that initializer
+is a **constant** — built only from literals, enum constants, `static const`
+fields, local constants declared before it, and the operators and casts over
+them — the local is a constant itself: the compiler knows its value, checks
+the arithmetic that reads it as it checks arithmetic between literals (an
+overflow or a division by a constant zero is a compile error), and accepts it
+as a `case` label ([9.4](#9-4-switch-statements)). A `const` local with any
+other initializer, such as a call, stays a read-only variable computed when the
+program runs. No function call is evaluated at compile time.
+
+```fly
+void func(const int n) {
+    const int WIDTH = 4                  // a constant
+    const int AREA = WIDTH * K.HEIGHT    // a constant: K.HEIGHT is a static const
+    const int total = n * WIDTH          // read-only, known only at run time
+    const int size = compute()           // read-only, known only at run time
+
+    switch n {
+        case WIDTH:                      // a constant is a label
+            io.printLn("one row")
+        case AREA:
+            io.printLn("full")
+        default:
+            io.printLn("other")
+    }
+}
+```
+
+Constants are never declared at file level: Fly has no global variables,
+constants included. A constant shared by several functions is a `static const`
+field of a class (`K.HEIGHT`).
+
 ### 4.2 Variable Initialization
 
 #### 4.2.1 Basic Types
@@ -2844,8 +2877,11 @@ quietly turn into a case that does nothing. Case bodies may be braced:
 **Subject and labels** (checked from 0.16.0): the value a switch selects on is
 an integer, a `bool` or an enum value — not a `string`, a floating value, a
 `pointer` or an object. Each label is a **constant** of that type: a literal,
-an enum constant (`Color.RED`), a `static const` field, or an
-expression over them (`2 * 3 + 1`, `(byte)300`); a variable is not a label. A
+an enum constant (`Color.RED`), a `static const` field, a local constant (from
+0.18.0: a `const` local whose initializer is itself a constant,
+[4.1](#4-1-local-variables)), or an expression over them (`2 * 3 + 1`,
+`(byte)300`, `WIDTH * 2`); a variable is not a label, and neither is a `const`
+local whose initializer is not a constant (`const int k = compute()`). A
 label must fit the type of the value (`case 300:` over a `byte` is an error, as
 is `case -1:` over a `uint`), an enum switch takes only the constants of its own
 enum, and no value may appear as a label twice, in one case's list or across
@@ -2857,7 +2893,8 @@ took `case 300:`).
 `default`, its cases must name every constant of the enum; one that leaves a
 constant out is a compile error that lists what it misses:
 `switch over 'Shape' has no default and does not handle: TRI`. A constant
-counts however its label is written (`Shape.TRI`, a `static const` holding it).
+counts however its label is written (`Shape.TRI`, a `static const` or a local
+constant holding it).
 A switch that handles every constant, and whose case bodies all `return` or
 `fail`, counts as returning on every path ([5.4](#5-4-return-values)): the
 function needs no `return` after it, and one written there is still accepted.

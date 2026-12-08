@@ -478,6 +478,7 @@ an error at the label (a repeated one with a note at the first):
 |---|---|---|
 | `case 1:` twice, `case 3:` then `case 1, 3:`, `case E.A:` twice | `the case label 1 appears twice in this switch` | stopped in the LLVM verifier (`Duplicate integer as switch case`) |
 | `case k:` with a variable `k` | `a case label must be a constant` | stopped in the LLVM verifier |
+| `case L:` with a local `const int L = 4`, or `const int L = K.A * 2` over a `static const` | **A label from 0.18.0** (fly-lang/fly#392): a `const` local whose initializer is a constant is a constant, folded like a `static const`, and its labels are checked for range and repetition like literals; up to 0.17.0 `a case label must be a constant`. A `const` local with any other initializer (`const int L = compute()`) is still that error | stopped in the LLVM verifier |
 | `switch s` with a `string` or `double` `s` | `a switch selects on an integer, 'bool' or enum value, not on a 'string'` | stopped in the LLVM verifier |
 | `case 300:` over a `byte`, `case 4294967299:` over an `int`, `case -1:` over a `uint` | `the case label 300 does not fit 'byte', the type of the switch value` | the label was cut to the type: a `byte` 44 took `case 300:` |
 | `case Color.RED:` over an `int`, `case 1:` over a `Color`, a constant of another enum | `a case label of type 'Color' in a switch over 'int'` | compiled, comparing the enum's number |

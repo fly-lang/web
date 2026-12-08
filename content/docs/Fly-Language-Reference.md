@@ -18,6 +18,7 @@ weight = 1
 1. [Introduction](#1-introduction)
 2. [Lexical Elements](#2-lexical-elements)
 3. [Types](#3-types)
+   - [3.5 Function Types](#3-5-function-types)
 4. [Variables](#4-variables)
 5. [Functions](#5-functions)
 6. [Classes and Structures](#6-classes-and-structures)
@@ -470,6 +471,58 @@ Types can be qualified with namespace prefixes.
 // Using dotted notation
 utils.Helper helper
 mylib.DataType data
+```
+
+### 3.5 Function Types
+
+A **function type** is the type of a value that holds a function (from 0.18.0,
+fly-lang/fly#376). It writes the return types in parentheses, then the
+parameter types in parentheses, then `nofail` when the function cannot fail:
+
+```fly
+(void)(const int, const int) f            // no return value: `(void)` is written
+(int)(const Person, const Person) cmp     // one return value
+(int, int)(const int) split               // several return values
+(int)(const int) nofail g                 // a function that cannot fail
+((int)(const int))(const int) makeAdder   // a function that returns a function
+```
+
+- The return types are always in parentheses, even one: `int(…)` would read as a
+  call. A parameter's `const` is part of the type, as in a declaration: a
+  non-`const` parameter is passed by reference.
+- **A function with a name is a value**: `(int)(const int) f = double`,
+  `twice(square, 3)`. An overloaded name is chosen by the type the value goes to
+  (a variable, a field, a parameter, a return value); a generic function is
+  specialized for the types that target binds (`(int)(const int) f = identity`).
+  Without a function type to choose by, an overloaded or generic name is an
+  error. Methods are not values.
+- **A value is called like a function**: `f(21)`, `this.cmp(a, b)` for a field.
+  The call fails as a direct call does, and the caller checks for a failure after
+  it, unless the type is `nofail`.
+- A variable with no initializer, or set to `null`, holds no function: calling it
+  is the null failure 2993 (`calling the function value 'f'`).
+- **`nofail` is part of the type.** A `nofail` function fits a type that may fail;
+  a function that can fail does not fit a `nofail` type
+  (`'inc' can fail: the parameter expects a nofail function`).
+- Function values go where other values go: fields, arrays, generic containers
+  (`List<(int)(const int)>`), parameters, return values, and the `.fly.h` header
+  of a library. They are not compared (`==`, `<`) and take no other operator.
+- A value is 16 bytes: the code, and its environment, which is empty for a named
+  function (environments come with lambdas).
+
+```fly
+int square(const int x) {
+    return x * x
+}
+
+int twice(const (int)(const int) f, const int x) {
+    return f(f(x))
+}
+
+void main() {
+    (int)(const int) f = square
+    int r = twice(f, 3)        // 81
+}
 ```
 
 ---
@@ -2467,6 +2520,9 @@ process(x, y, z)
 // Method call
 obj.doSomething()
 person.getName()
+
+// Call through a function value (3.5)
+cmp(a, b)
 ```
 
 ### 8.7 Array Value Expressions
@@ -4116,6 +4172,7 @@ Modifiers       ::= ( 'public' | 'private' | 'protected'
 Type            ::= BuiltinType 
                   | NamedType 
                   | ArrayType
+                  | FunctionType
 
 BuiltinType     ::= 'void' | 'bool' | 'byte' 
                   | 'short' | 'ushort' | 'int' | 'uint' 
@@ -4125,6 +4182,10 @@ BuiltinType     ::= 'void' | 'bool' | 'byte'
 NamedType       ::= Name ( '.' Name )*
 
 ArrayType       ::= Type '[' [ Expression ] ']'
+
+FunctionType    ::= '(' Type ( ',' Type )* ')' '(' [ ParamType ( ',' ParamType )* ] ')' [ 'nofail' ]
+
+ParamType       ::= [ 'const' ] Type
 ```
 
 ### 13.3 Declarations

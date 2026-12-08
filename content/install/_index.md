@@ -6,7 +6,9 @@ sort_by = "weight"
 
 ## Installation Notes
 
-> Fly is in **pre-release**: expect breaking changes between versions.
+> **Status: pre-1.0.** Fly is under active development and is not yet recommended for
+> production use. Until 1.0, the language, the standard library and the command line can
+> change incompatibly from one 0.x release to the next.
 
 ### What's in the archive
 

@@ -2091,9 +2091,44 @@ their address (the same object, not equal contents). Up to 0.16.0 unsigned
 integers compared as signed (`3000000000` came before `1` as a `Tree<uint, …>`
 key), and `float`/`double` or struct elements could not be compared.
 
-**Iteration.** `for … in` walks a `List`, an [`Iterable<T>`](#iterable-iterator).
-The other containers are walked through the `List` that `keys()` or `values()`
-returns until they implement it too (fly-lang/fly#395).
+**Iteration.** Every container but `Wrapper` is an [`Iterable`](#iterable-iterator)
+(from 0.18.0, fly-lang/fly#395): `for x in c` walks it with no copy of its elements.
+
+| Container | `for x in c` gives | Order |
+|---|---|---|
+| `List<T>` | `T` | by index, from 0 |
+| `Stack<T>` | `T` | the top first, as `pop()` |
+| `Queue<T>` | `T` | the front first, as `dequeue()` |
+| `Deque<T>` | `T` | from the front to the back |
+| `Set<T>` | `T` | unspecified (the order of `values()`) |
+| `Map<K, V>` | `Entry<K, V>` | unspecified (the order of `keys()`) |
+| `Tree<K, V>` | `Entry<K, V>` | ascending keys |
+
+`Entry<K, V>` is a struct with the fields `key` and `value`; the loop's item is a
+copy, so writing its fields does not change the container:
+
+```fly
+for e in ages {                       // Map<string, int>
+    io.printLn(e.key + " " + str.convert(e.value))
+}
+```
+
+**A container changed while it is walked fails.** Each container counts its
+structural changes — an element added or removed, `clear()`, `List.sort()`; not
+`List.set()`, nor a `put` or `add` of a key or element already there. An iterator
+keeps the count it was made with, and its `hasNext()` and `next()` **fail** with
+the code `2988`, `container changed during iteration`, when the count is another:
+a `handle` catches it, like an index out of range. A new loop after the change is
+fine. Up to 0.17.0 a `List` changed inside its `for … in` skipped or repeated
+elements silently.
+
+```fly
+for x in xs {
+    xs.remove(0)                      // error 2988: container changed during iteration
+}
+```
+
+`keys()` and `values()` still give a new `List`, for a copy to keep or to sort.
 
 **Thread safety.** None. Guard a shared container with a `fly.sync` mutex.
 
@@ -2140,8 +2175,9 @@ public interface Iterable<T> {
 `for x in c` accepts a class that implements `Iterable<T>`: it takes
 `c.iterator()`, calls `hasNext()` and `next()`, and deletes the iterator when the
 loop ends, by a `break`, a `return` or a failure too. An iterator taken by hand
-(`Iterator<int> it = c.iterator()`) is deleted by whoever took it. `List`
-implements `Iterable<T>`; the other containers follow (fly-lang/fly#395).
+(`Iterator<int> it = c.iterator()`) is deleted by whoever took it; its `next()`
+past the end gives the zero value of `T`. Every container of `fly.data`
+implements it (see [Iteration](#rules-common-to-all-containers)).
 
 ```fly
 class Countdown : Iterable<int> {
@@ -2182,11 +2218,12 @@ class CountIter : Iterator<int> {
 ### List
 
 ```fly
-public class List<T> {
+public class List<T> : Iterable<T> {
     public List()
     public void add(const T val)
     public T get(const pointer idx)
     public void set(const pointer idx, const T val)
+    public Iterator<T> iterator()
     public pointer size()
     public void remove(const pointer idx)
     public void insert(const pointer idx, const T val)
@@ -2258,12 +2295,13 @@ void main() {
 ### Stack
 
 ```fly
-public class Stack<T> {
+public class Stack<T> : Iterable<T> {
     public Stack()
     public void push(const T val)
     public T pop()
     public T peek()
     public bool isEmpty()
+    public Iterator<T> iterator()
     public pointer size()
     public void clear()
     delete()
@@ -2275,12 +2313,13 @@ public class Stack<T> {
 ### Queue
 
 ```fly
-public class Queue<T> {
+public class Queue<T> : Iterable<T> {
     public Queue()
     public void enqueue(const T val)
     public T dequeue()
     public T peek()
     public bool isEmpty()
+    public Iterator<T> iterator()
     public pointer size()
     public void clear()
     delete()
@@ -2292,7 +2331,7 @@ public class Queue<T> {
 ### Deque
 
 ```fly
-public class Deque<T> {
+public class Deque<T> : Iterable<T> {
     public Deque()
     public void pushBack(const T val)
     public void pushFront(const T val)
@@ -2302,6 +2341,7 @@ public class Deque<T> {
     public T peekBack()
     public bool has(const T val)
     public bool isEmpty()
+    public Iterator<T> iterator()
     public pointer size()
     public void clear()
     delete()
@@ -2316,11 +2356,12 @@ to `val` is in the deque, in the natural order above; it walks from the front.
 ### Set
 
 ```fly
-public class Set<T> {
+public class Set<T> : Iterable<T> {
     public Set()
     public void add(const T key)
     public bool has(const T key)
     public void remove(const T key)
+    public Iterator<T> iterator()
     public pointer size()
     public List<T> values()
     public void clear()
@@ -2337,12 +2378,13 @@ the caller deletes, in an unspecified order (see Map).
 ### Map
 
 ```fly
-public class Map<K, V> {
+public class Map<K, V> : Iterable<Entry<K, V>> {
     public Map()
     public void put(const K key, const V val)
     public V get(const K key)
     public bool has(const K key)
     public void remove(const K key)
+    public Iterator<Entry<K, V>> iterator()
     public pointer size()
     public List<K> keys()
     public List<V> values()
@@ -2429,12 +2471,13 @@ void main() {
 An ordered map: keys are kept in sorted order.
 
 ```fly
-public class Tree<K, V> {
+public class Tree<K, V> : Iterable<Entry<K, V>> {
     public Tree()
     public void put(const K key, const V val)
     public V get(const K key)
     public bool has(const K key)
     public void remove(const K key)
+    public Iterator<Entry<K, V>> iterator()
     public pointer size()
     public List<K> keys()
     public List<V> values()
@@ -2481,8 +2524,7 @@ void main() {
 
 ### Not yet available
 
-`for … in` on `Map`, `Set`, `Tree`, `Deque`, `Stack` and `Queue` (they do not
-implement `Iterable<T>` yet, fly-lang/fly#395; until then walk `keys()` or `values()`), a comparator
+A comparator
 for `sort`, `indexOf`, and slicing. See the [roadmap](@/docs/Fly-Roadmap.md).
 
 ---

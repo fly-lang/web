@@ -206,7 +206,7 @@ own sources want to use goes through a new seed release line.
    values landed in 0.18.0 (fly-lang/fly#376).
 2. **Complete generics**: generic methods, explicit type arguments
    `f<int>(x)`, constraints (`T : Comparable`), generic interfaces, `this.m()`
-   inside templates. Constraints checked at the instance, `&`, and `fly.data`'s
+   inside templates. Constraints checked at the instance (one per type parameter) and `fly.data`'s
    `Equatable`/`Comparable`/`Hashable` landed in 0.18.0 (fly-lang/fly#382).
 3. **Algebraic data types and `match`**: enums with data, exhaustive `match`;
    `Option<T>` and `Result<T, E>` next to `fail`.

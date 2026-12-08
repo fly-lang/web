@@ -2110,7 +2110,7 @@ public interface Comparable<T> { int compare(const T o) }   // < 0, 0, > 0
 public interface Hashable<T>   { int hash() }
 
 T maxOf<T : Comparable<T>>(const T a, const T b) { … }
-bool same<K : Equatable<K> & Hashable<K>>(const K a, const K b) { … }
+int bucket<K : Hashable<K>>(const K key, const int n) { … }
 ```
 
 Numbers, `bool`, `pointer`, `string`, enums, and structs whose every member

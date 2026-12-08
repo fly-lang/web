@@ -1818,10 +1818,10 @@ Add one or more **type parameters** in angle brackets after the class name.
 **Syntax:**
 ```
 GenericClass ::= [ Modifiers ] 'class' Identifier '<' TypeParam ( ',' TypeParam )* '>' [ ':' BaseType ( ',' BaseType )* ] '{' ClassMember* '}'
-TypeParam    ::= Identifier [ ':' Type ( '&' Type )* ]
+TypeParam    ::= Identifier [ ':' Type ]
 ```
 
-A type parameter may carry **constraints** after a colon (`<T : Comparable<T>>`, several joined with `&`), which every type it is instantiated with must satisfy: see [6.7.4](#6-7-4-constraints). The list names at least one type parameter: `class Box<> {}` is an error from 0.16.0 (a class that is not generic has no `<>`).
+A type parameter may carry a **constraint** after a colon (`<T : Comparable<T>>`), which every type it is instantiated with must satisfy: see [6.7.4](#6-7-4-constraints). The list names at least one type parameter: `class Box<> {}` is an error from 0.16.0 (a class that is not generic has no `<>`).
 
 **Example:**
 ```fly
@@ -1892,7 +1892,7 @@ Functions can also declare type parameters, placed between the function name and
 **Syntax:**
 ```
 GenericFunc ::= [ Modifiers ] ReturnType Identifier '<' TypeParam ( ',' TypeParam )* '>' '(' [ Parameters ] ')' Block
-TypeParam   ::= Identifier [ ':' Type ( '&' Type )* ]
+TypeParam   ::= Identifier [ ':' Type ]
 ```
 
 **The type argument is inferred from the call's arguments** — and only from them. A generic function is called like any other, with no `<…>` at the call site:
@@ -1965,7 +1965,7 @@ void main() {
 
 #### 6.7.4 Constraints
 
-A type parameter may require something of the types it takes (from 0.18.0, fly-lang/fly#382). A **constraint** follows the parameter after a colon; several are joined with `&`. Each names an interface, generic or not, or a class:
+A type parameter may require something of the types it takes (from 0.18.0, fly-lang/fly#382). A **constraint** follows the parameter after a colon, one per parameter. It names an interface, generic or not, or a class:
 
 ```fly
 import fly.data.*
@@ -1977,8 +1977,8 @@ T maxOf<T : Comparable<T>>(const T a, const T b) {
     return b
 }
 
-bool same<K : Equatable<K> & Hashable<K>>(const K a, const K b) {
-    return a.equals(b) && a.hash() == b.hash()
+int bucket<K : Hashable<K>>(const K key, const int n) {
+    return (key.hash() & 2147483647) % n
 }
 
 class Pen<T : Animal> {      // Animal or a subclass of it
@@ -1997,6 +1997,7 @@ Pen<Socket> p = null        // error: 'Socket' is not 'Animal' or a subclass of 
 - **A class** is satisfied by that class or a subclass.
 - In the body of a generic function, a method called on a value of type `T` is looked up in its constraints: `a.compare(b)` above is `Comparable<T>`'s `compare`. Each instance still calls the real method of its type directly, never through the interface: there is no run-time cost.
 - The constraints travel in the text of a generic that a library ships in its `.fly.h`: a program instantiating it is checked against them.
+- A type parameter has **one** constraint: `T : A & B` is an error (`a type parameter has one constraint`).
 - Up to 0.17.0 a constraint was read and dropped: `maxOf<T : Cmp>` called with an `int` compiled.
 
 **`Equatable`, `Comparable` and `Hashable`.** `fly.data` declares three interfaces the compiler knows:

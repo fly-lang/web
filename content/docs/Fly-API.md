@@ -4118,9 +4118,11 @@ public class CLang {
 - `call(sym, args[, out])` invokes the C symbol `sym`, which must also be a
   string literal. The overload chosen by the type of `out` selects the C return
   type; the result is written into `out`.
-- The bridge's old name, `fly.bridge` (`std/lib/bridge/clang.fly`, same
-  classes), still builds: the compiler's own sources use it until they move to
-  `fly.bridge.c`. New code imports `fly.bridge.c`.
+- The bridge's old name, `fly.bridge` (0.17.0 and 0.18.0), is gone from 0.19.0:
+  `import fly.bridge.*`, `import fly.bridge.CLang` and `import fly.bridge.Args`
+  are an error that names the import to write instead (`fly.bridge.c.*`,
+  `fly.bridge.c.CLang`, `fly.bridge.c.Args`). The classes are the same: changing
+  the import is the whole move.
 
 To link an existing native library into a program without `fly.bridge.c`, pass
 `--link-lib <name>` to `fly` — see [Command Line](@/docs/Fly-CLI.md).

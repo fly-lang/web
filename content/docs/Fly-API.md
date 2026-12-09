@@ -1,6 +1,6 @@
 +++
 title = "Fly API"
-description = "Reference for the Fly standard library — fly.str, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.crypto, fly.net, fly.targz, fly.log, fly.meta, fly.assert, fly.bridge — with the conventions every module follows."
+description = "Reference for the Fly standard library — fly.str, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.crypto, fly.net, fly.targz, fly.log, fly.meta, fly.assert, fly.bridge.c — with the conventions every module follows."
 template = "docs-page.html"
 weight = 4
 +++
@@ -4085,15 +4085,15 @@ void main() {
 
 ---
 
-## fly.bridge
+## fly.bridge.c
 
 **Experimental.** Declarations for calling a function of a C library from Fly.
-The surface below is what `std/lib/bridge/clang.fly` declares; it is not yet
+The surface below is what `std/lib/bridge/c.fly` declares; it is not yet
 covered by the stability expectations of the rest of the library.
 
 ```fly
-import fly.bridge.CLang
-import fly.bridge.Args
+import fly.bridge.c.CLang
+import fly.bridge.c.Args
 ```
 
 ```fly
@@ -4118,6 +4118,9 @@ public class CLang {
 - `call(sym, args[, out])` invokes the C symbol `sym`, which must also be a
   string literal. The overload chosen by the type of `out` selects the C return
   type; the result is written into `out`.
+- The bridge's old name, `fly.bridge` (`std/lib/bridge/clang.fly`, same
+  classes), still builds: the compiler's own sources use it until they move to
+  `fly.bridge.c`. New code imports `fly.bridge.c`.
 
-To link an existing native library into a program without `fly.bridge`, pass
+To link an existing native library into a program without `fly.bridge.c`, pass
 `--link-lib <name>` to `fly` — see [Command Line](@/docs/Fly-CLI.md).

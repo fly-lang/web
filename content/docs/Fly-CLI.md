@@ -425,8 +425,13 @@ builds its own libraries and tools with `--warnings-as-errors`.
 ## Projects — `Manifest.fly`
 
 Everything above is the **unitary** mode: one directory, one artifact, no
-configuration. A project adds a `Manifest.fly` in the working directory (a
-lowercase `manifest.fly` is also accepted) and a set of subcommands that manage
+configuration. A project adds a `Manifest.fly` in the working directory (only
+that name, from 0.18.0: a project command run where there is a `manifest.fly`
+and no `Manifest.fly` stops with `error: 'manifest.fly' is not a project
+manifest: a manifest is named 'Manifest.fly', rename it`, on every system; a
+`manifest.fly` next to a `Manifest.fly` is a source file like any other. Up to
+0.17.x the lowercase name was read too, and ignored without a word next to
+`Manifest.fly`) and a set of subcommands that manage
 multiple targets, dependencies, a lockfile and an incremental cache.
 
 **There is no TOML.** The manifest *is* Fly source — a class extending

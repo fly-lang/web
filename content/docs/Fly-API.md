@@ -2137,7 +2137,7 @@ for x in xs {
 ### Equatable, Comparable, Hashable
 
 Three generic interfaces the compiler knows, for the constraints of a type
-parameter (from 0.18.0, fly-lang/fly#382; [Language Reference 6.7.4](@/docs/Fly-Language-Reference.md#6-7-4-constraints)):
+parameter (from 0.18.0, fly-lang/fly#382; [Language Reference 6.7.5](@/docs/Fly-Language-Reference.md#6-7-5-constraints)):
 
 ```fly
 public interface Equatable<T>  { bool equals(const T o) }

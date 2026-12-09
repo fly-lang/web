@@ -2051,7 +2051,7 @@ GenericClass ::= [ Modifiers ] 'class' Identifier '<' TypeParam ( ',' TypeParam 
 TypeParam    ::= Identifier [ ':' Type ]
 ```
 
-A type parameter may carry a **constraint** after a colon (`<T : Comparable<T>>`), which every type it is instantiated with must satisfy: see [6.7.4](#6-7-4-constraints). The list names at least one type parameter: `class Box<> {}` is an error from 0.16.0 (a class that is not generic has no `<>`).
+A type parameter may carry a **constraint** after a colon (`<T : Comparable<T>>`), which every type it is instantiated with must satisfy: see [6.7.5](#6-7-5-constraints). The list names at least one type parameter: `class Box<> {}` is an error from 0.16.0 (a class that is not generic has no `<>`).
 
 **Example:**
 ```fly
@@ -2156,7 +2156,7 @@ int  w = make()                  // error: cannot infer the type arguments of 'm
 
 - Either every type argument is written or none: `first<int>(4, "x")` for `A first<A, B>(…)` is `'first' has the type parameters <A, B>: write a type argument for each, or none`.
 - A name, `<`, a list of types, `>`, followed by `(` or by the end of the expression (a `)`, `,`, `]`, `}`, `;` or the end of the line) is a list of type arguments. Anything else is a comparison: `a < b`, `f(a < b, c > d)`, `a < b && c > d` compare as before. The other reading of `pick<int>(3)`, `(pick < int) > (3)`, compares a `bool` with a number, which Fly refuses: `a < b > c` is `this operator cannot be applied to operands of type 'bool' and 'int'`.
-- A function that is not generic, a variable or a method takes none: `'one' takes no type arguments: it is not generic`. (Generic methods are a later step.)
+- A function that is not generic, a variable or a method that is not generic takes none: `'one' takes no type arguments: it is not generic`.
 - Up to 0.17.0 `identity<int>(10)` did not compile (the `<` was read as a comparison), and a type parameter that appeared only in the return type made the function impossible to call.
 
 **Each type parameter is bound by the first argument that gives it**, either a parameter of
@@ -2203,7 +2203,50 @@ void main() {
 }
 ```
 
-#### 6.7.4 Constraints
+#### 6.7.4 Generic Methods
+
+A method may declare type parameters of its own, after its name, as a generic function does (from 0.18.0, fly-lang/fly#385), in a generic class or in a plain one:
+
+```fly
+public class Box<T> {
+    T v
+    public Box(const T v) {
+        this.v = v
+    }
+    public Box<U> map<U>(const (U)(const T) f) {
+        return new Box<U>(f(this.v))
+    }
+    public U apply<U>(const (U)(const T) f) {
+        return f(this.v)
+    }
+}
+
+class Util {
+    public static T zero<T>() {
+        T t
+        return t
+    }
+}
+
+string nameOf(const Person p) {
+    return p.name
+}
+
+Box<string> names = people.map<string>((const Person p) {
+    return p.name
+})
+string first = people.apply(nameOf)   // U inferred from nameOf's signature: string
+int    z     = Util.zero<int>()
+```
+
+- Its type arguments are inferred from the arguments, or written (`map<string>(…)`), every one or none, as for a generic function ([6.7.3](#6-7-3-generic-functions)). A named function given as an argument gives the types of its signature. A lambda gives none: it takes its return type from the parameter, so `map` with a lambda is written `map<string>(…)`.
+- **A generic method is not virtual.** Each instance (`map<string>`, `map<int>`) is a method of its own, called directly; a class's table of virtual methods has a fixed number of slots, and a class compiled into a library could never hold one for every type a program picks. So an interface does not declare one (`a generic method is not virtual, and an interface declares only virtual methods: give the interface the type parameter`), it is not `abstract`, it overrides nothing and nothing overrides it (`it is a generic method of 'A', and a generic method is not overridden`). This is the rule of C++ and Rust; Go has no generic methods at all.
+- Its type parameters are new names: one that repeats a type parameter of its class is an error (`'T' is already a type parameter of its class`).
+- Its body is checked where it is written, with its type parameters abstract ([6.7.6](#6-7-6-a-template-s-body)); a constraint (`best<T : Comparable<T>>`) is checked at each call.
+- A class of a library ships the text of its generic methods in its `.fly.h`, and a program makes the instances it calls from it. A `private` method that text calls is declared in the header too, with a warning to the author (`private method 'bump' is declared in 'shelf.fly.h' because a generic method of its class calls it`).
+- Up to 0.17.0 a method could not declare type parameters: `List<U> map<U>(…)` did not parse.
+
+#### 6.7.5 Constraints
 
 A type parameter may require something of the types it takes (from 0.18.0, fly-lang/fly#382). A **constraint** follows the parameter after a colon, one per parameter. It names an interface, generic or not, or a class:
 
@@ -2235,7 +2278,7 @@ Pen<Socket> p = null        // error: 'Socket' is not 'Animal' or a subclass of 
 
 - **An interface** is satisfied by a class that implements it, directly or through a base.
 - **A class** is satisfied by that class or a subclass.
-- In the body of a generic function or class, a method called on a value of type `T` is looked up in its constraint ([6.7.5](#6-7-5-a-template-s-body)): `a.compare(b)` above is `Comparable<T>`'s `compare`. Each instance still calls the real method of its type directly, never through the interface: there is no run-time cost.
+- In the body of a generic function or class, a method called on a value of type `T` is looked up in its constraint ([6.7.6](#6-7-6-a-template-s-body)): `a.compare(b)` above is `Comparable<T>`'s `compare`. Each instance still calls the real method of its type directly, never through the interface: there is no run-time cost.
 - The constraints travel in the text of a generic that a library ships in its `.fly.h`: a program instantiating it is checked against them.
 - A type parameter has **one** constraint: `T : A & B` is an error (`a type parameter has one constraint`).
 - Up to 0.17.0 a constraint was read and dropped: an instance that did not satisfy it compiled, and a method called on a `T` value was not found (`maxOf` above: `no function or method named 'compare' matches this call`).
@@ -2270,7 +2313,7 @@ Person p = maxOf(ann, bob)   // Person's compare
 int    n = maxOf(3, 7)       // two integers compared, no call
 ```
 
-#### 6.7.5 A Template's Body
+#### 6.7.6 A Template's Body
 
 A generic function or class is checked once, where it is written, with its type parameters left abstract (from 0.18.0, fly-lang/fly#383) — whether a program uses it or not. In the body, a value of type `T` does only what its constraint declares:
 
@@ -2311,7 +2354,7 @@ T make<T>() {
 - The `fly.llvm` intrinsics of the std (`slotCmpT`, `slotHashT`, …) accept any `T`.
 - Up to 0.17.0 the body of a generic class was checked only in its instances (an unused one with an error compiled), and a generic function's body could use a `T` as any type (`a + b`, `(int)a`) as long as every instance could.
 
-#### 6.7.6 Managing a List of Strings — fly.data.List\<string\> Pattern
+#### 6.7.7 Managing a List of Strings — fly.data.List\<string\> Pattern
 
 `fly.data.List` is an untyped dynamic array that stores `long` values (raw integers or object addresses). To maintain a **typed list of strings**, wrap each string in a `Wrapper<string>` and store the wrapper reference in the list. Retrieve the wrapper and call `.get()` to recover the string.
 

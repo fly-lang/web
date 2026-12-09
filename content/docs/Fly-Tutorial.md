@@ -423,6 +423,10 @@ arguments can also be written — `identity<long>(3)`, or `make<int>()` for a ty
 parameter that appears only in the return type — and then every one is written.
 Generic **classes** always name theirs: `new Box<int>(42)`.
 
+A method can have type parameters of its own too — `public Box<U> map<U>(…)` —
+called like a generic function: `box.map<string>(…)`. Such a method is not
+virtual: an interface does not declare one and no subclass overrides it.
+
 ---
 
 ## Collections

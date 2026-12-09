@@ -28,5 +28,5 @@ email        = "dev@flylang.org"
 # tracks the branch under development); each published release has a frozen
 # copy in content/docs/<version>/, made with scripts/snapshot-docs.sh.
 [extra.docs]
-latest         = "0.17.0"          # newest published release: /docs/ and /install/ show it
-versions       = ["0.17.0", "0.16.0", "0.15.2", "0.15.0", "0.14.9", "0.13.19"]  # snapshots, newest first
+latest         = "0.18.0"          # newest published release: /docs/ and /install/ show it
+versions       = ["0.18.0", "0.17.0", "0.16.0", "0.15.2", "0.15.0", "0.14.9", "0.13.19"]  # snapshots, newest first

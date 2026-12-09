@@ -39,7 +39,7 @@ it; the `area:*` labels say which part of the toolchain it touches.
 | 2 — Truth | done (v0.14.9) | [Phase 2](https://github.com/fly-lang/fly/milestone/9?closed=1) | [#229](https://github.com/fly-lang/fly/issues/229) |
 | 3 — Sound bootstrap | done (v0.14.9 – v0.15.2) | [Phase 3](https://github.com/fly-lang/fly/milestone/10?closed=1) | [#230](https://github.com/fly-lang/fly/issues/230) |
 | 4 — Safe language | done (v0.16.0) | [Phase 4](https://github.com/fly-lang/fly/milestone/11?closed=1) | [#231](https://github.com/fly-lang/fly/issues/231) |
-| 4b — Power | planned | [Phase 4b](https://github.com/fly-lang/fly/milestone/12) | [#232](https://github.com/fly-lang/fly/issues/232) |
+| 4b — Power | in progress (v0.18.0) | [Phase 4b](https://github.com/fly-lang/fly/milestone/12) | [#232](https://github.com/fly-lang/fly/issues/232) |
 | 5 — Coherent std | planned, alongside phase 4 | [Phase 5](https://github.com/fly-lang/fly/milestone/13) | [#233](https://github.com/fly-lang/fly/issues/233) |
 | 6 — Ecosystem and 1.0 | planned | [Phase 6](https://github.com/fly-lang/fly/milestone/14) | [#234](https://github.com/fly-lang/fly/issues/234) |
 
@@ -48,7 +48,8 @@ last C++ seed), [v0.14.9](https://github.com/fly-lang/fly/releases/tag/v0.14.9),
 [v0.15.0](https://github.com/fly-lang/fly/releases/tag/v0.15.0),
 [v0.15.2](https://github.com/fly-lang/fly/releases/tag/v0.15.2),
 [v0.16.0](https://github.com/fly-lang/fly/releases/tag/v0.16.0),
-[v0.17.0](https://github.com/fly-lang/fly/releases/tag/v0.17.0).
+[v0.17.0](https://github.com/fly-lang/fly/releases/tag/v0.17.0),
+[v0.18.0](https://github.com/fly-lang/fly/releases/tag/v0.18.0).
 
 ---
 
@@ -59,7 +60,7 @@ the **self-host** written in Fly — see [Building Fly](@/docs/Fly-Bootstrap.md)
 The end state the plan set out to reach is the one Rust and Go reached, and it
 is reached: **the seed of a release line is the previous self-host release**.
 v0.13.19 built the 0.14 line, v0.14.9 built the 0.15 line, v0.15.2 built the
-0.16 line, and v0.16.0 built the 0.17 line (`release/0.17.X`). Each line lives on its own `release/<version>.X` branch, so the whole
+0.16 line, v0.16.0 built the 0.17 line, and v0.17.0 built the 0.18 line (`release/0.18.X`). Each line lives on its own `release/<version>.X` branch, so the whole
 chain can be rebuilt in order from the C++ compiler. A change that needs a
 different seed opens the next line; every new feature, check and library goes
 into the self-host only.
@@ -197,7 +198,7 @@ through `fly.mem`.
 
 ## Phase 4b — Power
 
-*Expressive power, once safety holds.* **Planned.** Every item the compiler's
+*Expressive power, once safety holds.* **In progress:** functions as values, complete generics, exhaustive `switch`, iteration and the first ergonomics shipped in 0.18.0. Every item the compiler's
 own sources want to use goes through a new seed release line.
 
 1. **Functions as values**: function types, lambdas and closures, with capture
@@ -212,16 +213,22 @@ own sources want to use goes through a new seed release line.
 2. **Complete generics**: generic methods, explicit type arguments
    `f<int>(x)`, constraints (`T : Comparable`), generic interfaces, `this.m()`
    inside templates. Constraints checked at the instance (one per type parameter) and `fly.data`'s
-   `Equatable`/`Comparable`/`Hashable` landed in 0.18.0 (fly-lang/fly#382).
+   `Equatable`/`Comparable`/`Hashable` landed in 0.18.0 (fly-lang/fly#382), with
+   template bodies checked at the definition (fly-lang/fly#383), explicit type
+   arguments (fly-lang/fly#384), generic methods (fly-lang/fly#385) and methods
+   that restrict the class's type parameter (fly-lang/fly#386).
 3. **Exhaustive `switch` over enums** (fly-lang/fly#205): an enum stays a set
    of integer constants; a switch with no `default` handles all of them and then
    counts as returning. "No value" is a multiple return (`Map.find`,
    fly-lang/fly#388), not an `Option`; errors stay `fail`.
 4. **Iteration**: `Iterable`/`Iterator` for `for x in coll` over user types and
-   every std container; ranges `0..n`.
+   every std container; ranges `0..n`. Landed in 0.18.0 (fly-lang/fly#394,
+   fly-lang/fly#395, fly-lang/fly#396, fly-lang/fly#397).
 5. **Ergonomics**: string interpolation, destructuring of multiple returns,
    compile-time constants. String interpolation `"n={n}"`, with `\{` and `\}`
-   for braces, landed in 0.18.0 (fly-lang/fly#390).
+   for braces, landed in 0.18.0 (fly-lang/fly#390), with `_` to discard a
+   return value (fly-lang/fly#391) and a local `const` as a `case` label
+   (fly-lang/fly#392).
 6. **Concurrency**: threads and channels (or async) in the standard library,
    designed around `shared`.
 7. **Modules and packages**: module and package visibility, versioned

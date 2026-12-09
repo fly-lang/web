@@ -47,7 +47,7 @@ and no test runner: it exists to turn the 0.14.x sources into a first working
 > From 0.15 the limit is what the previous self-host release compiles.
 
 Language features that go beyond the seed are available to user programs, not to
-the tree itself: the compiler, the runtime, the std and, from `release/0.18.X`,
+the tree itself: the compiler, the runtime, the std and, since 0.18.0,
 the tools, which the seed builds at stage 1 too.
 
 ### The seed pin
@@ -104,7 +104,7 @@ Downloads two things into `.fly/bootstrap/`, and needs no system package manager
   shared library, `ld.lld`, `llvm-config`, the compiler-rt builtins that every
   Fly executable links, and the `lldb` debugger set. On Windows it also
   provides the llvm-mingw UCRT sysroot, so no Visual Studio is required.
-  The tree moved from LLVM 20.1.8 to 22.1.8 on `release/0.18.X`
+  The tree moved from LLVM 20.1.8 to 22.1.8 in 0.18.0
   (fly-lang/fly#372). The 0.17.0 seed still runs on its own LLVM 20, the
   one its archive carries; stage 0 writes the LLVM version into
   `.fly/bootstrap/llvm/fly-llvm-version` and replaces a tree of another version.

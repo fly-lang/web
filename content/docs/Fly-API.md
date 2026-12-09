@@ -2053,8 +2053,8 @@ import fly.data.*        // … or all of them
 | `Queue<T>` | ring buffer, FIFO | enqueue/dequeue O(1) amortised |
 | `Deque<T>` | ring buffer, both ends | push/pop at either end O(1) amortised, has O(n) |
 | `Set<T>` | hash set, open addressing | add/has/remove O(1) average |
-| `Map<K, V>` | hash map, open addressing | put/get/has/remove O(1) average |
-| `Tree<K, V>` | AVL tree, ordered by key | put/get/has/remove O(log n) |
+| `Map<K, V>` | hash map, open addressing | put/get/has/find/remove O(1) average |
+| `Tree<K, V>` | AVL tree, ordered by key | put/get/has/find/remove O(log n) |
 | `Wrapper<T>` | single-value holder | — |
 
 ### Rules common to all containers
@@ -2075,7 +2075,8 @@ negative index cannot exist.
 **Missing elements return the zero value.** `get` with an out-of-range index or
 an absent key, and `pop`/`peek`/`dequeue` on an empty container, return the zero
 value of the element type (`0`, `""`, `null`) — they do not fail. Test with
-`size()`, `isEmpty()` or `has()` when a zero value is also a legitimate element.
+`size()`, `isEmpty()` or `has()` when a zero value is also a legitimate element;
+on a `Map` or a `Tree`, `find` answers both in one lookup.
 `set` and `remove` with an out-of-range index or absent key do nothing.
 
 **Keys.** `Set`, `Map` and `Tree` work with integer and `string` keys.
@@ -2383,6 +2384,7 @@ public class Map<K, V> : Iterable<Entry<K, V>> {
     public void put(const K key, const V val)
     public V get(const K key)
     public bool has(const K key)
+    public bool, V find(const K key)
     public void remove(const K key)
     public Iterator<Entry<K, V>> iterator()
     public pointer size()
@@ -2395,6 +2397,24 @@ public class Map<K, V> : Iterable<Entry<K, V>> {
 
 `put` on an existing key replaces its value. The table grows when it is three
 quarters full.
+
+**`find(key)`** (from 0.18.0, fly-lang/fly#388) is `has` and `get` in one lookup.
+It returns two values: `true` and the value when the key is present, `false` and
+the zero value of `V` when it is not. A stored zero comes back with `true`, so it
+is told apart from a missing key, which `get` alone cannot do, and the key is
+hashed and compared once where `has` followed by `get` does it twice. Fly has no
+`Option<T>`: "no value" is a `bool` next to the value. The receivers are
+variables declared before the call; `_` discards a value that is not needed.
+
+```fly
+Map<string, int> stock = new Map<string, int>()
+stock.put("nails", 0)
+
+bool found = false
+int n = 0
+found, n = stock.find("nails")     // true, 0: in the map, none left
+found, n = stock.find("screws")    // false, 0: not in the map
+```
 
 **The hash is seeded (from 0.16.0).** Keys are hashed with a keyed
 multiply-and-fold hash in the manner of wyhash: a string 8 bytes at a time, an
@@ -2453,6 +2473,9 @@ void main() {
         int a = ages.get("ada")    // 37
     }
     int missing = ages.get("bob")  // 0 — indistinguishable from a stored 0
+    bool found = false
+    int bob = 0
+    found, bob = ages.find("bob")  // false, 0 — one lookup, and the bool tells
 
     List<string> names = ages.keys()
     names.sort()                   // "ada", "alan"
@@ -2476,6 +2499,7 @@ public class Tree<K, V> : Iterable<Entry<K, V>> {
     public void put(const K key, const V val)
     public V get(const K key)
     public bool has(const K key)
+    public bool, V find(const K key)
     public void remove(const K key)
     public Iterator<Entry<K, V>> iterator()
     public pointer size()
@@ -2490,10 +2514,24 @@ public class Tree<K, V> : Iterable<Entry<K, V>> {
 order of their keys, each in a **new `List`** the caller deletes (since
 0.17.0, fly-lang/fly#213). Keys are ordered in the natural order above.
 
+**`find(key)`** (from 0.18.0, fly-lang/fly#388) is `has` and `get` in one walk
+down the tree, as on [`Map`](#map): `true` and the value when the key is present,
+`false` and the zero value of `V` when it is not.
+
+```fly
+Tree<int, string> names = new Tree<int, string>()
+names.put(7, "")
+
+bool found = false
+string name = ""
+found, name = names.find(7)        // true, "": stored, and empty
+found, name = names.find(8)        // false, "": not in the tree
+```
+
 The tree is an **AVL tree** (from 0.16.0): the two subtrees of every node differ
 in height by at most one level, so `n` keys take at most about 1.44·log2(n)
-levels whatever order they arrive in, and `put`, `get`, `has` and `remove` are
-O(log n). Up to 0.15.x it did not balance itself: keys inserted in sorted order
+levels whatever order they arrive in, and `put`, `get`, `has`, `find` and
+`remove` are O(log n). Up to 0.15.x it did not balance itself: keys inserted in sorted order
 made every operation linear.
 
 ---

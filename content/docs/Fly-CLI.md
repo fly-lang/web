@@ -148,9 +148,16 @@ holds those and the archive — no other textual file.
 The header is named after the source file (`str.fly` gives `str.fly.h`). From
 0.16.0, source files of one library that share a base name in different
 directories put their namespace in the header's name: `a/p.fly` (`namespace a`)
-and `b/p.fly` (`namespace b`) give `a.p.fly.h` and `b.p.fly.h`. Two such files
-with the same namespace, or with none, are an error that names both. Up to
-0.15.x the second header silently replaced the first.
+and `b/p.fly` (`namespace b`) give `a.p.fly.h` and `b.p.fly.h`. From 0.18.0
+names are compared without case (`Util.fly` and `util.fly` share a name: on
+Windows and macOS their headers would be one file), and files that still share
+a name in one namespace, or in none, add the directory that tells them apart:
+`x/Util.fly` and `y/util.fly` of `namespace probe` give `probe.x.Util.fly.h` and
+`probe.y.util.fly.h`. Such a header carries a second line, `// fly-file <tag>`,
+naming the file its private symbols belong to. Up to 0.17.x two such files of
+one namespace were an error, and names that differed only by case wrote one
+header on Windows and macOS: the second replaced the first. Up to 0.15.x the
+second header silently replaced the first.
 
 Most of a header is declarations: signatures with no bodies, since the code lives
 in the archive. The exception is a **generic** class or function, which the header

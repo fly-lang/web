@@ -2273,7 +2273,7 @@ int    z     = Util.zero<int>()
 
 - Its type arguments are inferred from the arguments, or written (`map<string>(…)`), every one or none, as for a generic function ([6.7.3](#6-7-3-generic-functions)). A named function given as an argument gives the types of its signature. A lambda gives none: it takes its return type from the parameter, so `map` with a lambda is written `map<string>(…)`.
 - **A generic method is not virtual.** Each instance (`map<string>`, `map<int>`) is a method of its own, called directly; a class's table of virtual methods has a fixed number of slots, and a class compiled into a library could never hold one for every type a program picks. So an interface does not declare one (`a generic method is not virtual, and an interface declares only virtual methods: give the interface the type parameter`), it is not `abstract`, it overrides nothing and nothing overrides it (`it is a generic method of 'A', and a generic method is not overridden`). This is the rule of C++ and Rust; Go has no generic methods at all.
-- Its type parameters are new names: one that repeats a type parameter of its class is an error (`'T' is already a type parameter of its class`).
+- Its type parameters are new names. One with the name of a type parameter of its class is that parameter, restricted ([6.7.7](#6-7-7-methods-that-restrict-the-class-s-type-parameter)); written without a constraint it is an error (`'T' is a type parameter of its class: a method restates it only to add a constraint`).
 - Its body is checked where it is written, with its type parameters abstract ([6.7.6](#6-7-6-a-template-s-body)); a constraint (`best<T : Comparable<T>>`) is checked at each call.
 - A class of a library ships the text of its generic methods in its `.fly.h`, and a program makes the instances it calls from it. A `private` method that text calls is declared in the header too, with a warning to the author (`private method 'bump' is declared in 'shelf.fly.h' because a generic method of its class calls it`).
 - Up to 0.17.0 a method could not declare type parameters: `List<U> map<U>(…)` did not parse.
@@ -2386,7 +2386,49 @@ T make<T>() {
 - The `fly.llvm` intrinsics of the std (`slotCmpT`, `slotHashT`, …) accept any `T`.
 - Up to 0.17.0 the body of a generic class was checked only in its instances (an unused one with an error compiled), and a generic function's body could use a `T` as any type (`a + b`, `(int)a`) as long as every instance could.
 
-#### 6.7.7 Managing a List of Strings — fly.data.List\<string\> Pattern
+
+#### 6.7.7 Methods That Restrict the Class's Type Parameter
+
+A method of a generic class may ask more of `T` than its class does (from 0.18.0, fly-lang/fly#386). It restates the class's type parameter, with a constraint, between `<>` after its name; no keyword:
+
+```fly
+import fly.data.*
+
+public class Pair<T> {
+    T a
+    T b
+    public Pair(const T a, const T b) {
+        this.a = a
+        this.b = b
+    }
+    public T first() {                         // every T
+        return this.a
+    }
+    public T max<T : Comparable<T>>() {        // only when T is Comparable
+        if this.a.compare(this.b) >= 0 {
+            return this.a
+        }
+        return this.b
+    }
+}
+
+Pair<int> nums = new Pair<int>(3, 7)
+int m = nums.max()                              // 7
+Pair<Socket> socks = new Pair<Socket>(s1, s2)   // fine: Pair<T> asks nothing of T
+Socket f = socks.first()                        // fine
+Socket x = socks.max()                          // error: 'max' needs 'Socket' to implement 'Comparable<Socket>'
+```
+
+- The `T` of `max` is not a new type: it is the class's `T`, restricted for this method. The method exists only for the instances that satisfy the constraint; calling it on another is an error at the call, and that instance has no code for it.
+- In its body `T` satisfies the class's constraint and the method's. Each place writes one constraint, so `Table<K : Hashable<K>, V>` with `List<K> sortedKeys<K : Comparable<K>>()` has a `K` that is `Hashable` and, in `sortedKeys`, `Comparable` too. If both constraints declare a method of the same name and parameters, calling it is ambiguous: `both constraints of the type parameter 'K' declare 'key': the call is ambiguous`.
+- A method that does not restrict `T` cannot call one that does: its body is checked with `T` as the class declares it ([6.7.6](#6-7-6-a-template-s-body)) — `'max' needs 'T' to implement 'Comparable<T>'`. One that restricts `T` the same way can.
+- Written without a constraint (`T get<T>()`) it restricts nothing: `'T' is a type parameter of its class: a method restates it only to add a constraint`.
+- It may declare type parameters of its own as well: `public U choose<T : Comparable<T>, U>(const U x, const U y)`. Its type arguments name only its own (`choose<string>(…)`): the restricted `T` is never written.
+- Like a generic method ([6.7.4](#6-7-4-generic-methods)) it is **not virtual**: an interface does not declare one, it is not `abstract`, it stands for no method of a base, and no method of a subclass stands for it (`it is a method of 'Box' that restricts its class's type parameter, and such a method is not overridden`).
+- **A method without a slot of an instance is compiled only when it is called.** In an instance of a generic class (`List<int>`), a `private` or `static` method and one that restricts `T` get code only when some call reaches them; the methods with a slot of the table of virtual methods are always compiled. This is the C++ rule for the members of a class template.
+- Up to 0.17.0 a method could not restate `T`: the constraint went on the class (`class Pair<T : Comparable<T>>`), and then `Pair<Socket>` was refused altogether, even to call `first()`.
+
+#### 6.7.8 Managing a List of Strings — fly.data.List\<string\> Pattern
 
 `fly.data.List` is an untyped dynamic array that stores `long` values (raw integers or object addresses). To maintain a **typed list of strings**, wrap each string in a `Wrapper<string>` and store the wrapper reference in the list. Retrieve the wrapper and call `.get()` to recover the string.
 

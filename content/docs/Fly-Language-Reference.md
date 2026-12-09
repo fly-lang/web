@@ -919,6 +919,8 @@ int twice(const int n) nofail {
 
 The `const` modifier on a parameter is **optional**. A `const` parameter is read-only inside the body (an input); a non-`const` parameter may be written and is the mechanism used for output parameters (including the hidden parameter generated for return values). A parameter may also declare a **default value** with `= <literal>`.
 
+A variable passed to a non-`const` parameter is passed itself, not a copy, so a write in the callee reaches the caller's variable. A `const` variable therefore cannot be passed there (from 0.18.0, fly-lang/fly#401): `bump(k)` with `void bump(int x)` and `const int k` is `cannot assign to 'k': it is declared 'const'`, as `k = 4` is, with a note on the parameter (`declare it 'const' or pass a copy`). Pass it to a `const` parameter, or pass a copy (`int c = k` then `bump(c)`).
+
 A parameter without `const` that the body never writes is reported by the `missing-const` warning (from 0.16.0; see [CLI — Warnings](@/docs/Fly-CLI.md)): the callee could write the caller's variable, so a parameter it only reads belongs as `const`. `const` protects the parameter itself, so writing a field or an element through it (`p.x = 1`) is allowed and does not count as a write.
 
 **Syntax:**
@@ -4483,6 +4485,18 @@ void process(const int size) {
 void func() {
     const int limit = 50
     // limit = 100  // not allowed: limit is const
+}
+
+// A const cannot go to a parameter that is not const: the callee could write it
+void bump(int x) {
+    x = x + 1
+}
+
+void caller() {
+    const int k = 3
+    // bump(k)      // error: cannot assign to 'k': it is declared 'const'
+    int c = k
+    bump(c)          // a copy: k stays 3
 }
 ```
 

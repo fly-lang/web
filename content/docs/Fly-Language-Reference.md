@@ -3129,7 +3129,7 @@ Fly also provides a **for-in** loop that iterates a loop variable over the eleme
 
 **Syntax:**
 ```
-ForInStmt ::= 'for' Identifier 'in' Expression Statement
+ForInStmt ::= 'for' Identifier 'in' Expression [ '..' Expression ] Statement
 ```
 
 **Examples:**
@@ -3151,6 +3151,25 @@ while it.hasNext() {
 ```
 
 and the iterator is **deleted when the loop is left** — at its end, by a `break`, a `return`, or a failure from the body or from the iterator itself; a destructor of the iterator that fails is a failure of the loop (attached to the failure in flight when there is one). The item has the type `T` and is a copy of what `next()` gives, as a local initialized from it. Any other type is an error: `for-in requires an array or a class that implements 'Iterable<T>' (fly.data); type 'Box' does not`. Up to 0.17.0 a class was walked when it had a `pointer size()` and a `get(pointer)` method, by index; `List` now implements `Iterable<T>`, and a class of your own with those two methods implements it to be walked (see [the API](@/docs/Fly-API.md#iterable-iterator)).
+
+**Ranges** (from 0.18.0, fly-lang/fly#396). `for i in a..b` gives every integer from `a` to `b`, **`b` included**:
+
+```fly
+for i in 0..3 {
+    io.print("{i} ")          // 0 1 2 3
+}
+
+for i in 0..xs.size() - 1 {   // the indices of a non-empty list
+    use(xs.get(i))
+}
+```
+
+- A range is written only after `for x in`: it is not a value, nothing is allocated, and the loop compiles to a counter. Anywhere else it is an error: `a range 'a..b' is written only after 'for x in': it is not a value`.
+- The bounds are integers, each evaluated once, before the loop. `i` has the wider of their two types, and each bound goes into it as an initializer would: an integer literal takes the other bound's type (`0..xs.size()` counts in `pointer`), a signed bound with an unsigned one is the usual error that asks for a cast, and a bound that is not an integer is `the bounds of a range 'a..b' are integers; here 'int' and 'double'`.
+- `a > b` runs nothing. The loop never steps past `b`, so `b` may be the largest value of its type (`0..255` over a `byte`) without an overflow.
+- `..` binds looser than arithmetic: `n - 1..n + 1` is `(n - 1)..(n + 1)`.
+- A number stops before `..`: `0..3` is `0`, `..`, `3`. A `double` may still end in a dot (`1.`), and `2.5.3` is still an invalid number.
+- Counting down or by steps stays with the C-style `for`. On an empty list `0..xs.size() - 1` stops at the subtraction (`pointer` cannot go below 0): walk the list itself, `for x in xs`.
 
 ### 9.6 Jump Statements
 

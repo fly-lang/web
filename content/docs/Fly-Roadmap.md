@@ -205,8 +205,10 @@ own sources want to use goes through a new seed release line.
    comparator, callbacks and threads. Function types and named functions as
    values landed in 0.18.0 (fly-lang/fly#376), lambdas without captures
    (fly-lang/fly#377), closures with read-only captures in a reference-counted
-   environment (fly-lang/fly#378), and environments on the stack for lambdas whose
-   value never leaves (fly-lang/fly#379).
+   environment (fly-lang/fly#378), environments on the stack for lambdas whose
+   value never leaves (fly-lang/fly#379), and no failure check after a call
+   through a value when no function of its shape in the program can fail
+   (fly-lang/fly#389).
 2. **Complete generics**: generic methods, explicit type arguments
    `f<int>(x)`, constraints (`T : Comparable`), generic interfaces, `this.m()`
    inside templates. Constraints checked at the instance (one per type parameter) and `fly.data`'s

@@ -543,7 +543,13 @@ parameter types in parentheses, then `nofail` when the function cannot fail:
   error. Methods are not values.
 - **A value is called like a function**: `f(21)`, `this.cmp(a, b)` for a field.
   The call fails as a direct call does, and the caller checks for a failure after
-  it, unless the type is `nofail`.
+  it, unless the type is `nofail`. A program skips the check also when no
+  function it makes a value of the same shape (the same parameters and return
+  types) can fail: a named function, a generic function's specialization, a
+  lambda (fly-lang/fly#389). A library keeps the check, and so does a program
+  for a shape a library's header names, since a value of it may come from code
+  compiled apart. `nofail` in the type is then a promise, not something to write
+  for speed.
 - A variable with no initializer, or set to `null`, holds no function: calling it
   is the null failure 2993 (`calling the function value 'f'`).
 - **`nofail` is part of the type.** A `nofail` function fits a type that may fail;

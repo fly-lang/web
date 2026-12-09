@@ -680,8 +680,40 @@ delete c
 - **Cost**: a lambda that captures costs one allocation when it is created, and
   one count change per copy; a call through any function value is an indirect
   call that passes the environment as one more argument. A lambda that captures
-  nothing allocates nothing. (A lambda passed to a call and not stored there will
-  read its captures in place, with no environment: fly-lang/fly#379.)
+  nothing allocates nothing.
+- **A lambda whose value never leaves allocates nothing** (from 0.18.0,
+  fly-lang/fly#379): its environment goes on the stack of the code that creates
+  it. That is the case for a lambda written as the argument of a `const`
+  parameter that its function only calls, or lends to another such parameter, and
+  for a local holding a lambda that is only called or lent that way:
+
+  ```fly
+  int count(const int n, const (bool)(const int) keep) {
+      int c = 0
+      for x in 1..n {
+          if keep(x) {             // only called: the value stays in count
+              c = c + 1
+          }
+      }
+      return c
+  }
+
+  void main() {
+      int limit = 5
+      int n = count(10, (const int x) {
+          return x > limit         // environment {limit} on main's stack
+      })
+  }
+  ```
+
+  The compiler decides it by reading the callee's body, so it needs the body:
+  a function of the program, a generic function or a method of a generic class
+  (its text is in the header), a method whose overrides are all known (a program
+  build). A function of a library compiled apart, a call through a function value,
+  a non-`const` parameter, a value stored, returned, captured or copied keep the
+  environment on the heap. It is an optimisation only: the lambda reads the same
+  copies, and what it captured is released when the call (or the local's scope)
+  ends.
 
 ## 4. Variables
 

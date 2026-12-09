@@ -204,8 +204,9 @@ own sources want to use goes through a new seed release line.
    rules tied to the memory model — the prerequisite for sorting with a
    comparator, callbacks and threads. Function types and named functions as
    values landed in 0.18.0 (fly-lang/fly#376), lambdas without captures
-   (fly-lang/fly#377) and closures with read-only captures in a reference-counted
-   environment (fly-lang/fly#378).
+   (fly-lang/fly#377), closures with read-only captures in a reference-counted
+   environment (fly-lang/fly#378), and environments on the stack for lambdas whose
+   value never leaves (fly-lang/fly#379).
 2. **Complete generics**: generic methods, explicit type arguments
    `f<int>(x)`, constraints (`T : Comparable`), generic interfaces, `this.m()`
    inside templates. Constraints checked at the instance (one per type parameter) and `fly.data`'s

@@ -20,6 +20,7 @@ weight = 1
 3. [Types](#3-types)
    - [3.5 Function Types](#3-5-function-types)
    - [3.6 Lambdas](#3-6-lambdas)
+   - [3.7 Closures](#3-7-closures)
 4. [Variables](#4-variables)
 5. [Functions](#5-functions)
 6. [Classes and Structures](#6-classes-and-structures)
@@ -551,8 +552,8 @@ parameter types in parentheses, then `nofail` when the function cannot fail:
 - Function values go where other values go: fields, arrays, generic containers
   (`List<(int)(const int)>`), parameters, return values, and the `.fly.h` header
   of a library. They are not compared (`==`, `<`) and take no other operator.
-- A value is 16 bytes: the code, and its environment, which is empty for a named
-  function and for a lambda (environments come with closures, fly-lang/fly#378).
+- A value is 16 bytes: the code, and its environment, which is null for a named
+  function and for a lambda that captures nothing (see [3.7 Closures](#3-7-closures)).
 
 ```fly
 int square(const int x) {
@@ -602,23 +603,85 @@ int r = twice((const int x) { return x * 3 }, 2)    // 18
   edge stops the program with 134
   (`a failure cannot leave the nofail function 'lambda'`). Otherwise a failure in
   a lambda reaches its caller, as through any function value.
-- **A lambda uses its parameters and its own locals only.** A local or a
-  parameter of the code around it is an error
-  (`'k' belongs to the code around the lambda: a lambda without captures cannot use it`),
-  and so is `this` in a method: `this.n`, an instance field or method named
-  without `this`, `super`. Capturing comes with closures (fly-lang/fly#378). A
-  lambda may call functions, use static fields and methods, create objects and
-  use the type parameters of the generic class or function it is written in:
-  each specialization has lambdas of its own.
-- A lambda is a value like a named function: `{code, null}`, no allocation. Its
-  code is a function private to its object file, and a lambda may be written in a
-  generic function or class that a library ships in its `.fly.h`.
+- **A lambda may use the code around it**: its locals and parameters are captured
+  (see [3.7 Closures](#3-7-closures)), and in a method the object through `this.`,
+  written. A lambda may call functions, use static fields and methods, create
+  objects and use the type parameters of the generic class or function it is
+  written in: each specialization has lambdas of its own.
+- A lambda that captures nothing is a value like a named function: `{code, null}`,
+  no allocation. Its code is a function private to its object file, and a lambda
+  may be written in a generic function or class that a library ships in its `.fly.h`.
 
 `(Type name, …) {` and `() {` never begin an expression otherwise: a
 parenthesized expression holds no type followed by a name, and conditions are
 written without parentheses.
 
 ---
+
+### 3.7 Closures
+
+A lambda that uses a local or a parameter of the code around it **captures** it
+(from 0.18.0, fly-lang/fly#378): when the lambda is created, the value is copied
+into the lambda's **environment**, and the lambda reads that copy. The lambda
+may outlive the code that made it.
+
+```fly
+(int)(const int) adder(const int k) {
+    return (const int a) {
+        return a + k               // k captured: a copy made when the lambda is created
+    }
+}
+
+void main() {
+    (int)(const int) add5 = adder(5)
+    int r = add5(10)               // 15, adder has returned long ago
+}
+```
+
+- **A capture is read-only.** Assigning it, `++`/`--`, passing it to a parameter
+  that is not `const`, a receiver of `a, b = f()` and `delete` are errors
+  (`'k' is captured: it cannot be assigned`). The copy is taken when the lambda is
+  created: a later change of the variable outside is not seen inside, and the
+  variable keeps its own value.
+- **State shared with a lambda goes through an object.** An object is a
+  reference: the lambda captures the reference, and its fields can be written.
+  An object captured is never deleted by the lambda: its owner deletes it.
+
+```fly
+Counter c = new Counter()
+(void)() inc = () {
+    c.n = c.n + 1                  // the object's field: allowed
+}
+inc()
+inc()                              // c.n == 2
+delete c
+```
+
+- **`this` is written.** In a method, a lambda reaches the object through `this.`:
+  `this.n`, `this.m()`. A field or a method named without it is an error
+  (`'n' is a field of the object: inside a lambda write 'this.n'`), so that a local
+  `n` of the lambda can never be taken for the field. The lambda has the access of
+  the method it is written in (`private`, `protected` members). `super` is not used
+  in a lambda (`'super' cannot be used inside a lambda`). In a constructor or a
+  field initializer `this` is only a receiver, so a lambda there cannot use it
+  (the object is not complete yet).
+- **Each kind of value is copied as a variable copies it**: a string or an array
+  shares its buffer (one more reference), a struct is copied member by member, a
+  function value shares its environment, a number, a bool, an enum or a pointer is
+  copied. A lambda inside a lambda captures through the one around it.
+- **The environment is reference-counted**, with the rules of strings and arrays:
+  storing the value (a variable, a field, an element, a `fly.data` container, a
+  struct member) takes one more reference; the end of a scope, an overwrite and the
+  release of what holds it give one back; the last one releases the strings,
+  arrays, structs and function values it captured and frees it. A lambda just
+  created is moved into its first place. The count covers environments only, never
+  objects, so no cycle can keep an environment alive. Like a string's, the count is
+  not atomic (threads: fly-lang/fly#208).
+- **Cost**: a lambda that captures costs one allocation when it is created, and
+  one count change per copy; a call through any function value is an indirect
+  call that passes the environment as one more argument. A lambda that captures
+  nothing allocates nothing. (A lambda passed to a call and not stored there will
+  read its captures in place, with no environment: fly-lang/fly#379.)
 
 ## 4. Variables
 

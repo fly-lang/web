@@ -1158,6 +1158,17 @@ Git and registry dependencies are cached under `~/.fly/cache`, or wherever
 the resolved 40-character revision, so two projects pinning the same commit
 share one copy.
 
+A git dependency on a repository of this machine — a path such as `../util`
+or `C:/src/util`, or a `file:` URL — is cached under `local/<repo>-<id>`,
+where `<id>` is the first 12 hex digits of the SHA-256 of the repository's
+absolute path: every way of writing the same repository shares one entry. A
+relative path is relative to the project, the directory of its `Manifest.fly`
+(in a path dependency, to that package; in a fetched package it is an error),
+and `Lock.fly` keeps it as written. The repository is cloned into a temporary
+directory of its own, removed on every way out. Up to 0.18.0 such an address
+was no valid directory name on Windows, and a failed fetch could block the
+next ones.
+
 Downloaded archives are unpacked **in-process** with `fly.targz`, and their
 gzip CRC-32 and length are verified before anything is written — a truncated
 or corrupt download is rejected rather than stored. No `tar` or `curl` process

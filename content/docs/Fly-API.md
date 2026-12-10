@@ -2081,7 +2081,7 @@ on a `Map` or a `Tree`, `find` answers both in one lookup.
 
 **Keys.** `Set`, `Map` and `Tree` work with integer and `string` keys.
 
-**The natural order.** `List.sort()`, the order of `Tree` and the equality of
+**The natural order.** `sort()` of `List` and `Deque`, the order of `Tree` and the equality of
 `has` compare elements the same way: integers by value (signed types as signed,
 `byte`, `ushort`, `uint`, `ulong` and `pointer` as unsigned), `float` and `double`
 by value (`-0.0` equals `0.0`; every NaN equals every other and comes after every
@@ -2115,7 +2115,7 @@ for e in ages {                       // Map<string, int>
 ```
 
 **A container changed while it is walked fails.** Each container counts its
-structural changes — an element added or removed, `clear()`, `List.sort()`; not
+structural changes — an element added or removed, `clear()`, `sort()` and `sort(cmp)`; not
 `List.set()`, nor a `put` or `add` of a key or element already there. An iterator
 keeps the count it was made with, and its `hasNext()` and `next()` **fail** with
 the code `2988`, `container changed during iteration`, when the count is another:
@@ -2230,12 +2230,14 @@ public class List<T> : Iterable<T> {
     public void insert(const pointer idx, const T val)
     public bool has(const T val)
     public void sort()
+    public void sort(const (int)(const T, const T) cmp)
     public void clear()
     delete()
 }
 ```
 
-The last three are in 0.17.0 (fly-lang/fly#213):
+`insert`, `has` and `sort()` are in 0.17.0 (fly-lang/fly#213), `sort(cmp)` in
+0.19.0 (fly-lang/fly#380):
 
 - `insert(idx, val)` makes `val` the element at `idx`, and the elements from
   `idx` on move up by one. `insert(size(), val)` appends. An index past `size()`
@@ -2250,8 +2252,13 @@ The last three are in 0.17.0 (fly-lang/fly#213):
   beyond one element: an introsort, that is a quicksort on the median of three
   elements, a heapsort when the quicksort goes deeper than 2·log2(n) levels (so
   O(n log n) whatever the input), and an insertion sort under 17 elements.
-  There is no comparator yet: sort by another order by putting the key first in
-  a struct.
+- `sort(cmp)` puts the elements in the order of the function `cmp`: `cmp(a, b)`
+  is negative when `a` comes first, `0` when the two are equal, positive when
+  `a` comes after, as `compare` of [`Comparable`](#equatable-comparable-hashable). The same
+  introsort, in place and not stable, and it allocates nothing while it runs.
+  `cmp` may be a lambda, a closure or a named function. If `cmp` fails, `sort`
+  fails with the same failure; every element is still in the list, in an order
+  between the old one and the sorted one.
 
 ```fly
 import fly.data.List
@@ -2262,6 +2269,9 @@ void main() {
     xs.add(10)
     xs.insert(1, 20)          // 30, 20, 10
     xs.sort()                 // 10, 20, 30
+    xs.sort((const int a, const int b) {
+        return b - a
+    })                        // 30, 20, 10
     bool there = xs.has(20)   // true
     xs.insert(9, 40)          // fails: error 2989: index out of range
     delete xs
@@ -2341,6 +2351,8 @@ public class Deque<T> : Iterable<T> {
     public T peekFront()
     public T peekBack()
     public bool has(const T val)
+    public void sort()
+    public void sort(const (int)(const T, const T) cmp)
     public bool isEmpty()
     public Iterator<T> iterator()
     public pointer size()
@@ -2351,6 +2363,11 @@ public class Deque<T> : Iterable<T> {
 
 `has(val)` (since 0.17.0, fly-lang/fly#213) tells whether an element equal
 to `val` is in the deque, in the natural order above; it walks from the front.
+
+`sort()` and `sort(cmp)` (since 0.19.0, fly-lang/fly#380) sort the elements from
+the front to the back, as those of `List`: after them `popFront()` returns the
+first in the order. A deque whose elements wrap around its buffer is laid out
+again from the start first, in a new buffer.
 
 ---
 

@@ -1161,7 +1161,9 @@ share one copy.
 A git dependency on a repository of this machine — a path such as `../util`
 or `C:/src/util`, or a `file:` URL — is cached under `local/<repo>-<id>`,
 where `<id>` is the first 12 hex digits of the SHA-256 of the repository's
-absolute path: every way of writing the same repository shares one entry. A
+absolute path: a relative path, an absolute one and a `file:` URL naming the
+same path share one entry (symbolic links are not resolved: a path through a
+link is another entry). A
 relative path is relative to the project, the directory of its `Manifest.fly`
 (in a path dependency, to that package; in a fetched package it is an error),
 and `Lock.fly` keeps it as written. The repository is cloned into a temporary

@@ -46,6 +46,14 @@ namespace brings in every other file without one (from 0.16.0); std
 namespaces resolve against the `.fly.h` headers next to the compiler (and any
 `-L` package dir) and link from their archives.
 
+A namespace a `-L` library provides may also have files in the program (from
+0.19.0): they are read next to the library's header, one namespace over both,
+so a program can add functions to its own library's namespace. A name both
+define is a second definition, reported at the source with a note at the
+header. Up to 0.18.x the program's files of that namespace were left out
+without a word (`no function or method named 'two' matches this call`). The
+namespaces of the toolchain (`fly`, `fly.*`) come from its headers alone.
+
 The walk **never descends** into a directory whose name starts with a dot
 (`.fly`, `.git`, …) — so what Fly writes cannot break discovery. Up to 0.15.x it
 also skipped every directory named `build`, which the bootstrap of Fly used.

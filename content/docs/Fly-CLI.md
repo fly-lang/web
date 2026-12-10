@@ -805,6 +805,25 @@ $ fly build
 - **Incremental**: a dependency is built again when its sources change, and the
   targets of the project with it; with nothing changed everything is
   `up-to-date`.
+- **A namespace belongs to one package** (from 0.19.0). Of the project and the
+  packages it builds, one only declares a namespace; its name is free. Two that
+  declare it stop the build before anything is compiled, and a dependency may
+  not declare `fly` or a namespace below it, which are the Fly toolchain's:
+
+  ```text
+  error: namespace 'util' is declared by package 'json' and by package 'yaml'
+    json: …/json/src/util.fly
+    yaml: …/yaml/src/util.fly
+  error: package 'json' declares namespace 'fly.str': 'fly.*' belongs to the Fly toolchain
+    …/json/src/strx.fly
+  ```
+
+  The sources read are those the build compiles: every target of the project,
+  the library targets of a dependency. A file with no `namespace` is not
+  counted: the default namespace is the project's. Up to 0.18.x two packages
+  could fill one namespace: a name both declared was a duplicate symbol at link,
+  or one of the two was dropped without a word, and a dependency could add
+  functions to `fly.str`.
 
 Before 0.16.0 the build did not look at the dependencies: `fly lock` resolved
 them and nothing built them.

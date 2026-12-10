@@ -136,16 +136,44 @@ One format per build: two different ones (`--emit-ll --emit-bc`) are an error
 | Option | Product |
 |---|---|
 | *(default)* | executable |
-| `--lib`, `--lib-static` | one merged object + the declaration artifacts (see below); the archive is built on top |
+| `--lib`, `--lib-static` | one merged object + the declaration artifacts (see below); the archive is built on top. From 0.19.0 `-o mypkg` writes `mypkg.a` (`mypkg.lib` on Windows): the extension is added unless `-o` already carries it, so the archive never takes the name of a namespace's header directory (`mypkg/schema.fly.h`). Up to 0.18.x it was written under the bare name |
 | `--lib-dyn`, `--lib-dynamic` | dynamic library + the declaration artifacts, implies PIC. `-o dyn` writes `dyn.so` (Linux), `dyn.dylib` (macOS) or `dyn.dll` (Windows): the system's extension is added unless `-o` already carries it. See [Dynamic libraries](#dynamic-libraries) |
 | `--header` | only the declaration artifacts, no object |
 
 ### What a library ships
 
-Each public module produces exactly one `<module>.fly.h`. A library directory
-holds those and the archive — no other textual file.
+From 0.19.0 each **namespace** of a library produces exactly one header, named
+after the namespace's last segment, in the directories of the ones before it
+(fly-lang/fly#411):
 
-The header is named after the source file (`str.fly` gives `str.fly.h`). From
+| Namespace | Header |
+|---|---|
+| `mypkg` | `<out>/mypkg.fly.h` |
+| `app.mypkg` | `<out>/app/mypkg.fly.h` |
+| `my.little.app` | `<out>/my/little/app.fly.h` |
+| `fly.str` (the std) | `lib/fly/str.fly.h` |
+
+A library directory holds those and the archive — no other textual file.
+
+- **The files of a namespace share its header**, one part each. Each part keeps
+  its own head (`// fly-abi`, the `// fly-file <tag>` line of the file's private
+  symbols, the namespace, the file's imports), and the reader takes the parts
+  apart again.
+- **Libraries of one output directory that declare one namespace share its
+  header too**: each part is marked `// fly-lib <library>`, and building a
+  library again replaces its own parts and keeps the others'. Fly's runtime and
+  TLS libraries, all `fly.runtime`, share `lib/fly/runtime.fly.h`.
+- **Two namespaces that differ only in case** (`app.Util`, `app.util`) would
+  write one file on Windows and macOS: an error names both files.
+- **A file with no `namespace` is not exported**: the default namespace is the
+  program's. It gets no header, and a warning names its first public
+  declaration (`lib-default-namespace`, see [Warnings](#warnings)).
+- A directory a library read with `-L` is walked into its subdirectories, but
+  not into one that holds a library of its own. The flat headers 0.18.x wrote
+  are still read in 0.19.x.
+
+Up to 0.18.x each public module produced one `<module>.fly.h`, flat in the
+output directory, named after the source file (`str.fly` gave `str.fly.h`). From
 0.16.0, source files of one library that share a base name in different
 directories put their namespace in the header's name: `a/p.fly` (`namespace a`)
 and `b/p.fly` (`namespace b`) give `a.p.fly.h` and `b.p.fly.h`. From 0.18.0
@@ -371,7 +399,7 @@ with and without the flag.
 | `--ftime-report` | no effect yet (a warning says so; silent in 0.14.6) — use `--print-stats` |
 | `-w`, `--no-warning` | report no warning (the compiler's and the driver's "no effect yet" notes) |
 | `--warnings-as-errors` | a warning fails the build like an error (from 0.15.0) |
-| `--no-warn=<name>` | switch off one warning, by the name shown after its message: `unused-variable`, `unused-import`, `shadow`, `lossy-conversion`, `header-private`, `missing-const`, `free-not-destructor` (repeatable; from 0.15.0; `non-exhaustive-switch` up to 0.17.0) |
+| `--no-warn=<name>` | switch off one warning, by the name shown after its message: `unused-variable`, `unused-import`, `shadow`, `lossy-conversion`, `header-private`, `missing-const`, `free-not-destructor`, `module-name`, `lib-default-namespace` (repeatable; from 0.15.0; `non-exhaustive-switch` up to 0.17.0) |
 | `--version` | print the version |
 | `--help` | full usage |
 
@@ -395,6 +423,8 @@ main.fly:5:13: warning: 'total' shadows the local variable of the same name decl
 | `non-exhaustive-switch` | up to 0.17.0 only: a `switch` over an enum, with no `default`, that does not handle every value of the enum. From 0.18.0 it is an error ([Language Reference 9.4](@/docs/Fly-Language-Reference.md#9-4-switch-statements)), and the name is no longer accepted by `--no-warn` |
 | `header-private` | a private declaration shipped as readable source in a `.fly.h` because a generic template uses it |
 | `missing-const` | a parameter without `const` that the body never writes (from 0.16.0). A non-`const` parameter is an output: the callee may write the caller's variable, so one never written belongs as `const`. Written means the parameter itself: an assignment, `++`/`--`, a receiver of a multi-assignment, a variable passed to a non-`const` parameter, `delete`; a field or an element written through it (`p.x = 1`, `p[i] = 1`) does not count, as `const` protects the variable only. Not reported for a name starting with `_`, a generic function or class, `fly.runtime` and `fly.llvm` (where `const` decides the C signature), and a method with a slot in the method table, whose parameters must declare `const` as the method it overrides |
+| `module-name` | a source file whose name is not the last segment of its namespace, nor a class, struct, interface, enum, suite or function it declares (from 0.19.0; [Language Reference 10.1](@/docs/Fly-Language-Reference.md#10-1-namespace-declaration)). Not reported for a header, nor for a file with no namespace and no declaration |
+| `lib-default-namespace` | a file of a library with no `namespace` that declares something public: a library does not export the default namespace, which is the program's, so the file gets no header (from 0.19.0). The message names the first public declaration: give the file a namespace |
 | `free-not-destructor` | a class that declares `free()` with no parameters and has no destructor in its hierarchy (not static, not in a header). Up to 0.16.0 `delete` called such a `free()`; now it is an ordinary method, so what it releases would stay: move its body into the destructor `delete() { … }` |
 
 Warnings are about the code being compiled: none is reported inside a shipped
@@ -824,6 +854,20 @@ $ fly build
   could fill one namespace: a name both declared was a duplicate symbol at link,
   or one of the two was dropped without a word, and a dependency could add
   functions to `fly.str`.
+- **Only direct dependencies are importable** (from 0.19.0). A package imports
+  the standard library and the namespaces of the packages its own
+  `Manifest.fly` lists. A package it reaches only through another one is built
+  and linked, not importable: with `app` → `greet` → `hello`, `greet` imports
+  `hello`, and `app` does so only once its manifest lists it:
+
+  ```text
+  src/main.fly:3:8: error: namespace 'hello' belongs to package 'hello', which is not a dependency of 'app': add it to Manifest.fly (fly add hello)
+  ```
+
+  Up to 0.18.x every namespace of the graph was importable.
+- **A function defined in the sources and in a dependency's header** (from
+  0.19.0) is a second definition, reported at the source with a note at the
+  header. Up to 0.18.x it compiled and failed at link.
 
 Before 0.16.0 the build did not look at the dependencies: `fly lock` resolved
 them and nothing built them.
@@ -864,10 +908,34 @@ new Dependency("json", "^1.0.0-RC1")   // error: an operator on a version that i
 ```
 
 An operator works on the order of versions, and a free version has none: this
-is how Cargo and pip treat pre-releases, extended to any free form. The same
-holds for the tags of git dependencies: canonical tags are ordered and the
-highest one required wins; two different free tags of one package are a
-conflict.
+is how Cargo and pip treat pre-releases, extended to any free form.
+
+**One version per package** (from 0.19.0, fly-lang/fly#417). The graph holds
+one version of each package, and it must satisfy every requirement on it:
+
+- from a registry, the highest version the registry has within every range
+  (`^1.0` and `~1.1` give 1.1.x);
+- from git tags, the highest tag asked for, when every other tag reaches it
+  within its major: `v1.0.0` and `v1.2.0` give `v1.2.0`, `v1.0.0` and `v2.0.0`
+  are a conflict;
+- a free version (`nightly`, `1.0.0-RC1`) agrees only with itself.
+
+The version chosen decides what a package requires in its turn, so the graph is
+read again with the manifests of the chosen versions until no choice changes.
+When no version satisfies everyone, `fly lock` (and the build that runs it)
+stops before anything is built, naming each requirement and who asks for it:
+
+```text
+error: no version of 'json' satisfies every requirement:
+  app  requires ^2.0
+  yaml requires ^1.0  (yaml 1.3.0)
+```
+
+Two major versions never coexist in one program: a namespace means one thing.
+An author who publishes a new major side by side gives it a new package and
+namespace (`json2`). Up to 0.18.x each requirement was resolved alone and the
+first one fetched won: `yaml` could be built against a `json` it never asked
+for.
 
 ### Commands
 

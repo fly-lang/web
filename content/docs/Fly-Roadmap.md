@@ -239,8 +239,8 @@ own sources want to use goes through a new seed release line.
    call created, its destructors run, a whole span at a time where nothing is
    to release; a store that would let such an object outlive its call stops
    the program (`--no-wipe-check` turns that off). Landing in 0.19.0
-   (fly-lang/fly#429, fly-lang/fly#430, fly-lang/fly#431); an array that knows
-   the call it was created by is the step after.
+   (fly-lang/fly#429, fly-lang/fly#430, fly-lang/fly#431), with arrays that
+   know the call they were made by (fly-lang/fly#437).
 
 Left out on purpose, for simplicity: operator overloading, reflection, multiple
 inheritance, macros.

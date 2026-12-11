@@ -2094,14 +2094,17 @@ void serve(Request r) wipe {
 | `keep.add(new Node())` on the caller's `List<Node>` | `… is stored in a container that outlives the call` |
 | `r.parsed = new Node()` (a field of the caller's object) | `… is stored in an object that outlives the call at …` |
 | an inner `wipe` call storing its object into an object of the outer one | the same |
-| `xs[0] = new Node()`, `{new Node()}`, `new Node[3]` (any array) | `… is stored in an array at …` |
+| `Node[] batch = {new Node(), new Node()}`, `Node[3] ns`, `batch[0] = n` (an array the call made) | allowed |
+| `xs[0] = new Node()` on the caller's array | `… is stored in an array that outlives the call at …` |
+| `b.arr = batch`, `return batch` (an array of objects the call made) | `an array created by a wipe call is stored in an object that outlives the call at …` / `… is returned by 'f', which frees the objects it holds` |
+| an `int[]` or a `string[]` the call made, returned or stored | allowed: it holds no object |
 | `return new Node()` from a `wipe` function | `… is returned by 'build', which frees it` |
 | `fail 400, "bad", new BadReq()` | `the object of a failure of 'serve' was created by the call, which frees it` |
 | a struct holding such an object copied into a field | the same as the field |
 
-An array is a buffer of its own that variables share, so the check cannot tell how long it lives: no object of a `wipe` call may go into one (use a `List`). A store is checked only in a program that has a `wipe` function, and always in the non-generic code of a library (`--lib`, `--lib-dyn`), which is compiled before it knows its program; generic code (`List`, `Map`…) is compiled in the program. With no `wipe` call running, a check is a load and a compare. **`--no-wipe-check`** turns the check off, for a program or a library.
+An array is a buffer of its own that variables share, outside the object heap: an array that can hold objects (of a class, of structs holding objects, of such arrays), made while a `wipe` call runs, is recorded as the call's (fly-lang/fly#437). It may then hold the call's objects and may not outlive the call; any other array lives as long as anyone holds it, and no object of a `wipe` call may go into it. The elements of an array literal and the default elements of `T[N]` are not checked: the array is made right there. A store is checked only in a program that has a `wipe` function, and always in the non-generic code of a library (`--lib`, `--lib-dyn`), which is compiled before it knows its program; generic code (`List`, `Map`…) is compiled in the program. With no `wipe` call running, a check is a load and a compare. **`--no-wipe-check`** turns the check off, for a program or a library.
 
-Measured (2 million requests of 20 objects linked by a field, `-O2`): every object deleted by hand 3.42 s; a `wipe` function 1.29 s; the same with `--no-wipe-check` 1.09 s. A program with no `wipe` function pays nothing.
+Measured (2 million requests of 20 objects linked by a field, `-O2`): every object deleted by hand 3.42 s; a `wipe` function 1.29 s; the same with `--no-wipe-check` 1.09 s. With an array of 10 objects made in each of 1 million calls: 0.48 s, 0.41 s with `--no-wipe-check` (the record of the array). A program with no `wipe` function pays nothing.
 
 #### Objects never deleted: the report at the end of `main`
 

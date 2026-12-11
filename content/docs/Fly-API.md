@@ -2079,7 +2079,13 @@ value of the element type (`0`, `""`, `null`) — they do not fail. Test with
 on a `Map` or a `Tree`, `find` answers both in one lookup.
 `set` and `remove` with an out-of-range index or absent key do nothing.
 
-**Keys.** `Set`, `Map` and `Tree` work with integer and `string` keys.
+**Keys.** The key of a `Map` and the element of a `Set` implement
+[`Hashable`](#equatable-comparable-hashable); the key of a `Tree` implements
+[`Comparable`](#equatable-comparable-hashable). Numbers, `bool`, `pointer`,
+`string`, enums and structs of them do so on their own; a class does when it
+implements the interface. `Map<int[], string>` or a `Set` of a class that does
+not implement `Hashable` is an error where it is written:
+`'Sock' does not implement 'Hashable<Sock>'` (from 0.19.0, fly-lang/fly#387).
 
 **The natural order.** `sort()` of `List` and `Deque`, the order of `Tree` and the equality of
 `has` compare elements the same way: integers by value (signed types as signed,
@@ -2087,8 +2093,10 @@ on a `Map` or a `Tree`, `find` answers both in one lookup.
 by value (`-0.0` equals `0.0`; every NaN equals every other and comes after every
 number), `bool` with `false` first, enums by their position, strings byte by byte
 (a prefix first, `"Z"` before `"a"`), structs member by member in declaration
-order (the first member that differs decides), arrays and class instances by
-their address (the same object, not equal contents). Up to 0.16.0 unsigned
+order (the first member that differs decides). A class compares as its own
+`equals`, `compare` and `hash` say, when it implements the interfaces; an array
+implements none. Up to 0.18.0 arrays and class instances compared by their
+address (the same object, not equal contents). Up to 0.16.0 unsigned
 integers compared as signed (`3000000000` came before `1` as a `Tree<uint, …>`
 key), and `float`/`double` or struct elements could not be compared.
 
@@ -2143,7 +2151,7 @@ parameter (from 0.18.0, fly-lang/fly#382; [Language Reference 6.7.5](@/docs/Fly-
 ```fly
 public interface Equatable<T>  { bool equals(const T o) }
 public interface Comparable<T> { int compare(const T o) }   // < 0, 0, > 0
-public interface Hashable<T>   { int hash() }
+public interface Hashable<T> : Equatable<T> { int hash() }   // equal values, equal hashes
 
 T maxOf<T : Comparable<T>>(const T a, const T b) { … }
 int bucket<K : Hashable<K>>(const K key, const int n) { … }
@@ -2152,8 +2160,39 @@ int bucket<K : Hashable<K>>(const K key, const int n) { … }
 Numbers, `bool`, `pointer`, `string`, enums, and structs whose every member
 does, satisfy all three on their own, in the natural order above (`n.compare(7)`
 is `-1` for `int n = 3`, `"a".equals("a")` is `true`; the hash is seeded per process). A class
-satisfies one only by implementing it. The containers do not use them yet: they
-still compare and hash with the natural order, objects by their address.
+satisfies one only by implementing it.
+
+The containers use them (from 0.19.0, fly-lang/fly#387). `has` of `List` and
+`Deque` needs an `Equatable` element, `sort()` a `Comparable` one, and only
+where it is called: a `List<Sock>` holds any class, and `socks.sort()` is the
+error, `'sort' needs 'Sock' to implement 'Comparable<Sock>'`. The keys of
+`Map` and `Set` are `Hashable`, those of `Tree` `Comparable`, on the class
+itself. A class element or key is compared by its `equals` and `compare` and
+hashed by its `hash`; up to 0.18.0 the containers compared it by its address.
+
+```fly
+class Score : Comparable<Score>, Equatable<Score> {
+    int points
+
+    Score(const int points) {
+        this.points = points
+    }
+
+    public int compare(const Score o) {
+        return this.points - o.points
+    }
+
+    public bool equals(const Score o) {
+        return this.points == o.points
+    }
+}
+
+List<Score> scores = …
+scores.sort()                  // by points
+Score seven = new Score(7)
+bool there = scores.has(seven) // an equal score, not the same object
+delete seven
+```
 
 ---
 
@@ -2228,9 +2267,11 @@ public class List<T> : Iterable<T> {
     public pointer size()
     public void remove(const pointer idx)
     public void insert(const pointer idx, const T val)
-    public bool has(const T val)
-    public void sort()
+    public bool has<T : Equatable<T>>(const T val)
+    public void sort<T : Comparable<T>>()
     public void sort(const (int)(const T, const T) cmp)
+    public List<R> map<R>(const (R)(const T) f)
+    public List<T> filter(const (bool)(const T) keep)
     public void clear()
     delete()
 }
@@ -2259,6 +2300,14 @@ public class List<T> : Iterable<T> {
   `cmp` may be a lambda, a closure or a named function. If `cmp` fails, `sort`
   fails with the same failure; every element is still in the list, in an order
   between the old one and the sorted one.
+- `map(f)` (from 0.19.0, fly-lang/fly#387) returns a **new `List`**, the
+  caller's to delete, of `f` applied to each element in order:
+  `xs.map<string>((const int x) { return str.convert(x) })`. The element type
+  of the new list is given at the call when `f` is a lambda.
+- `filter(keep)` (from 0.19.0) returns a **new `List`**, the caller's, of the
+  elements `keep` is `true` for, in order.
+- If `f` or `keep` fails, `map` or `filter` fails with the same failure; the
+  list built so far is not deleted yet (fly-lang/fly#428).
 
 ```fly
 import fly.data.List
@@ -2350,8 +2399,8 @@ public class Deque<T> : Iterable<T> {
     public T popBack()
     public T peekFront()
     public T peekBack()
-    public bool has(const T val)
-    public void sort()
+    public bool has<T : Equatable<T>>(const T val)
+    public void sort<T : Comparable<T>>()
     public void sort(const (int)(const T, const T) cmp)
     public bool isEmpty()
     public Iterator<T> iterator()
@@ -2374,7 +2423,7 @@ again from the start first, in a new buffer.
 ### Set
 
 ```fly
-public class Set<T> : Iterable<T> {
+public class Set<T : Hashable<T>> : Iterable<T> {
     public Set()
     public void add(const T key)
     public bool has(const T key)
@@ -2396,7 +2445,7 @@ the caller deletes, in an unspecified order (see Map).
 ### Map
 
 ```fly
-public class Map<K, V> : Iterable<Entry<K, V>> {
+public class Map<K : Hashable<K>, V> : Iterable<Entry<K, V>> {
     public Map()
     public void put(const K key, const V val)
     public V get(const K key)
@@ -2511,7 +2560,7 @@ void main() {
 An ordered map: keys are kept in sorted order.
 
 ```fly
-public class Tree<K, V> : Iterable<Entry<K, V>> {
+public class Tree<K : Comparable<K>, V> : Iterable<Entry<K, V>> {
     public Tree()
     public void put(const K key, const V val)
     public V get(const K key)

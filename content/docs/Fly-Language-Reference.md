@@ -2155,6 +2155,25 @@ Tally<string> b = new Tally<string>("x")
 
 The variable lives where the generic class is defined. A program that instantiates the generic class of a library, through `-L` from a static or a dynamic library, counts in the library's variable, and an initializer that is not a constant runs in the library. Up to 0.16.0 such a program did not link (`duplicate symbol` or `undefined symbol`), an initializer that is not a constant did not link even in a single program, and a static field whose type named `T` was accepted, with every instantiation writing its own type into the same variable (fly-lang/fly#366).
 
+**Static methods are one per generic class.** A `static` method of a generic class is a function of its own: one function for the generic class and all its instantiations, compiled where the generic class is defined, like a static field. `Box.twice(3)`, outside the class or inside it, and `twice(3)` bare inside it, call that one function. The class's type parameters do not exist in a static method: `static T first()` is `unknown type 'T'`, in its signature, its body and a lambda inside it. A type parameter the static method declares is its own, even when it has the name of the class's, and it is given at the call: `Box.pick<int>(1, 2)`.
+
+```fly
+class Box<T> {
+    static int twice(const int n) {
+        return n * 2
+    }
+
+    static T pick<T>(const T a, const T b) {
+        return b
+    }
+}
+
+int d = Box.twice(3)          // 6
+int p = Box.pick<int>(1, 2)   // 2: this T is pick's own
+```
+
+A program that instantiates the generic class of a library calls the library's static methods. Up to 0.18.0 calling a static method through the name of a generic class crashed the compiler (fly-lang/fly#427).
+
 #### 6.7.3 Generic Functions
 
 Functions can also declare type parameters, placed between the function name and the parameter list.
@@ -2433,7 +2452,7 @@ Socket x = socks.max()                          // error: 'max' needs 'Socket' t
 - Written without a constraint (`T get<T>()`) it restricts nothing: `'T' is a type parameter of its class: a method restates it only to add a constraint`.
 - It may declare type parameters of its own as well: `public U choose<T : Comparable<T>, U>(const U x, const U y)`. Its type arguments name only its own (`choose<string>(…)`): the restricted `T` is never written.
 - Like a generic method ([6.7.4](#6-7-4-generic-methods)) it is **not virtual**: an interface does not declare one, it is not `abstract`, it stands for no method of a base, and no method of a subclass stands for it (`it is a method of 'Box' that restricts its class's type parameter, and such a method is not overridden`).
-- **A method without a slot of an instance is compiled only when it is called.** In an instance of a generic class (`List<int>`), a `private` or `static` method and one that restricts `T` get code only when some call reaches them; the methods with a slot of the table of virtual methods are always compiled. This is the C++ rule for the members of a class template.
+- **A method without a slot of an instance is compiled only when it is called.** In an instance of a generic class (`List<int>`), a `private` method and one that restricts `T` get code only when some call reaches them (a `static` one is the generic class's own, above); the methods with a slot of the table of virtual methods are always compiled. This is the C++ rule for the members of a class template.
 - Up to 0.17.0 a method could not restate `T`: the constraint went on the class (`class Pair<T : Comparable<T>>`), and then `Pair<Socket>` was refused altogether, even to call `first()`.
 
 #### 6.7.8 Managing a List of Strings — fly.data.List\<string\> Pattern

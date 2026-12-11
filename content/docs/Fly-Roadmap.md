@@ -234,6 +234,13 @@ own sources want to use goes through a new seed release line.
 7. **Modules and packages**: module and package visibility, versioned
    dependencies through `fly-registry`.
 8. **Module names in lower case**, so no two modules differ only by case.
+9. **Functions that free what they create** (fly-lang/fly#323): a function or
+   method marked `wipe` frees, when a call returns or fails, every object the
+   call created, its destructors run, a whole span at a time where nothing is
+   to release; a store that would let such an object outlive its call stops
+   the program (`--no-wipe-check` turns that off). Landing in 0.19.0
+   (fly-lang/fly#429, fly-lang/fly#430, fly-lang/fly#431); an array that knows
+   the call it was created by is the step after.
 
 Left out on purpose, for simplicity: operator overloading, reflection, multiple
 inheritance, macros.

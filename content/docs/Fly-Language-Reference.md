@@ -65,11 +65,10 @@ default     delete      double      else        elsif
 enum        error       fail        false       final
 float       for         handle      if          import
 in          int         interface   long        namespace
-new         nofail      null        pointer     private
-protected   public      return      short       static
-string      struct      suite       switch      test
-true        uint        ulong       ushort      void
-while
+new         null        pointer     private     protected
+public      return      short       static      string
+struct      suite       switch      test        true
+uint        ulong       ushort      void        while
 ```
 
 `complex` is reserved but has no meaning yet: it cannot be used as a name, and the
@@ -78,9 +77,15 @@ from 0.16.0: a variable without an initializer holds the zero value of its type 
 [Section 4.2](#4-2-variable-initialization)), an enum its first constant, a struct the
 initializers of its fields ([Section 6.2](#6-2-structure-declaration)).
 
-`nofail` is reserved since 0.17.0 (up to 0.16.0 an ordinary name): written after the
-parameter list it says that no failure leaves a function (see
-[Functions that cannot fail](#functions-that-cannot-fail-nofail), fly-lang/fly#317).
+`nofail` and `wipe` are **not** reserved (fly-lang/fly#429): each is a modifier only
+right after the `)` of a function's or a method's parameters (`nofail` also after a
+function type), and an ordinary name everywhere else, so `int nofail = 1` and a method
+`wipe()` compile. After a `)` the word is a modifier unless `(` or `<` follows it, or a
+name and then `(` or `<` (the next declaration, in a header that declares functions
+without a body). `nofail` was reserved in 0.17.0 and 0.18.0. `nofail` says that no
+failure leaves a function (see [Functions that cannot fail](#functions-that-cannot-fail-nofail),
+fly-lang/fly#317); `wipe` frees, when a call ends, every object it created (see
+[Functions that free what they create: `wipe`](#functions-that-free-what-they-create-wipe)).
 
 > **`return`** carries the value a function hands back (`return expr`, or `return a, b` when several return types are declared). The value travels through a hidden output parameter the compiler adds to the signature, never through a copy out of the callee's frame. See [Section 5.4](#5-4-return-values).
 
@@ -885,7 +890,7 @@ Every function and method **must** declare a **return type** before the function
 ```
 Function    ::= [ Modifiers ] ReturnType Identifier
                 [ '<' TypeParam ( ',' TypeParam )* '>' ]
-                '(' [ Parameters ] ')' [ 'nofail' ] ( Block | ';' )
+                '(' [ Parameters ] ')' [ 'nofail' ] [ 'wipe' ] ( Block | ';' )
 ReturnType  ::= Type ( ',' Type )*
 ```
 
@@ -920,6 +925,10 @@ int twice(const int n) nofail {
     return n * 2
 }
 ```
+
+`wipe` after the parameters (0.19.0) makes the function free, when a call returns or
+fails, every object the call created; `nofail` and `wipe` may come in either order (see
+[Functions that free what they create: `wipe`](#functions-that-free-what-they-create-wipe)).
 
 ### 5.2 Function Parameters
 
@@ -2047,6 +2056,52 @@ same recursion overflowed there about eight times sooner than on Linux and macOS
 | an array's **elements** | strings and arrays: a reference of their own; objects: wherever they came from | the array releases the strings, arrays and struct members it holds with its last reference; each object is freed by whoever is responsible for it |
 | a field or struct member of type `string`, array or `struct` | a reference of its own (string, array) / its own copy (struct) | the container: an assignment releases the old value, `delete` (or the end of a struct's scope) releases the rest |
 | `C[3] cells` (array of classes) | heap buffer + one `new C()` per index | the buffer automatically; the **instances** by the class convention |
+| an object created during a `wipe` call | the object heap, in spans of its class the call borrows | the end of the call, as at the end of `main` (see [Functions that free what they create](#functions-that-free-what-they-create-wipe)) |
+
+#### Functions that free what they create: `wipe`
+
+From 0.19.0 a function or a method marked **`wipe`** frees, when a call returns or fails, every object the call created, in its own body and in everything it calls: the end of `main` for one call (fly-lang/fly#323, #429, #430, #431). It is meant for the code that runs again and again in a long program, a request handler or a compilation unit, where a failure that skips the `delete`s would otherwise leave objects behind until the program ends.
+
+```fly
+void serve(Request r) wipe {
+    Doc d = parse(r.body)          // everything parse creates belongs to this call
+    if d.bad {
+        fail 400, "bad request"    // a failure skips no cleanup
+    }
+    reply(r, render(d))
+}                                  // here every object created since the `{` is freed
+```
+
+- **What it frees.** What counts is where an object was created, not the variable that points to it. An object created during the call, in the function or in anything it calls, a library included, is freed at the call's end; one created outside every `wipe` call is freed by `delete` or at the end of `main`, as before. Writing `wipe` is like writing the `delete` of everything the call created right before its `}`.
+- **Destructors run**, as at the end of `main`: an object before what its fields refer to, a child its parent's destructor already deleted skipped. A destructor that fails is the call's failure when the call returned, and is attached to the failure in flight when it failed (`  also: error …`); the release always goes to the end. A class whose release does nothing (no destructor in its chain, no field that owns a string, an array or a function value) is freed a whole span at a time, without a visit.
+- **Silent.** A `wipe` call prints no report: leaving objects to it is the point. The end-of-`main` report stays for what is outside every `wipe`.
+- **Nesting and recursion.** Every `wipe` call frees its own objects when it returns, whoever calls it.
+- **`delete` inside** frees at once, destructor included; the call skips the object later.
+- **Where.** On functions and methods with a body, static methods included, alone or with `nofail` in either order. A compile error on a constructor, a destructor, a method without a body (abstract or of an interface) and on `main`, which already frees everything at its end (`nofail` on `main` is an error too). An override may drop or add it; it is not part of the function's type (a `wipe` function called through a value still frees) and is not written into a `.fly.h` header.
+- **Threads.** Each thread has its own `wipe` calls. A thread started inside a `wipe` call does not belong to it: what the thread creates is freed by the thread (`delete`, a `wipe` function of its own) or at the end of `main`. The `}` of a `wipe` call does not wait for threads; a thread that uses an object of the call after it is the program's mistake, like a `delete` too early.
+- **Statics.** A static field's initializer runs on the class's first use: when that happens inside a `wipe` call, the object is created by the call (see below). Touch the class before the call.
+
+**An object must not outlive its call.** Freeing an object something else still points to would leave a reference to freed memory, which another request may then reuse. So while a `wipe` call runs, every store of an object reference is checked, and the program stops with **`error 134`** where an object of the call would be stored into something that outlives the call:
+
+| Inside `void serve(Request r) wipe` | |
+|---|---|
+| `a.next = b`, both created in the call | allowed |
+| `n.req = r` (an object of the caller into one of the call) | allowed |
+| `out.put(r.id, n.name)`: a number, a string, a struct of values | allowed: values are not objects of the call |
+| `stats.add(r.size)` on the caller's `List<int>` that grows | allowed |
+| a `List<Node>` created in the call holding its nodes | allowed |
+| `Cache.last = new Node()` (a static field) | `error 134: a 'Node' created by a wipe call is stored in a static field at …` |
+| `keep.add(new Node())` on the caller's `List<Node>` | `… is stored in a container that outlives the call` |
+| `r.parsed = new Node()` (a field of the caller's object) | `… is stored in an object that outlives the call at …` |
+| an inner `wipe` call storing its object into an object of the outer one | the same |
+| `xs[0] = new Node()`, `{new Node()}`, `new Node[3]` (any array) | `… is stored in an array at …` |
+| `return new Node()` from a `wipe` function | `… is returned by 'build', which frees it` |
+| `fail 400, "bad", new BadReq()` | `the object of a failure of 'serve' was created by the call, which frees it` |
+| a struct holding such an object copied into a field | the same as the field |
+
+An array is a buffer of its own that variables share, so the check cannot tell how long it lives: no object of a `wipe` call may go into one (use a `List`). A store is checked only in a program that has a `wipe` function, and always in the non-generic code of a library (`--lib`, `--lib-dyn`), which is compiled before it knows its program; generic code (`List`, `Map`…) is compiled in the program. With no `wipe` call running, a check is a load and a compare. **`--no-wipe-check`** turns the check off, for a program or a library.
+
+Measured (2 million requests of 20 objects linked by a field, `-O2`): every object deleted by hand 3.42 s; a `wipe` function 1.29 s; the same with `--no-wipe-check` 1.09 s. A program with no `wipe` function pays nothing.
 
 #### Objects never deleted: the report at the end of `main`
 
@@ -4732,7 +4787,7 @@ EnumEntry       ::= [ Modifiers ] Identifier
 
 FunctionDecl    ::= Modifiers ReturnType Identifier
                     [ '<' TypeParam ( ',' TypeParam )* '>' ]
-                    '(' [ ParamList ] ')' ( Block | ';' )
+                    '(' [ ParamList ] ')' { 'nofail' | 'wipe' } ( Block | ';' )
 
 ReturnType      ::= Type ( ',' Type )*
 
@@ -5104,11 +5159,10 @@ default     delete      double      else        elsif
 enum        error       fail        false       final
 float       for         handle      if          import
 in          int         interface   long        namespace
-new         nofail      null        pointer     private
-protected   public      return      short       static
-string      struct      suite       switch      test
-true        uint        ulong       ushort      void
-while
+new         null        pointer     private     protected
+public      return      short       static      string
+struct      suite       switch      test        true
+uint        ulong       ushort      void        while
 ```
 
 > `this` is **not** a reserved keyword (see [Section 2.1](#2-1-keywords)); `delete` is one from 0.15.0. Neither is `out`, which is now an ordinary identifier — the standard library still uses it as a parameter name for C-ABI output parameters. `unique`, `shared` and `weak` are ordinary names: `new unique`, `new shared` and `weak h` were removed in 0.16.0 and are compile errors (see [Releasing is written by the program](#releasing-is-written-by-the-program)).

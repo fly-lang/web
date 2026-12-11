@@ -77,15 +77,17 @@ from 0.16.0: a variable without an initializer holds the zero value of its type 
 [Section 4.2](#4-2-variable-initialization)), an enum its first constant, a struct the
 initializers of its fields ([Section 6.2](#6-2-structure-declaration)).
 
-`nofail` and `wipe` are **not** reserved (fly-lang/fly#429): each is a modifier only
-right after the `)` of a function's or a method's parameters (`nofail` also after a
-function type), and an ordinary name everywhere else, so `int nofail = 1` and a method
-`wipe()` compile. After a `)` the word is a modifier unless `(` or `<` follows it, or a
+`nofail`, `wipe` and `wait` are **not** reserved (fly-lang/fly#429, fly-lang/fly#433):
+each is a modifier only right after the `)` of a function's or a method's parameters
+(`nofail` also after a function type), and an ordinary name everywhere else, so
+`int nofail = 1` and the methods `wipe()` and `wait()` compile. After a `)` the word is a modifier unless `(` or `<` follows it, or a
 name and then `(` or `<` (the next declaration, in a header that declares functions
 without a body). `nofail` was reserved in 0.17.0 and 0.18.0. `nofail` says that no
 failure leaves a function (see [Functions that cannot fail](#functions-that-cannot-fail-nofail),
 fly-lang/fly#317); `wipe` frees, when a call ends, every object it created (see
-[Functions that free what they create: `wipe`](#functions-that-free-what-they-create-wipe)).
+[Functions that free what they create: `wipe`](#functions-that-free-what-they-create-wipe));
+`wait` ends a call when the threads started during it have ended (see
+[Functions that wait for their threads: `wait`](#functions-that-wait-for-their-threads-wait)).
 
 > **`return`** carries the value a function hands back (`return expr`, or `return a, b` when several return types are declared). The value travels through a hidden output parameter the compiler adds to the signature, never through a copy out of the callee's frame. See [Section 5.4](#5-4-return-values).
 
@@ -687,7 +689,8 @@ delete c
   arrays, structs and function values it captured and frees it. A lambda just
   created is moved into its first place. The count covers environments only, never
   objects, so no cycle can keep an environment alive. Like a string's, the count is
-  not atomic (threads: fly-lang/fly#208).
+  plain while the program has one thread and atomic from its first thread on
+  (0.19.0, fly-lang/fly#432).
 - **Cost**: a lambda that captures costs one allocation when it is created, and
   one count change per copy; a call through any function value is an indirect
   call that passes the environment as one more argument. A lambda that captures
@@ -890,7 +893,7 @@ Every function and method **must** declare a **return type** before the function
 ```
 Function    ::= [ Modifiers ] ReturnType Identifier
                 [ '<' TypeParam ( ',' TypeParam )* '>' ]
-                '(' [ Parameters ] ')' [ 'nofail' ] [ 'wipe' ] ( Block | ';' )
+                '(' [ Parameters ] ')' { 'nofail' | 'wipe' | 'wait' } ( Block | ';' )
 ReturnType  ::= Type ( ',' Type )*
 ```
 
@@ -927,8 +930,12 @@ int twice(const int n) nofail {
 ```
 
 `wipe` after the parameters (0.19.0) makes the function free, when a call returns or
-fails, every object the call created; `nofail` and `wipe` may come in either order (see
+fails, every object the call created (see
 [Functions that free what they create: `wipe`](#functions-that-free-what-they-create-wipe)).
+`wait` after the parameters (0.19.0) makes a call end only when the threads started
+during it have ended (see
+[Functions that wait for their threads: `wait`](#functions-that-wait-for-their-threads-wait)).
+The three words may come in any order, each at most once.
 
 ### 5.2 Function Parameters
 
@@ -1895,7 +1902,7 @@ void demo(const string param) {
 
 The empty string `{null, 0}` owns nothing: taking or giving back a reference to it does nothing.
 
-The count is not atomic: a string shared between threads is not safe, as an array is not (fly-lang/fly#208). **Up to 0.16.0** every store copied the bytes into a buffer of the slot's own (about 40 ns for a 40-byte string) and a literal was copied too.
+The count is a plain add while the program has one thread; from the first thread it starts (`fly.sync.spawn`) the counts of strings, arrays and closures are atomic, so the same string may be held by several threads (0.19.0, fly-lang/fly#432; up to 0.18.0 it was never atomic). What stays the program's to lock is a *variable* two threads assign. **Up to 0.16.0** every store copied the bytes into a buffer of the slot's own (about 40 ns for a 40-byte string) and a literal was copied too.
 
 Because `return <lvalue>` is lowered to that same assignment, a function that returns a *borrowed* string — a parameter or a field — returns one more reference to it, never a copy.
 
@@ -2021,8 +2028,8 @@ Up to 0.16.0 only a sized array stopped this way (`error 134: out of memory at m
 
 Every Fly program reserves **8 MB of stack for its main thread**, on Windows, Linux
 and macOS alike. The memory is reserved, not taken: pages are used as the stack
-grows. A thread started with `fly.sync.spawnThread` reserves the size it is given,
-8 MB when it is given 0. A recursion that goes deeper ends the program with
+grows. A thread started with `fly.sync.spawn` reserves 8 MB too, or the size it is
+given. A recursion that goes deeper ends the program with
 `fatal error: stack overflow`.
 
 ```fly
@@ -2078,7 +2085,7 @@ void serve(Request r) wipe {
 - **Nesting and recursion.** Every `wipe` call frees its own objects when it returns, whoever calls it.
 - **`delete` inside** frees at once, destructor included; the call skips the object later.
 - **Where.** On functions and methods with a body, static methods included, alone or with `nofail` in either order. A compile error on a constructor, a destructor, a method without a body (abstract or of an interface) and on `main`, which already frees everything at its end (`nofail` on `main` is an error too). An override may drop or add it; it is not part of the function's type (a `wipe` function called through a value still frees) and is not written into a `.fly.h` header.
-- **Threads.** Each thread has its own `wipe` calls. A thread started inside a `wipe` call does not belong to it: what the thread creates is freed by the thread (`delete`, a `wipe` function of its own) or at the end of `main`. The `}` of a `wipe` call does not wait for threads; a thread that uses an object of the call after it is the program's mistake, like a `delete` too early.
+- **Threads.** Each thread has its own `wipe` calls. A thread started inside a `wipe` call does not belong to it: what the thread creates is freed by the thread (`delete`, a `wipe` function of its own) or at the end of `main`. The `}` of a `wipe` call does not wait for threads; a thread that uses an object of the call after it is the program's mistake, like a `delete` too early. To have the call wait, write [`wait`](#functions-that-wait-for-their-threads-wait) beside `wipe`: the threads end first, then the objects are freed.
 - **Statics.** A static field's initializer runs on the class's first use: when that happens inside a `wipe` call, the object is created by the call (see below). Touch the class before the call.
 
 **An object must not outlive its call.** Freeing an object something else still points to would leave a reference to freed memory, which another request may then reuse. So while a `wipe` call runs, every store of an object reference is checked, and the program stops with **`error 134`** where an object of the call would be stored into something that outlives the call:
@@ -2105,6 +2112,26 @@ void serve(Request r) wipe {
 An array is a buffer of its own that variables share, outside the object heap: an array that can hold objects (of a class, of structs holding objects, of such arrays), made while a `wipe` call runs, is recorded as the call's (fly-lang/fly#437). It may then hold the call's objects and may not outlive the call; any other array lives as long as anyone holds it, and no object of a `wipe` call may go into it. The elements of an array literal and the default elements of `T[N]` are not checked: the array is made right there. A store is checked only in a program that has a `wipe` function, and always in the non-generic code of a library (`--lib`, `--lib-dyn`), which is compiled before it knows its program; generic code (`List`, `Map`…) is compiled in the program. With no `wipe` call running, a check is a load and a compare. **`--no-wipe-check`** turns the check off, for a program or a library.
 
 Measured (2 million requests of 20 objects linked by a field, `-O2`): every object deleted by hand 3.42 s; a `wipe` function 1.29 s; the same with `--no-wipe-check` 1.09 s. With an array of 10 objects made in each of 1 million calls: 0.48 s, 0.41 s with `--no-wipe-check` (the record of the array). A program with no `wipe` function pays nothing.
+
+#### Functions that wait for their threads: `wait`
+
+From 0.19.0 a function or a method marked **`wait`** ends, by a return or by a failure, only when every thread started during the call has ended: the threads it started, those started by what it called, and those started by those threads (fly-lang/fly#208, fly-lang/fly#433). It is to threads what `wipe` is to objects: nothing started inside is left behind. Threads are started with `fly.sync.spawn` (see the [API](@/docs/Fly-API.md#fly-sync)).
+
+```fly
+void serve(const Request r) wait {
+    sync.Thread log = sync.spawn(() {
+        writeLog(r)
+    })
+    delete log
+    answer(r)
+}       // here the call waits for the thread of writeLog
+```
+
+- **Failures.** A failure of a waited thread's body that no `join` took becomes the call's failure when the call returned, and is attached to the call's failure when it failed; with several, the first is the one of the thread started first and the others are attached. A failure that `join` took belongs to `join`. So a `wait` function may fail, and its callers check, unless it is `nofail`: then such a failure stops the program at its edge.
+- **Per thread.** A `wait` function called by a thread waits only for the threads started during that call.
+- **With `wipe`.** The two words may come in either order. The body runs, then the call waits for the threads, then the objects the call created are freed: a thread may use them until it ends.
+- **Where.** As `wipe`: on functions and methods with a body, static methods included. A compile error on a constructor, a destructor, a method without a body and on `main`, whose end already waits for every thread. An override may drop or add it; it is not part of the function's type and is not written into a `.fly.h` header.
+- **Without it.** A thread outlives the call that started it: wait for it with `join`, or let the end of `main` do it. A `Thread` deleted without `join` whose body fails stops the program.
 
 #### Objects never deleted: the report at the end of `main`
 

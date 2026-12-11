@@ -1916,41 +1916,86 @@ void main() {
 
 ## fly.sync
 
-Thread primitives: threads, mutexes, read-write mutexes, wait groups, once guards, and semaphores.
+Threads and what they share: `spawn` and `Thread`, `Group`, `Mutex`, `RWMutex`, `Channel<T>`, `Once`, `Semaphore`, `Condition`, `AtomicInt` and `AtomicLong` (0.19.0, fly-lang/fly#208). Up to 0.18.0 the module had `spawnThread`, which took the address of a C function, and structs used through free functions (`newMutex`, `mutexLock`, `wgAdd`…): all removed.
 
 ```fly
 import fly.sync
 ```
 
-### Thread
+**What a thread may touch.** Anything can be passed to a thread, by capturing it in the body. Strings, arrays and closures are safe to share: their reference counts become atomic when the program starts its first thread, and stay plain before, so a program with one thread pays nothing. Everything else is the program's to protect: two threads that write the same object, array element or container without a lock are a data race, and the language does not check it. **No std type locks itself** (`List`, `Map`, `Deque`, readers and writers, a `string` variable that two threads assign): share them under a `Mutex` or an `RWMutex`, or pass values through a `Channel`. The types of this module are the exception: every method of `Mutex`, `RWMutex`, `Channel`, `Once`, `Semaphore`, `Condition`, `AtomicInt` and `AtomicLong` may be called by any thread at any time. A `Thread` and a `Group` belong to the thread that uses them.
+
+### spawn and Thread
 
 ```fly
-public struct Thread { int id }
+public Thread spawn(const (void)() body)
+public Thread spawn(const (void)() body, const ulong stack)
+
+public class Thread {
+    public void join()
+}
 ```
 
-#### `spawnThread`
+`spawn` starts `body` in a new thread and returns at once. The thread's stack reserves 8 MiB, the main thread's stack on every platform, or `stack` bytes rounded up to a multiple of 64 KiB; the memory is taken as the thread uses it. `spawn` fails when the system cannot start a thread.
+
 ```fly
-public Thread spawnThread(const pointer fn, const pointer arg, const ulong stack)
+sync.Thread t = sync.spawn(() {
+    io.printLn("in a thread")
+})
+t.join()
+delete t
 ```
-Starts `fn(arg)` in a new OS thread. `fn` is the address of the entry function and `arg` the single address-sized argument it receives. The thread reserves `stack` bytes of stack, rounded up to a multiple of 64 KiB; `stack = 0` reserves 8 MiB, as the main thread does. The stack is reserved, not committed: memory is taken as the thread uses it. Up to 0.15.x the size was ignored on Linux and macOS, and on Windows it was committed up front (0 meant 1 MiB). `Thread.id` is `-1` when the thread could not be created.
 
-Threads are **detached**: there is no `join`. To wait for workers, have each one call `wgDone` on a shared [WaitGroup](#waitgroup) and call `wgWait` in the spawning thread.
+- **`join()`** waits until the body has returned. A failure of the body becomes the failure of `join`: its code, its message and what was attached to it. A second `join` returns at once.
+- **A `Thread` deleted without `join`** leaves its thread running. If that thread's body then fails, the program stops with the failure, as a failure nobody handles stops `main`: a failure is never lost.
+- **The end of `main`** waits for every thread still running, then releases the objects. A function marked [`wait`](@/docs/Fly-Language-Reference.md#functions-that-wait-for-their-threads-wait) does the same for the threads started during one call.
+- A thread started inside a `wipe` call does not belong to it (see the Language Reference).
+
+---
+
+### Group
+
+```fly
+public class Group {
+    public Group()
+    public void spawn(const (void)() body)
+    public void spawn(const (void)() body, const ulong stack)
+    public void wait()
+}
+```
+
+Threads started together and waited for together. `wait()` returns when every thread of the group has ended; when bodies failed it fails with the first failure, in the order the threads were started, and the others are attached to it (`  also: error …` when `main` reports them). After `wait` the group is empty and can start threads again. A group deleted with threads nobody waited for leaves them running, as a `Thread` deleted without `join`.
+
+```fly
+sync.Group g = new sync.Group()
+for i in 0..3 {
+    g.spawn(() {
+        work(i)
+    })
+}
+g.wait()
+delete g
+```
 
 ---
 
 ### Mutex
 
 ```fly
-public struct Mutex { long state }
+public class Mutex {
+    public Mutex()
+    public void lock()
+    public void unlock()
+    public bool tryLock()
+    public void with(const (void)() body)
+}
 ```
-A simple spin/sleep mutual-exclusion lock. Each primitive here keeps its state in a small heap slot; the matching `…Free` gives it back once no thread can touch the primitive any more, and clears the handle so freeing twice is a no-op.
+
+A lock: one thread holds it at a time. It protects nothing by itself; the program takes it around the data several threads use. `tryLock` is false when another thread holds the mutex. `with` runs `body` holding the mutex and gives it back when the body returns and when it fails; a failure of the body then goes on as the failure of `with`.
 
 ```fly
-public Mutex newMutex()
-public void  mutexLock(Mutex m)
-public void  mutexUnlock(Mutex m)
-public bool  mutexTryLock(Mutex m)
-public void  mutexFree(Mutex m)
+m.with(() {
+    total.n = total.n + 1
+})
 ```
 
 ---
@@ -1958,78 +2003,122 @@ public void  mutexFree(Mutex m)
 ### RWMutex
 
 ```fly
-public struct RWMutex { long state; long waiters }
+public class RWMutex {
+    public RWMutex()
+    public void readLock()
+    public void readUnlock()
+    public void writeLock()
+    public void writeUnlock()
+    public void withRead(const (void)() body)
+    public void withWrite(const (void)() body)
+}
 ```
-A read-write lock: multiple concurrent readers or one exclusive writer.
 
-```fly
-public RWMutex newRWMutex()
-public void    rwmutexRlock(RWMutex rw)
-public void    rwmutexRunlock(RWMutex rw)
-public void    rwmutexWlock(RWMutex rw)
-public void    rwmutexWunlock(RWMutex rw)
-public void    rwMutexFree(RWMutex rw)
-```
+A lock with two ways in: any number of readers together, or one writer alone. For data read often and written seldom; a `Mutex` is enough otherwise. `withRead` and `withWrite` give the lock back when the body fails, as `Mutex.with`.
 
 ---
 
-### WaitGroup
+### Channel
 
 ```fly
-public struct WaitGroup { long state }
+public class Channel<T> : Iterable<T> {
+    public Channel(const long capacity)
+    public void send(const T v)
+    public bool, T receive()
+    public void close()
+    public Iterator<T> iterator()
+}
 ```
-Waits for a collection of goroutine-like tasks to finish.
+
+A queue between threads, of any `T`. The capacity is always given: `send` waits while the channel holds `capacity` values, `receive` waits while it is empty. Capacity 0 is a rendezvous: `send` returns when a receiver has taken the value. There is no channel without a limit.
+
+- `send` fails on a closed channel.
+- `receive` gives `true` and the oldest value, or `false` and the zero value of `T` once the channel is closed and empty.
+- `close` lets the values still inside be received and wakes every waiting thread.
+- `for v in ch` receives until the channel is closed and empty.
 
 ```fly
-public WaitGroup newWaitGroup()
-public void      wgAdd(WaitGroup wg, const int n)
-public void      wgDone(WaitGroup wg)
-public void      wgWait(WaitGroup wg)
-public void      waitGroupFree(WaitGroup wg)
+sync.Channel<int> ch = new sync.Channel<int>(8)
+sync.Thread producer = sync.spawn(() {
+    for i in 1..100 {
+        ch.send(i)
+    }
+    ch.close()
+})
+for v in ch {
+    io.printLn("{v}")
+}
+producer.join()
 ```
-
-`wgAdd(wg, n)` increments the counter by `n`. `wgDone` decrements by 1. `wgWait` blocks until the counter reaches 0.
 
 ---
 
 ### Once
 
 ```fly
-public struct Once { long state }
-```
-Runs an initialisation block exactly once, regardless of concurrent calls.
-
-```fly
-public Once newOnce()
-public bool onceAcquire(Once o)
-public void onceRelease(Once o)
-public void onceFree(Once o)
-```
-
-Usage pattern:
-```fly
-if sync.onceAcquire(o) {
-    // initialisation
-    sync.onceRelease(o)
+public class Once {
+    public Once()
+    public void run(const (void)() body)
 }
 ```
+
+`run` runs `body` if no call has run it to its end yet; a thread that arrives while it runs waits for it. A body that fails is the failure of that call and does not count as done: the next call runs it again.
 
 ---
 
 ### Semaphore
 
 ```fly
-public struct Semaphore { long state }
+public class Semaphore {
+    public Semaphore(const int permits)
+    public void acquire()
+    public void release()
+    public bool tryAcquire()
+    public void with(const (void)() body)
+}
 ```
-A counting semaphore.
+
+A count of permits. `acquire` takes one, waiting while there is none; `release` gives one back; `tryAcquire` is false when there is none. `with` holds a permit around `body` and gives it back when the body fails too. A negative count fails.
+
+---
+
+### Condition
 
 ```fly
-public Semaphore newSemaphore(const int initial)
-public void      semaphoreAcquire(Semaphore s)
-public void      semaphoreRelease(Semaphore s)
-public bool      semaphoreTryAcquire(Semaphore s)
-public void      semaphoreFree(Semaphore s)
+public class Condition {
+    public Condition(const Mutex m)
+    public void wait()
+    public void signal()
+    public void broadcast()
+}
 ```
+
+A place to sleep until another thread says the data changed. It belongs to the `Mutex` that protects that data. `wait` is called holding the mutex: it gives the mutex back, sleeps until a `signal` (one waiting thread wakes) or a `broadcast` (all of them), and takes the mutex again. Call it in a loop that tests the data again, since a thread may wake with nothing changed. Deleting a `Condition` leaves its mutex.
+
+```fly
+m.lock()
+while queue.isEmpty() {
+    ready.wait()
+}
+Job j = queue.dequeue()
+m.unlock()
+```
+
+---
+
+### AtomicInt and AtomicLong
+
+```fly
+public class AtomicInt {
+    public AtomicInt(const int value)
+    public int  get()
+    public void set(const int value)
+    public int  add(const int delta)
+    public bool compareAndSet(const int expected, const int desired)
+}
+```
+
+A number several threads read and change with no lock: every operation happens whole. `add` returns the new value; `compareAndSet` puts `desired` only if the value is `expected` and says whether it did. `AtomicLong` is the same over `long`.
 
 ---
 

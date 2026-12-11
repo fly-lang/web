@@ -229,8 +229,16 @@ own sources want to use goes through a new seed release line.
    for braces, landed in 0.18.0 (fly-lang/fly#390), with `_` to discard a
    return value (fly-lang/fly#391) and a local `const` as a `case` label
    (fly-lang/fly#392).
-6. **Concurrency**: threads and channels (or async) in the standard library,
-   designed around `shared`.
+6. **Concurrency**: threads and channels in the standard library
+   (fly-lang/fly#208). `sync.spawn` starts a function value in a thread,
+   `join` waits for it and takes its failure; `Group`, `Mutex`, `RWMutex`,
+   `Channel<T>`, `Once`, `Semaphore`, `Condition` and the atomics are classes;
+   a function marked `wait` ends when the threads started during the call
+   have ended, and so does `main`. Anything may be passed to a thread: the
+   counts of strings, arrays and closures become atomic at the first thread,
+   the rest is the program's to lock. No async. Landing in 0.19.0
+   (fly-lang/fly#414, fly-lang/fly#432, fly-lang/fly#433, fly-lang/fly#434,
+   fly-lang/fly#435, fly-lang/fly#436, fly-lang/fly#217).
 7. **Modules and packages**: module and package visibility, versioned
    dependencies through `fly-registry`.
 8. **Module names in lower case**, so no two modules differ only by case.

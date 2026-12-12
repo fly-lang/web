@@ -39,8 +39,8 @@ it; the `area:*` labels say which part of the toolchain it touches.
 | 2 — Truth | done (v0.14.9) | [Phase 2](https://github.com/fly-lang/fly/milestone/9?closed=1) | [#229](https://github.com/fly-lang/fly/issues/229) |
 | 3 — Sound bootstrap | done (v0.14.9 – v0.15.2) | [Phase 3](https://github.com/fly-lang/fly/milestone/10?closed=1) | [#230](https://github.com/fly-lang/fly/issues/230) |
 | 4 — Safe language | done (v0.16.0) | [Phase 4](https://github.com/fly-lang/fly/milestone/11?closed=1) | [#231](https://github.com/fly-lang/fly/issues/231) |
-| 4b — Power | in progress (v0.18.0) | [Phase 4b](https://github.com/fly-lang/fly/milestone/12) | [#232](https://github.com/fly-lang/fly/issues/232) |
-| 5 — Coherent std | planned, alongside phase 4 | [Phase 5](https://github.com/fly-lang/fly/milestone/13) | [#233](https://github.com/fly-lang/fly/issues/233) |
+| 4b — Power | in progress (v0.18.0 – v0.19.0) | [Phase 4b](https://github.com/fly-lang/fly/milestone/12) | [#232](https://github.com/fly-lang/fly/issues/232) |
+| 5 — Coherent std | planned, first pieces shipped | [Phase 5](https://github.com/fly-lang/fly/milestone/13) | [#233](https://github.com/fly-lang/fly/issues/233) |
 | 6 — Ecosystem and 1.0 | planned | [Phase 6](https://github.com/fly-lang/fly/milestone/14) | [#234](https://github.com/fly-lang/fly/issues/234) |
 
 Releases: [v0.13.19](https://github.com/fly-lang/fly/releases/tag/v0.13.19) (the
@@ -49,7 +49,8 @@ last C++ seed), [v0.14.9](https://github.com/fly-lang/fly/releases/tag/v0.14.9),
 [v0.15.2](https://github.com/fly-lang/fly/releases/tag/v0.15.2),
 [v0.16.0](https://github.com/fly-lang/fly/releases/tag/v0.16.0),
 [v0.17.0](https://github.com/fly-lang/fly/releases/tag/v0.17.0),
-[v0.18.0](https://github.com/fly-lang/fly/releases/tag/v0.18.0).
+[v0.18.0](https://github.com/fly-lang/fly/releases/tag/v0.18.0),
+[v0.19.0](https://github.com/fly-lang/fly/releases/tag/v0.19.0).
 
 ---
 
@@ -60,7 +61,7 @@ the **self-host** written in Fly — see [Building Fly](@/docs/Fly-Bootstrap.md)
 The end state the plan set out to reach is the one Rust and Go reached, and it
 is reached: **the seed of a release line is the previous self-host release**.
 v0.13.19 built the 0.14 line, v0.14.9 built the 0.15 line, v0.15.2 built the
-0.16 line, v0.16.0 built the 0.17 line, and v0.17.0 built the 0.18 line (`release/0.18.X`). Each line lives on its own `release/<version>.X` branch, so the whole
+0.16 line, v0.16.0 built the 0.17 line, v0.17.0 built the 0.18 line, and v0.18.0 built the 0.19 line (`release/0.19.X`). Each line lives on its own `release/<version>.X` branch, so the whole
 chain can be rebuilt in order from the C++ compiler. A change that needs a
 different seed opens the next line; every new feature, check and library goes
 into the self-host only.
@@ -198,7 +199,7 @@ through `fly.mem`.
 
 ## Phase 4b — Power
 
-*Expressive power, once safety holds.* **In progress:** functions as values, complete generics, exhaustive `switch`, iteration and the first ergonomics shipped in 0.18.0. Every item the compiler's
+*Expressive power, once safety holds.* **In progress:** functions as values, complete generics, exhaustive `switch`, iteration and the first ergonomics shipped in 0.18.0; concurrency, modules and packages, and functions that free what they create in 0.19.0. Every item the compiler's
 own sources want to use goes through a new seed release line.
 
 1. **Functions as values**: function types, lambdas and closures, with capture
@@ -209,14 +210,17 @@ own sources want to use goes through a new seed release line.
    environment (fly-lang/fly#378), environments on the stack for lambdas whose
    value never leaves (fly-lang/fly#379), and no failure check after a call
    through a value when no function of its shape in the program can fail
-   (fly-lang/fly#389).
+   (fly-lang/fly#389). `List` and `Deque` sort by a comparator from 0.19.0
+   (fly-lang/fly#380).
 2. **Complete generics**: generic methods, explicit type arguments
    `f<int>(x)`, constraints (`T : Comparable`), generic interfaces, `this.m()`
    inside templates. Constraints checked at the instance (one per type parameter) and `fly.data`'s
    `Equatable`/`Comparable`/`Hashable` landed in 0.18.0 (fly-lang/fly#382), with
    template bodies checked at the definition (fly-lang/fly#383), explicit type
    arguments (fly-lang/fly#384), generic methods (fly-lang/fly#385) and methods
-   that restrict the class's type parameter (fly-lang/fly#386).
+   that restrict the class's type parameter (fly-lang/fly#386). The containers of
+   `fly.data` use them from 0.19.0, with `List.map` and `filter`
+   (fly-lang/fly#387).
 3. **Exhaustive `switch` over enums** (fly-lang/fly#205): an enum stays a set
    of integer constants; a switch with no `default` handles all of them and then
    counts as returning. "No value" is a multiple return (`Map.find`,
@@ -236,17 +240,22 @@ own sources want to use goes through a new seed release line.
    a function marked `wait` ends when the threads started during the call
    have ended, and so does `main`. Anything may be passed to a thread: the
    counts of strings, arrays and closures become atomic at the first thread,
-   the rest is the program's to lock. No async. Landing in 0.19.0
+   the rest is the program's to lock. No async. Landed in 0.19.0
    (fly-lang/fly#414, fly-lang/fly#432, fly-lang/fly#433, fly-lang/fly#434,
    fly-lang/fly#435, fly-lang/fly#436, fly-lang/fly#217).
-7. **Modules and packages**: module and package visibility, versioned
-   dependencies through `fly-registry`.
-8. **Module names in lower case**, so no two modules differ only by case.
+7. **Modules and packages** (fly-lang/fly#209): a namespace belongs to one
+   package, and `fly.*` to the toolchain (fly-lang/fly#415); only direct
+   dependencies can be imported (fly-lang/fly#416); one version per package
+   satisfies every requirement (fly-lang/fly#417); a library has one header per
+   namespace (fly-lang/fly#411). Landed in 0.19.0.
+8. **Module names** (fly-lang/fly#210): a file is named after what it holds, its
+   namespace's last segment or something it declares; any other name is a
+   warning, never an error. Landed in 0.19.0 (fly-lang/fly#408).
 9. **Functions that free what they create** (fly-lang/fly#323): a function or
    method marked `wipe` frees, when a call returns or fails, every object the
    call created, its destructors run, a whole span at a time where nothing is
    to release; a store that would let such an object outlive its call stops
-   the program (`--no-wipe-check` turns that off). Landing in 0.19.0
+   the program (`--no-wipe-check` turns that off). Landed in 0.19.0
    (fly-lang/fly#429, fly-lang/fly#430, fly-lang/fly#431), with arrays that
    know the call they were made by (fly-lang/fly#437).
 
@@ -255,7 +264,7 @@ inheritance, macros.
 
 ## Phase 5 — A coherent standard library
 
-*One model, applied everywhere.* **Planned, alongside phase 4.** The library is
+*One model, applied everywhere.* **Planned; the first pieces have shipped.** The library is
 already broad — sockets, TLS on two back ends, HTTP, JSON, gzip and tar in pure
 Fly, SHA-256. What it lacks is uniformity.
 
@@ -265,8 +274,8 @@ Fly, SHA-256. What it lacks is uniformity.
    instead of opaque `pointer` and `long` values.
 3. **Collections**: a balanced `Tree` and seeded hashing (done in 0.16.0);
    `sort`, `has`, `insert` and `keys()`/`values()` (done in 0.17.0,
-   fly-lang/fly#213). Iteration over every container comes with the iteration
-   protocol of phase 4b.
+   fly-lang/fly#213); iteration over every container (done in 0.18.0,
+   fly-lang/fly#395).
 4. **Text**: `split`, `join`, formatting, number parsing, a string builder.
 5. **Networking**: IPv6 (names and addresses already go through `getaddrinfo`
    and `getnameinfo` from 0.16.0);
@@ -274,7 +283,8 @@ Fly, SHA-256. What it lacks is uniformity.
    server loop.
 6. **Security**: a cryptographic random source, HMAC, SHA-512, constant-time
    comparison; depth and expansion limits in the decoders.
-7. **Concurrency**: `join`, condition variables, public atomics, channels.
+7. **Concurrency**: `join`, condition variables, public atomics, channels (done
+   in 0.19.0, fly-lang/fly#217).
 8. **Processes and time**: pipes and in-memory capture, child environment and
    time-outs; time zones.
 9. **New modules**: formatting, regular expressions, argument parsing,

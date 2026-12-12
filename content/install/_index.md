@@ -20,11 +20,11 @@ enclosing folder, so unpack it into a directory of its own.
 | `bin/` | `fly`, `fly-lsp`, `fly-registry`, the linker (`ld.lld`) and `lldb` |
 | `lib/` | the runtime, the standard library and its headers |
 
-Built from `release/0.17.X`, the compiler is a dynamic library, `fly_compiler`, which
+From 0.17.0 the compiler is a dynamic library, `fly_compiler`, which
 `fly` and `fly-lsp` load at start-up, with the shared runtime `fly_runtime`. On Linux
 and macOS they are in `lib/` (`fly_compiler.so`, `libfly_runtime.so`; `.dylib` on macOS).
 
-Built from `release/0.17.X`, the Windows archive has **no `bin/`**: `fly.exe`, `fly-lsp.exe`,
+From 0.17.0 the Windows archive has **no `bin/`**: `fly.exe`, `fly-lsp.exe`,
 `fly-registry.exe`, the linker, `lldb` and every DLL they load (`fly_compiler.dll`,
 `fly_runtime.dll`, `LLVM-C.dll`, `liblldb.dll`) sit at its root, next to `lib\` and
 `mingw\` (the UCRT sysroot programs are linked against). The folder you unpack it into is
@@ -70,7 +70,7 @@ fly --version
 ### Windows (x64, PowerShell)
 
 No Visual Studio is needed to use Fly. The commands work for both layouts: `fly.exe` in
-`bin\` (releases up to 0.16.0) or at the root of the archive (built from `release/0.17.X`).
+`bin\` (releases up to 0.16.0) or at the root of the archive (from 0.17.0).
 
 ```powershell
 $VERSION = "{{ config.extra.docs.latest }}"

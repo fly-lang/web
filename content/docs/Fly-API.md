@@ -1729,6 +1729,57 @@ For a caller that must tell the two streams apart, such as a compiler's
 diagnostics or a program's run-time errors. Same return contract as `exec`; on
 Windows a process that crashed returns its exception code.
 
+#### `start`
+```fly
+public pointer start(const string path, const pointer h, const string logPath)
+```
+Start `path` with the `ArgList` `h` and **do not wait** for it (from 0.19.0):
+its stdout and stderr both go to the file `logPath` (created and truncated), in
+the order it writes them; stdin and the environment are inherited. Returns the
+process handle for `waitAny`, or `0` when it cannot be started. On Linux and
+macOS a child whose program or log file cannot be opened starts, and ends with
+code 127. Wait for every handle.
+
+#### `waitAny`
+```fly
+public int waitAny(const pointer handles, const int n, const pointer code)
+```
+Wait for the first of the `n` processes whose handles (from `start`) are in the
+8-byte slots at `handles` to end. Returns its index and writes its exit code
+into the `int` at `code`; its handle is spent, so take it out of the slots
+before the next call. `-1` when there is nothing to wait for; at most 64
+handles (from 0.19.0).
+
+```fly
+import fly.mem
+import fly.os.proc
+
+void main() {
+    pointer handles = mem.alloc(16)
+    pointer code = mem.alloc(4)
+    mem.writePtr(handles, 0, proc.start("tool-a", 0, "a.log"))
+    mem.writePtr(handles, 8, proc.start("tool-b", 0, "b.log"))
+    int running = 2
+    while running > 0 {
+        int i = proc.waitAny(handles, running, code)
+        int rc = mem.readInt(code, 0)
+        // the last handle takes the place of the one that ended
+        running = running - 1
+        mem.writePtr(handles, i * 8, mem.readPtr(handles, running * 8))
+    }
+    mem.free(code, 4)
+    mem.free(handles, 16)
+}
+```
+
+#### `cpuCount`
+```fly
+public int cpuCount()
+```
+The processors this process may run on, at least 1 (from 0.19.0): on Linux
+those of its affinity mask (`taskset`, a container's CPU set), on macOS those
+online, on Windows those of every processor group.
+
 ---
 
 ## fly.os.time

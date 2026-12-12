@@ -289,7 +289,8 @@ Fly, SHA-256. What it lacks is uniformity.
 **Planned.**
 
 - A documentation generator and test coverage (the formatter, `fly fmt`, already
-  ships); parallel builds in `fly build`.
+  ships). `fly build` builds the targets that do not depend on each other at the
+  same time from 0.19.0.
 - Signed packages and audited dependencies in the registry.
 - A normative **specification with a conformance suite** as the source of truth.
 - A stability policy: semantic versioning, editions for incompatible changes,

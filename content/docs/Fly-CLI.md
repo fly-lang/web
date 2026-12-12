@@ -633,8 +633,10 @@ Target[] targets = {
 
 In `libDirs`, `flags`, `copy`, `rpaths` and a profile's `debugPrefixMap`,
 **`@out`** stands for the output directory (`@out/lib` for a library with
-`dir = "lib"`): targets are built in the order they are listed, so a later
-target finds the libraries an earlier one put there. **`@root`** is the package
+`dir = "lib"`): a later target finds the libraries an earlier one put there.
+Up to 0.18.x the targets were built one after the other, in the order listed;
+from 0.19.0 the ones that do not depend on each other are built at the same
+time ([Parallel builds](#parallel-builds)). **`@root`** is the package
 root (the directory `fly build` runs in) and **`@fly`** the installation of the
 `fly` that compiles (the directory above its `bin/`, so `@fly/lib` is where it
 reads the standard library's headers; on Windows, from 0.17.0,
@@ -729,7 +731,9 @@ its place, as in a manifest. The workspace's own `Manifest.fly` is optional.
   in the order written, from the package's directory, into **one output
   directory**: the workspace's `.fly/<profile>`, or the `--out-dir` given.
   `@out` names that directory in every package, so a package links what the
-  ones before it built (`libDirs = { "@out/lib" }`). `--target` names a target
+  ones before it built (`libDirs = { "@out/lib" }`); from 0.19.0 packages that
+  do not depend on each other are built at the same time
+  ([Parallel builds](#parallel-builds)). `--target` names a target
   of the workspace's own package and builds nothing else.
 - **A package built in its own directory** (`fly build`, `fly run`, `fly test`)
   is still a package of its workspace - the nearest directory above it whose
@@ -953,7 +957,7 @@ Run from the directory holding the manifest.
 | Command | Meaning |
 |---|---|
 | `fly init [--name N] [--version V]` | scaffold `Manifest.fly` + `src/main.fly` |
-| `fly build [--target N] [--out-dir D] [--keep-objects]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, from 0.17.0, of each dynamic library next to it |
+| `fly build [--target N] [--out-dir D] [--keep-objects] [-j N]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, from 0.17.0, of each dynamic library next to it. From 0.19.0 `-j N` (or `--jobs N`) is how many compiler runs go at once, by default one per processor, at most 64 ([Parallel builds](#parallel-builds)) |
 | `fly run [--bin N]` | build, then run the (named) executable target. It takes no other argument: `fly run a b` is an error (up to 0.15.x `a` and `b` were dropped) |
 | `fly test [--target N] [--out-dir D]` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line. A case with an `expect` runs in a process of its own ([Testing](@/docs/Fly-Testing.md)). A suite is compiled like the package's program: with the `linkLibs`, `libDirs`, `flags` and `rpaths` of its first executable target built on this system, or of target `N`, `@out` being the output of the package's builds - `D` when given, the suites then going to `D/test/<package name>` (since 0.17.0, fly-lang/fly#297; before, a suite got no setting of a target) |
 | `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays. In a workspace, each package's too |
@@ -967,6 +971,57 @@ Run from the directory holding the manifest.
 Shared flags: `--release` (or `--profile <name>`) selects the profile of
 `build`, `run`, `test` and `clean`, and `--force` bypasses the incremental cache
 of `build`, `run` and `test`.
+
+#### Parallel builds
+
+From 0.19.0 `fly build` runs the targets that do not depend on each other at
+the same time, those of every package of a workspace together, each compiler
+run as a process of its own. `-j N` (or `--jobs N`) sets how many runs go at
+once; the default is one per processor this process may use, and `-j 1` builds
+one target after the other as up to 0.18.x. The compiler's own `-j`/`--jobs`
+(LLVM's parallelism) is another option and is not passed on.
+
+No target declares its dependencies: the order comes from the output
+directories. A target waits for every target listed before it that
+
+- writes a directory it reads: an `@out` directory in its `libDirs` or `flags`,
+  or the directory an `@out` file of its `copy` comes from;
+- reads, the same way, the directory it writes.
+
+A target writes its `dir` (the output directory when it has none). The
+directories are compared as they are: `@out/lib` in `libDirs` does not wait for
+a target that writes `lib/plugins`, while a `copy` of a whole `@out` directory
+waits for whatever writes below it. Two targets that write the same directory
+and read nothing of each other run together:
+
+```fly
+Target[] targets = {
+    { name = "alpha", lib = "static", artifact = "alpha", dir = "lib", srcDirs = { "a" } },
+    { name = "beta", lib = "static", artifact = "beta", dir = "lib", srcDirs = { "b" } },
+    { name = "app", srcDirs = { "app" }, libDirs = { "@out/lib" } }
+}
+```
+
+`alpha` and `beta` start together; `app` reads `lib/`, so it starts when both
+are built.
+
+What each target prints - its `fly`, `copy`, `up-to-date` or `skipped` line,
+then the compiler's messages - comes out as one block, in the order the targets
+are listed, whatever ran at the same time: the output is the same at every run.
+When a target fails, the ones that read its output are skipped, with a line
+naming it, and the others are still built; the exit code is 1:
+
+```
+  fly alpha
+  fly beta
+b/beta.fly:4:5: error: cannot find 'retrn' in this scope
+    retrn 2
+    ^~~~~
+  skipped app (needs beta)
+```
+
+Up to 0.18.x a package of a workspace that failed stopped the build at that
+package; a target after a failed one was built against whatever was there.
 
 Each command takes exactly the options listed for it, the value after the
 option or after `=` (`--profile release`, `--profile=release`); `fly <command>

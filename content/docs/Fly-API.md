@@ -1752,6 +1752,7 @@ handles (from 0.19.0).
 
 ```fly
 import fly.mem
+import fly.os.io
 import fly.os.proc
 
 void main() {
@@ -1762,7 +1763,9 @@ void main() {
     int running = 2
     while running > 0 {
         int i = proc.waitAny(handles, running, code)
-        int rc = mem.readInt(code, 0)
+        if mem.readInt(code, 0) != 0 {
+            io.printErrLn("a tool failed")
+        }
         // the last handle takes the place of the one that ended
         running = running - 1
         mem.writePtr(handles, i * 8, mem.readPtr(handles, running * 8))

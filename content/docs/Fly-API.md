@@ -4166,9 +4166,8 @@ log.trace("byte-level detail")   // filtered: TRACE > DEBUG
 
 ### Call tracing
 
-The hooks `--trace-calls` injects at every function entry and exit. They are
-ordinary public functions, so hand-written instrumentation can call them too.
-All three print at `TRACE` with two spaces of indentation per call depth.
+Three public functions print at `TRACE` with two spaces of indentation per
+call depth, for instrumentation written by hand.
 
 #### `enter`
 ```fly
@@ -4184,10 +4183,15 @@ public void exitFail(const string name)
 One level back up, then `< name` — or `<! name` for a function left through an
 unhandled `fail`.
 
-> The mangled symbols of these three functions are part of the compiler's ABI:
-> `--trace-calls` emits calls to them by symbol. Renaming them or changing
-> their signatures breaks the instrumentation (the compiler's CodeGenTraceSuite
-> pins the symbols).
+The compiler's [`--trace-calls`](@/docs/Fly-CLI.md#trace-calls-function-call-tracing)
+logs every call of a program the same way, with the values it takes and
+returns and the failure that leaves it (from 0.20.0). For that it calls `exit`
+and functions of `fly.log` that are not public (`tracing`, `enterWith`,
+`exitWith`, `exitFailWith`, `quoted`, `ref`), by their symbols.
+
+> The mangled symbols of those functions are part of the compiler's ABI.
+> Renaming them or changing their signatures breaks the instrumentation (the
+> compiler's CodeGenTraceSuite pins the symbols).
 
 ---
 

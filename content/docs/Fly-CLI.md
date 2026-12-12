@@ -349,7 +349,7 @@ green result for suites that never ran).
 | `-static` / `-pie` | link-mode flags (ELF/Linux targets; ignored by the Windows linker). From 0.16.0 a program is position independent (PIE) by default and `-pie` changes nothing; `-static` links it at a fixed address. Up to 0.15.x a program was PIE only with `-pie`. The protections every link adds are listed in [Conformance](@/docs/Fly-Conformance.md#protections-of-the-programs) |
 | `--debug-symbols` | emit DWARF: functions, files, source lines, parameters and locals (from 0.14.8; ignored with a warning in 0.14.7, silently in 0.14.6) |
 | `--debug-prefix-map=OLD=NEW` | write `NEW` instead of the directory prefix `OLD` in the DWARF file names and, from 0.15.0, in the source positions of run-time trap messages (repeatable; the last match wins; `/` and `\` compare equal). Keeps the build machine's paths out of the object (from 0.14.8) |
-| `--trace-calls` | instrument every function entry/exit with [`fly.log`](@/docs/Fly-API.md) trace hooks (see below) |
+| `--trace-calls` | log every call of your code through [`fly.log`](@/docs/Fly-API.md): the values it takes, what it returns, the failure that leaves it (see below) |
 | `--no-guard-cf` | build without Control Flow Guard (Windows). A program is built with it by default since 0.17.0: every indirect call (a virtual or interface method, a function pointer) is checked against the table of valid targets, which costs up to +49% on a loop of virtual calls; ignored on the other targets (fly-lang/fly#357) |
 | `--no-cet` | build without Intel CET (x86-64 Linux). A program is built with it by default since 0.17.0: every function reachable through a pointer starts with `endbr64` (IBT) and the program is marked for the hardware shadow stack (SHSTK), at no measurable cost at run time; ignored on the other targets (fly-lang/fly#358) |
 | `--no-error-trace` | build without the trace of failures (from 0.20.0). A program is built with it by default: an unhandled failure prints where it was raised and the calls it went through, and `error.trace` gives the same text (see [Where a failure comes from](@/docs/Fly-Language-Reference.md#9-7-5-where-a-failure-comes-from)). Without it the program holds no origin, no call positions and none of the names of files and functions the trace needs; `error.trace` is `""`. It costs size only (about +6% on the compiler library), nothing at run time while nothing fails |
@@ -357,11 +357,11 @@ green result for suites that never ran).
 
 ### `--trace-calls`: function-call tracing
 
-`--trace-calls` makes the compiler inject a call to `fly.log.enter` in every
-function's entry block and a call to `fly.log.exit` — or `fly.log.exitFail`,
-when the function is left through an unhandled `fail` — before every return.
-It is Fly's `-finstrument-functions`: no source change, no import (the std
-archive is linked into every program anyway).
+`--trace-calls` makes the compiler log every call of your code through
+`fly.log`: when a function is entered, with the values of its parameters; when
+it returns, with the values it returns; and when a failure leaves it, with that
+failure. It is Fly's `-finstrument-functions`: no source change, no import (the
+std archive is linked into every program anyway).
 
 What gets instrumented: every function, method and constructor **of your
 code**. The `fly.*` namespaces (std, runtime, the compiler) are excluded, both
@@ -379,20 +379,51 @@ FLY_LOG_LEVEL=trace ./app
 ```
 
 ```text
-2026-07-31 15:00:27 [TRACE] > main
-2026-07-31 15:00:27 [TRACE]   > fib
-2026-07-31 15:00:27 [TRACE]     > fib
-2026-07-31 15:00:27 [TRACE]     < fib
-2026-07-31 15:00:27 [TRACE]   < fib
-2026-07-31 15:00:27 [TRACE]   > risky
-2026-07-31 15:00:27 [TRACE]   <! risky
-2026-07-31 15:00:27 [TRACE] < main
+2026-12-12 17:42:29 [TRACE] > app.main()
+2026-12-12 17:42:29 [TRACE]   > app.add(a=1, b=2)
+2026-12-12 17:42:29 [TRACE]   < app.add = 3
+2026-12-12 17:42:29 [TRACE]   > app.greet(who="Marco", loud=true)
+2026-12-12 17:42:29 [TRACE]   < app.greet = "HELLO Marco"
+2026-12-12 17:42:29 [TRACE]   > app.total(xs=int[3], p={x=4, y=5})
+2026-12-12 17:42:29 [TRACE]   < app.total = 15
+2026-12-12 17:42:29 [TRACE]   > app.User.isAdult(this=User@0x16809ac0280)
+2026-12-12 17:42:29 [TRACE]   < app.User.isAdult = true
+2026-12-12 17:42:29 [TRACE]   > app.load(name="")
+2026-12-12 17:42:29 [TRACE]     > app.find(name="")
+2026-12-12 17:42:29 [TRACE]     <! app.find fail AppError.NO_USER (1): no user with an empty name
+2026-12-12 17:42:29 [TRACE]   <! app.load fail AppError.NO_USER (1): no user with an empty name
+2026-12-12 17:42:29 [TRACE] < app.main
 ```
 
-Indentation follows call depth; `<!` marks the failing exit. The hook call
-carries its own zeroed error slot, so tracing never disturbs a failure being
-propagated — exit codes and `error <code>: <message>` output are identical
+Indentation follows call depth. A line is one of (the values from 0.20.0; up to
+0.19.x a line held the function's name alone):
+
+| Line | When |
+|---|---|
+| `> name(a=1, b=2)` | the function is entered: each parameter and its value; in a method, `this` first |
+| `< name = 3` | it returns: the returned values, separated by `, `; `< name` when it returns none |
+| `<! name fail AppError.NO_USER (1): message` | a failure leaves it: the constant of its enum and its number (the number alone for a failure that comes from no enum), then its message, as the report of an unhandled failure names it |
+
+How a value is written:
+
+| Type | Written as |
+|---|---|
+| integers, `float`, `double`, `bool`, an enum value | as in an interpolated string: `42`, `2.5`, `true`, `SLOW` |
+| `string` | between quotes, with `"`, `\` and control characters as escapes (`\n`, `\t`, `\x07`); beyond 64 bytes the rest is left out and `…` says so |
+| a struct | its fields: `{x=4, y=5}` |
+| an array | its element type and its length: `int[3]` |
+| an object (class or interface) | its type and its address, `User@0x16809ac0280`, so the same object is recognized from call to call; `null` when there is none. Its fields are not written |
+| a function value | `fn` |
+
+The values are put in a text only when the line is going to be printed: at any
+other level an instrumented program asks `fly.log` once per entry and once per
+exit, and formats nothing. Each hook call carries its own zeroed error slot and
+the failure that leaves a function is only read, so tracing never disturbs it:
+exit codes, the report of an unhandled failure and `error.trace` are identical
 with and without the flag.
+
+With `fly build`, a profile turns it on: `traceCalls = true` (see
+[the profile fields](#manifest-schema)).
 
 ---
 
@@ -650,6 +681,7 @@ the directory of `fly.exe` itself, which holds `lib/`).
 | `debugInfo` | `bool` | `--debug-symbols` |
 | `warningsAsErrors` | `bool` | `--warnings-as-errors` |
 | `errorTrace` | `bool` | `false` is `--no-error-trace` (from 0.20.0); left out, the trace is on |
+| `traceCalls` | `bool` | `true` is [`--trace-calls`](#trace-calls-function-call-tracing) (from 0.20.0): every call of the package's code is logged at `FLY_LOG_LEVEL=trace` |
 | `debugPrefixMap` | `string` | `OLD=NEW` for `--debug-prefix-map`, or several pairs separated by `;` (the last one that matches a path wins), e.g. `"@root=.;@fly/lib=lib;@out=out"`: the objects then hold no path of the machine that built them |
 | `assertions`, `lto`, `strip` | `bool` | recorded, not applied yet |
 

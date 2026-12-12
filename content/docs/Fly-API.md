@@ -1699,6 +1699,24 @@ strings (from 0.16.0; up to 0.15.x only the executable was quoted and the text
 went through the ANSI code page, so `-o "out dir/app"` reached the child as two
 arguments).
 
+**Which program starts** (from 0.20.0, the same on every system and for every
+function below): a name with a directory part (`./tool`, `bin/tool`,
+`/usr/bin/git`) is that file. A **bare name** is searched in the directories of
+`PATH`, in order, and **only there**:
+
+```fly
+proc.exec("git", args)     // the git that PATH holds
+proc.run("hello")          // a missing program, even with a hello in the current directory
+proc.run("./hello")        // the hello of the current directory
+```
+
+So a `git` left in the current directory never starts in place of the installed
+one. On Windows the search adds `.exe` to the name. On Linux and macOS a file
+without an execute permission is skipped, and an empty `PATH` is `/usr/bin:/bin`.
+Up to 0.19.0 a bare name was a file of the current directory on Linux and macOS,
+with no search in `PATH`; Windows looked in the current directory first, then in
+`PATH`.
+
 #### `run`
 ```fly
 public int run(const string path)

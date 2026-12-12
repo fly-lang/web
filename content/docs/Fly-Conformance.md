@@ -539,6 +539,12 @@ braces, and a value of any other type, a type parameter's included (`a value
 of type 'Point' cannot be interpolated`). Up to 0.17.0 the braces of a literal
 were text and `\{` an unknown escape.
 
+From 0.20.0 a **format** may follow the expression, `"{n:08}"`
+(fly-lang/fly#454). **Refused at compile time**: a text that is no format
+(`':8q' is not a format`) and one that does not fit the value (`the format ':x'
+does not fit a value of type 'string': only an integer is written in base 16 or
+2`). Up to 0.19.0 the colon was an error.
+
 ### Number literals
 
 A number literal is decimal digits with an optional fraction and exponent

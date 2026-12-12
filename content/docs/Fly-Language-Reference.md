@@ -226,8 +226,8 @@ io.printLn("\{\"count\": {n}\}")                     // {"count": 3}
   a function, a value of a type parameter `T` (a template body uses only what
   its constraint declares, §6.7.5). Write the call that makes the text:
   `"{p.describe()}"`.
-- There are no format specifiers: `"{str.padLeft(str.convert(n), 3, "0")}"`
-  pads.
+- A **format** may follow the expression, after a colon: `"{n:08}"`,
+  `"{price:.2}"` (from 0.20.0, see [below](#format-of-an-interpolated-value)).
 - `\{` and `\}` are braces. A `}` that closes no `{` is an error, so is a `{`
   not closed on its line, and an empty `{}`.
 - A raw literal `"""…"""` does not interpolate: its braces are text.
@@ -235,6 +235,44 @@ io.printLn("\{\"count\": {n}\}")                     // {"count": 3}
   width for each number; the numbers are written straight into it, with no
   temporary string. It costs less than the same text built with `+` and
   `str.convert`. `"n=" + n` stays an error: Fly converts nothing implicitly.
+
+<a id="format-of-an-interpolated-value"></a>
+**Format of an interpolated value** (from 0.20.0, fly-lang/fly#454). After the
+expression, a colon and what the text has to look like:
+
+```fly
+int n = 42
+double price = 12.5
+string name = "Ada"
+io.printLn("[{n:8}] [{n:08}]")           // [      42] [00000042]
+io.printLn("{price:.2} [{price:8.2}]")   // 12.50 [   12.50]
+io.printLn("{n:x} {n:04X} {n:b}")        // 2a 002A 101010
+io.printLn("[{name:>10}] [{name:<10}]")  // [       Ada] [Ada       ]
+```
+
+| Format | Applies to | Meaning |
+|---|---|---|
+| `8` | every value | at least 8 characters, filled with spaces (1 to 1000) |
+| `<8`, `>8` | every value | the text to the left, to the right |
+| `08` | numbers | filled with zeros, after the sign: `-0000042` |
+| `.2`, `8.2` | `float`, `double` | two digits after the point (0 to 100) |
+| `x`, `X`, `04x` | integers | base 16, in lower or upper case |
+| `b`, `08b` | integers | base 2 |
+
+- The format is fixed text: the compiler reads it, and one that is not valid or
+  does not fit the type is a compile-time error (`"{n:8q}"`, `"{name:x}"`,
+  `"{n:.2}"`). It holds no spaces.
+- Without `<` or `>` a number goes to the right and any other value to the left.
+- The width counts characters (code points), and a longer text is never cut.
+- In base 16 and 2 a negative number shows the bits of its type: `-1` is
+  `ffffffff` for an `int`, `ffff` for a `short`.
+- Decimals are rounded from the exact value of the number, and to the even digit
+  when it is exactly half way, as in C: `2.675` is stored a little below itself
+  and gives `2.67`. `inf` and `nan` stay words.
+- The value is written straight into the literal's buffer: a format makes no
+  temporary string.
+- The colon of `cond ? a : b` belongs to the expression: `"{ok ? 1 : 2:04}"`
+  gives a number four characters wide.
 
 > **Breaking change in 0.18.0.** Up to 0.17.0 a brace in an ordinary literal
 > was text, and `\{` was an unknown escape. A literal written for 0.17.0 that
@@ -1881,7 +1919,7 @@ void demo() {
 }   // ← t gives back the last reference: "HELLO" is freed; then "world"
 ```
 
-**Strings never change in place where anyone can see it.** Every operation that produces a string — a concatenation, `+=`, a function of `fly.str` — gives a string of its own, so sharing is never seen. When the left side of an append holds the only reference to its buffer — `s += t` or `s = s + t` on a local, a field or an element, and the intermediate results of `a + b + c` — the buffer grows in place instead of being copied (from 0.18.0, fly-lang/fly#369): a loop of `s += "x"` costs one `realloc` per round, not a copy of the whole string. When the buffer is shared, the append copies, and the other holders keep the old value:
+**Strings never change in place where anyone can see it.** Every operation that produces a string — a concatenation, `+=`, a function of `fly.str` — gives a string of its own, so sharing is never seen. When the left side of an append holds the only reference to its buffer — `s += t` or `s = s + t` on a local, a field or an element, and the intermediate results of `a + b + c` — the buffer grows in place instead of being copied (from 0.18.0, fly-lang/fly#369): a loop of `s += "x"` does not copy the whole string at each round. From 0.20.0 (fly-lang/fly#455) `+=`, when the buffer has to grow, takes half as much again: the next appends write into the spare room, so the loop costs in proportion to the text, and a string grown this way may hold up to about half of its length in spare memory. (In 0.18.0 and 0.19.0 each round grew the buffer by exactly what it added, which made a loop of millions slow.) When the buffer is shared, the append copies, and the other holders keep the old value:
 
 ```fly
 string a = "ciao"

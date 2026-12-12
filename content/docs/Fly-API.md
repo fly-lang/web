@@ -219,7 +219,9 @@ public string       padRight(const string s, const int width, const string fill)
 width): to visit every character, iterate over `chars(s)`. `padLeft` and
 `padRight` count characters: `str.padLeft("7", 3, "0")` is `"007"`; a fill of
 several characters is repeated and cut to the width; an empty fill changes
-nothing.
+nothing. With spaces, or zeros in front of a number, the format of an
+interpolated value is shorter and makes no temporary string: `"{n:08}"`,
+`"{name:>10}"` (from 0.20.0).
 
 ```fly
 List<string> cs = str.chars("caf\u{E9}")   // "c", "a", "f", "é"
@@ -524,6 +526,9 @@ public double roundTo(const double x, const int n)
 ```
 
 `roundTo(x, n)` rounds `x` to `n` decimal places (negative `n` rounds to tens, hundreds, …).
+A number with nothing to round at that place comes back as it is: `math.roundTo(1e300, 10)` is `1e300`
+(`inf` up to 0.19.0, fly-lang/fly#464). The result is a `double`: to write two decimals, use the format
+of an interpolated value, `"{x:.2}"`.
 
 ---
 

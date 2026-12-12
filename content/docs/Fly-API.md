@@ -1,6 +1,6 @@
 +++
 title = "Fly API"
-description = "Reference for the Fly standard library — fly.str, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.crypto, fly.net, fly.targz, fly.log, fly.meta, fly.assert, fly.bridge.c — with the conventions every module follows."
+description = "Reference for the Fly standard library — fly.str, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.crypto, fly.net, fly.targz, fly.log, fly.meta, fly.error, fly.assert, fly.bridge.c — with the conventions every module follows."
 template = "docs-page.html"
 weight = 4
 +++
@@ -4217,6 +4217,45 @@ The classes are data only: fields, no methods, no initialisers.
 | `Lockfile`, `LockedPackage` | `Lock.fly`, written by the package manager |
 
 The meaning of each field is in [The manifest](@/docs/Fly-CLI.md#manifest-schema). `fly.meta.package` is a different module: the one `fly build` generates for an executable, with the `name()`, `version()` and `description()` of its manifest.
+
+---
+
+## fly.error
+
+The failures the language raises by itself (from 0.20.0). A check of the language that does not hold fails with one of these codes; after a `handle`, `error.code` compared with a constant of `RuntimeError` tells which one (see [Handle Statement](@/docs/Fly-Language-Reference.md#9-7-4-handle-statement)).
+
+```fly
+import fly.error.RuntimeError
+```
+
+#### `RuntimeError`
+```fly
+public enum RuntimeError
+```
+
+| Constant | Value | Raised by |
+|---|---|---|
+| `CONTAINER_CHANGED` | `2988` | a `fly.data` container changed while a `for … in` walked it |
+| `INDEX` | `2989` | an index out of range: an array subscript, a container, a string |
+| `SHIFT` | `2990` | a shift count below `0` or not less than the width of the type |
+| `CONVERSION` | `2991` | a cast of a floating-point value, or of NaN, to an integer type that cannot hold it |
+| `ARRAY_SIZE` | `2992` | an array declared with a negative size |
+| `NULL` | `2993` | a method call or a field access on a `null` reference |
+
+```fly
+int at(int[] xs, const int i) {
+    int v = 0
+    handle {
+        v = xs[i]
+    }
+    if error.code == RuntimeError.INDEX {
+        return -1
+    }
+    return v
+}
+```
+
+An unhandled one is reported with its name: `error RuntimeError.INDEX (2989): index out of range at main.fly:4:9`. Compared with an integer, `error.code` is the number alone (`error.code == 2989`). A run-time error that stops the program (an integer overflow, a division by zero, memory that ran out) is not a failure and has no constant here.
 
 ---
 

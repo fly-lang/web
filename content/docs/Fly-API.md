@@ -430,9 +430,22 @@ Least common multiple of `a` and `b`.
 
 #### `divmod`
 ```fly
-public void divmod(const long a, const long b, long out_q, long out_r)
+public long, long divmod(const long a, const long b)
 ```
-Writes quotient into `out_q` and remainder into `out_r`.
+Returns the quotient and the remainder of `a / b`, in that order. The quotient is truncated
+toward zero and the remainder takes the sign of `a`, as `/` and `%` do; `b == 0` stops the
+program with a division by zero.
+
+```fly
+long q = 0
+long r = 0
+q, r = math.divmod(17, 5)     // q is 3, r is 2
+q, _ = math.divmod(17, 5)     // only the quotient
+```
+
+From 0.19.0 (fly-lang/fly#393). Up to 0.18.0 the function returned nothing and wrote its results
+into two more parameters: `public void divmod(const long a, const long b, long out_q, long out_r)`,
+called as `math.divmod(17, 5, q, r)`.
 
 ---
 

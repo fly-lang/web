@@ -352,6 +352,7 @@ green result for suites that never ran).
 | `--trace-calls` | instrument every function entry/exit with [`fly.log`](@/docs/Fly-API.md) trace hooks (see below) |
 | `--no-guard-cf` | build without Control Flow Guard (Windows). A program is built with it by default since 0.17.0: every indirect call (a virtual or interface method, a function pointer) is checked against the table of valid targets, which costs up to +49% on a loop of virtual calls; ignored on the other targets (fly-lang/fly#357) |
 | `--no-cet` | build without Intel CET (x86-64 Linux). A program is built with it by default since 0.17.0: every function reachable through a pointer starts with `endbr64` (IBT) and the program is marked for the hardware shadow stack (SHSTK), at no measurable cost at run time; ignored on the other targets (fly-lang/fly#358) |
+| `--no-error-trace` | build without the trace of failures (from 0.20.0). A program is built with it by default: an unhandled failure prints where it was raised and the calls it went through, and `error.trace` gives the same text (see [Where a failure comes from](@/docs/Fly-Language-Reference.md#9-7-5-where-a-failure-comes-from)). Without it the program holds no origin, no call positions and none of the names of files and functions the trace needs; `error.trace` is `""`. It costs size only (about +6% on the compiler library), nothing at run time while nothing fails |
 | `--no-wipe-check` | build without the check that no object outlives the `wipe` call that created it. It is on by default since 0.19.0 in a program that has a `wipe` function and in every library: a store of an object reference that would outlive its call stops the program with `error 134` (fly-lang/fly#431) |
 
 ### `--trace-calls`: function-call tracing
@@ -648,6 +649,7 @@ the directory of `fly.exe` itself, which holds `lib/`).
 | `optLevel` | `int` | `-O<n>` |
 | `debugInfo` | `bool` | `--debug-symbols` |
 | `warningsAsErrors` | `bool` | `--warnings-as-errors` |
+| `errorTrace` | `bool` | `false` is `--no-error-trace` (from 0.20.0); left out, the trace is on |
 | `debugPrefixMap` | `string` | `OLD=NEW` for `--debug-prefix-map`, or several pairs separated by `;` (the last one that matches a path wins), e.g. `"@root=.;@fly/lib=lib;@out=out"`: the objects then hold no path of the machine that built them |
 | `assertions`, `lto`, `strip` | `bool` | recorded, not applied yet |
 

@@ -1225,20 +1225,28 @@ When the application runs, `main()` automatically returns an exit code to the op
 
 - **Return 0:** If no unhandled errors occur (success)
 - **Return `code`:** If an unhandled error occurs, the exit code is the error's
-  integer code (`fail 404, "…"` → exit 404; a bare `fail` or a `fail` with only a
-  string/object → exit 1)
+  code (`fail 404, "…"` → exit 404; a bare `fail` or a `fail` with only a
+  message → exit 1). It is never `0`: on Linux and macOS, where the system keeps
+  the low 8 bits of an exit code, a code that would read as `0` there
+  (`fail 256`, `fail 512`) exits with `1` (from 0.20.0, see
+  [The Main Function and Exit Codes](#9-7-7-the-main-function-and-exit-codes))
 
 Before exiting with a non-zero code, `main()` also **prints the unhandled error to
-stderr** in the form:
+stderr**: its code, with the enum constant it comes from when it has one, its
+message, and where it comes from (see
+[Where a failure comes from](#9-7-5-where-a-failure-comes-from)):
 
-```
-error <code>: <message>
+```text
+error AppError.BAD_PORT (1): empty port
+  at parsePort  (config.fly:5:9)
+  at loadConfig (config.fly:11:13)
+  at main       (main.fly:21:5)
 ```
 
-(or just `error <code>` when the error carries no message). This behavior is
-automatic—you don't explicitly return an integer from `main()`, and only the
-*unhandled* error that is still recorded when `main()` ends is printed; handled
-errors are never printed.
+(`error 22: odd` for a plain number; without a message the line ends at the
+code). This behavior is automatic—you don't explicitly return an integer from
+`main()`, and only the *unhandled* error that is still recorded when `main()`
+ends is printed; handled errors are never printed.
 
 **Example 1: Successful Execution**
 ```fly
@@ -1269,7 +1277,9 @@ void err0() {
 }
 
 void main() {
-    handle err0()  // Error is caught and handled
+    handle {
+        err0()     // Error is caught and handled
+    }
     // Continues execution
     // Automatically returns 0 (success)
 }
@@ -1296,7 +1306,7 @@ void main() {
 
 **Best Practices:**
 
-1. **Always handle errors in main:** Unhandled errors will cause the application to exit with code 1
+1. **Always handle errors in main:** an unhandled error ends the application with the error's code
 2. **Use handle blocks:** Wrap risky operations in `handle` blocks to ensure graceful error handling
 3. **Check error variables:** Use `if (error)` to detect and respond to errors appropriately
 4. **Provide fallback logic:** When errors occur, provide alternative execution paths
@@ -1304,7 +1314,7 @@ void main() {
 **Summary:**
 - `main()` is required (void return type, no parameters)
 - Exit code 0 = success (no unhandled errors)
-- Exit code 1 = failure (unhandled error occurred)
+- Exit code of the failure (never 0) = an unhandled error occurred
 - Use `handle` to catch errors and ensure successful exit
 
 ---
@@ -1522,7 +1532,7 @@ public class Tree {
 
 **`this`** is available inside any instance method and refers to the current object. Use `this.field` to access members.
 
-**In a constructor `this` is only a receiver** (from 0.16.0). In a constructor, and in an instance field initializer, `this` may be used to read or set a field and to call a method — `this.x`, `this.x = v`, `this.m()` — and nothing else. The object is not complete yet, and a constructor that fails releases it (see [A `new` that fails](#class-heap-allocated-released-with-delete)), so a copy of `this` kept elsewhere would point at released memory. Any other use is a compile error, `'this' can only be a receiver (this.x, this.m()) in a constructor or a field initializer`: assigned (`Reg.last = this`, `Node self = this`), passed as an argument (`list.add(this)`, `f(this)`), placed in an array value (`{this}`), compared. As the object of a `fail` it has an error of its own (see [Fail Statement](#9-7-2-fail-statement)). In every other method `this` is an ordinary value. A program that registers a new object does it after the `new`, where the object is complete:
+**In a constructor `this` is only a receiver** (from 0.16.0). In a constructor, and in an instance field initializer, `this` may be used to read or set a field and to call a method — `this.x`, `this.x = v`, `this.m()` — and nothing else. The object is not complete yet, and a constructor that fails releases it (see [A `new` that fails](#class-heap-allocated-released-with-delete)), so a copy of `this` kept elsewhere would point at released memory. Any other use is a compile error, `'this' can only be a receiver (this.x, this.m()) in a constructor or a field initializer`: assigned (`Reg.last = this`, `Node self = this`), passed as an argument (`list.add(this)`, `f(this)`), placed in an array value (`{this}`), compared. In every other method `this` is an ordinary value. A program that registers a new object does it after the `new`, where the object is complete:
 
 ```fly
 Node n = new Node()
@@ -1675,7 +1685,7 @@ A `delete` that reaches the object **from its own destructor** — a node whose 
 
 The target must be a variable, a parameter or a field holding a class or interface reference; it cannot be `this`, a `struct` or a `const` variable.
 
-**A `new` that fails.** When a field initializer, a constructor argument or the constructor itself fails, the object is only half built. From 0.16.0 the `new` gives its memory back before the failure goes on. Its destructor does **not** run: the object was never built. The values its fields took before the failure (strings, arrays, struct members) go with it; an object a field refers to does not: a constructor that fails after it set one deletes it itself, before the `fail`. Up to 0.15.x the object was left behind. A constructor cannot hand `this` to the error (`fail 1, this` is a compile error, see [Fail Statement](#9-7-2-fail-statement)); when a method it calls does, the object travels in the error instead, and the `handle` that consumes the failure deletes it. An element of a sized array that fails stops the declaration the same way (see [Arrays](#arrays-reference-counted-freed-automatically)); with more than one dimension the rows already built go too, the last one first, each from its last element.
+**A `new` that fails.** When a field initializer, a constructor argument or the constructor itself fails, the object is only half built. From 0.16.0 the `new` gives its memory back before the failure goes on. Its destructor does **not** run: the object was never built. The values its fields took before the failure (strings, arrays, struct members) go with it; an object a field refers to does not: a constructor that fails after it set one deletes it itself, before the `fail`. Up to 0.15.x the object was left behind. An element of a sized array that fails stops the declaration the same way (see [Arrays](#arrays-reference-counted-freed-automatically)); with more than one dimension the rows already built go too, the last one first, each from its last element.
 
 ```fly
 public class Box {
@@ -1699,8 +1709,7 @@ public class Box {
 
 - **`delete x`:** the base destructors still run, the object is still released and `x` set to `null`; then the failure goes on from the `delete`, as from a failing call. The statement after it does not run. When a base destructor fails too, the first failure is the `delete`'s and the later one is attached to it.
 - **The release at the end of `main`** of the objects never deleted (see [below](#objects-never-deleted-the-report-at-the-end-of-main)): when `main` ended cleanly, the first destructor that fails is reported like an unhandled failure and sets the exit code; the other objects are still released.
-- **Two failures at once.** A destructor that fails while another failure is already in flight — the deletion of the elements already built of a sized array that failed, the release at the end of a `main` that failed — does not replace it. The **first** failure stays the failure (its code, its message, its object, the exit code); each later one is **attached** to it, like Java's suppressed exceptions. Nothing is dropped and nothing is overwritten. Unhandled, `main` reports the first failure and then each attached one, in order (`  also: error 43: free`); a `handle` that consumes the failure consumes the attached ones too (their messages freed, their objects deleted).
-- **The error's object:** when a `handle` (or `main`) deletes the object of a `fail …, obj` and its destructor fails, that is a new failure, starting after the `handle` as if a statement there had failed.
+- **Two failures at once.** A destructor that fails while another failure is already in flight — the deletion of the elements already built of a sized array that failed, the release at the end of a `main` that failed — does not replace it. The **first** failure stays the failure (its code, its message, the exit code); each later one is **attached** to it, like Java's suppressed exceptions. Nothing is dropped and nothing is overwritten. Unhandled, `main` reports the first failure and then each attached one, in order (`  also: error 43: free`); a `handle` that consumes the failure consumes the attached ones too.
 
 A destructor that fails does not stop the release of its object, nor that of the other objects released with it.
 
@@ -2106,7 +2115,6 @@ void serve(Request r) wipe {
 | `b.arr = batch`, `return batch` (an array of objects the call made) | `an array created by a wipe call is stored in an object that outlives the call at …` / `… is returned by 'f', which frees the objects it holds` |
 | an `int[]` or a `string[]` the call made, returned or stored | allowed: it holds no object |
 | `return new Node()` from a `wipe` function | `… is returned by 'build', which frees it` |
-| `fail 400, "bad", new BadReq()` | `the object of a failure of 'serve' was created by the call, which frees it` |
 | a struct holding such an object copied into a field | the same as the field |
 
 An array is a buffer of its own that variables share, outside the object heap: an array that can hold objects (of a class, of structs holding objects, of such arrays), made while a `wipe` call runs, is recorded as the call's (fly-lang/fly#437). It may then hold the call's objects and may not outlive the call; any other array lives as long as anyone holds it, and no object of a `wipe` call may go into it. The elements of an array literal and the default elements of `T[N]` are not checked: the array is made right there. A store is checked only in a program that has a `wipe` function, and always in the non-generic code of a library (`--lib`, `--lib-dyn`), which is compiled before it knows its program; generic code (`List`, `Map`…) is compiled in the program. With no `wipe` call running, a check is a load and a compare. **`--no-wipe-check`** turns the check off, for a program or a library.
@@ -2597,7 +2605,26 @@ An enum has at least one constant (a variable of the enum starts at the first on
 ```
 Enum ::= [ Modifiers ] 'enum' Identifier '{' EnumEntryList '}'
 EnumEntryList ::= EnumEntry ( ',' EnumEntry )*
-EnumEntry ::= Identifier
+EnumEntry ::= Identifier [ '=' Expr ]
+```
+
+**Written values** (from 0.20.0, fly-lang/fly#443). A constant may be given its
+value: a constant integer expression that fits an `int` (literals, constants of
+other enums through `.value`, `static const` fields, operators over them). A
+constant without one takes the value after the previous constant's; the first
+takes `0`, so an enum with no written value is numbered `0, 1, 2…` as before.
+Two constants of one enum with the same value are an error
+(`the enum constants 'A' and 'C' have the same value, 1`), and so is a value
+that is not a constant or does not fit an `int`. Written values never move when
+a constant is added, which is what a set of error codes needs (see
+[Fail Statement](#9-7-2-fail-statement)).
+
+```fly
+public enum StrError {
+    NOT_A_NUMBER = 1,
+    OUT_OF_RANGE,          // 2
+    TOO_LONG = 10
+}
 ```
 
 **Examples:**
@@ -2647,12 +2674,14 @@ void setColor(const Color c) {
 }
 ```
 
-Every constant has a **`.value`** — its position in the declaration, from `0`
-(`Color.RED.value` is 0, `Color.BLUE.value` is 2) — and a **`.name`**, the declared
-identifier (`"RED"`); both work on a constant and on a variable. An enum variable
-declared **without an initializer holds the first constant**: after `Color c`,
-`c == Color.RED` is true. Up to v0.15.2 values started at 1 and an uninitialized
-enum variable equalled none of the constants.
+Every constant has a **`.value`** — the number written for it, else the one after
+the previous constant's, from `0` (`Color.RED.value` is 0, `Color.BLUE.value` is
+2) — and a **`.name`**, the declared identifier (`"RED"`); both work on a constant
+and on a variable. An enum variable declared **without an initializer holds `0`**:
+the first constant of an enum with no written values (after `Color c`,
+`c == Color.RED` is true). In an enum where no constant is `0` (`StrError` above)
+such a variable equals none of them, and its `.name` is `""`. Up to v0.15.2 values
+started at 1 and an uninitialized enum variable equalled none of the constants.
 
 ---
 
@@ -3457,57 +3486,70 @@ Fly error handling is built on two keywords — `fail` and `handle` — and a bu
 
 #### 9.7.1 The Error Type
 
-The `error` type is a built-in type that holds the result of a `fail`. Internally it is:
-
-```
-%error = type { i32 code, ptr str_ptr, ptr obj_ptr }
-```
-
-- **`code`** — integer code. Non-zero means an error occurred.
-- **`str_ptr`** — pointer to an error string (null if none).
-- **`obj_ptr`** — pointer to an error object (null if none).
-
-From Fly code you declare an error variable and test it with `if`:
+A failure is a **code**, a **message** and a **trace**. The `error` type is the
+built-in type that holds it; a program never declares one. The implicit `error`
+variable reads the failure a `handle` consumed:
 
 ```fly
-error err           // declare
-// …
-if error { /* error occurred */ }
+handle {
+    n = parse(text)
+}
+if error {                      // did the block fail?
+    int c = error.code          // its code
+    string m = error.message    // its message, "" when it has none
+    string t = error.trace      // where it comes from
+}
 ```
+
+`error.code`, `error.message` and `error.trace` (from 0.20.0) are described with
+the [Handle Statement](#9-7-4-handle-statement).
 
 #### 9.7.2 Fail Statement
 
-`fail` signals an error. It accepts zero, one, two, or three comma-separated arguments (integer, string, and/or object instance, in any order and combination, up to one of each).
+`fail` signals an error. It takes a code, a message, or both, in any order.
 
 **Syntax:**
 ```
-FailStmt ::= 'fail' [ Expr [ ',' Expr [ ',' Expr ] ] ]
+FailStmt ::= 'fail' [ Expr [ ',' Expr ] ]
 ```
 
 **Forms:**
 ```fly
-fail                        // code = 1, no message, no object
-
-fail 404                    // code = 404
-fail "file not found"       // str  = "file not found", code = 1
-fail new MyError()          // obj  = MyError instance, code = 1
-
-fail 404, "not found"       // code = 404, str = "not found"
-fail 1, "oops", new Ctx()   // code = 1,   str = "oops", obj = Ctx instance
+fail                                  // code 1, no message
+fail 404                              // code 404
+fail "file not found"                 // code 1, message "file not found"
+fail 404, "not found"                 // code 404, message "not found"
+fail StrError.OUT_OF_RANGE, "out of the range of an int"
+fail error                            // the handled failure again (see below)
 ```
 
-The code is an `int`: an integer operand converts to it as an `int`
-declaration would take it, so `fail aLong`, `fail aUint` and `fail 3000000000`
-need a cast (`the code of a fail is an 'int': a 'long' needs a cast`). Any other
-operand is an error, a `float`, a `bool`, an enum value (cast it: `(int)e`),
-a struct and an array included, and so are two codes, two messages or two
-objects (`fail takes at most one string message`). From 0.16.0; up to 0.15.x
-(the v0.15.2 seed included) the compiler took them: the last code, message or
-object won (the other object was never deleted), a `bool` or a `float` became
+**The code** is an `int` or an **enum value** (from 0.20.0, fly-lang/fly#443):
+
+- An integer operand converts as an `int` declaration would take it, so
+  `fail aLong`, `fail aUint` and `fail 3000000000` need a cast (`the code of a
+  fail is an 'int': a 'long' needs a cast`).
+- An enum constant or an enum variable is the code, and the failure
+  **remembers its enum**: a `handle` tells `AppError.NO_USER` from the constant
+  of another enum with the same number, and the report names it
+  (`error AppError.NO_USER (2): no such user`). A program or a library keeps its
+  codes in an enum with written values, and numbers them freely.
+- **`0` is not a code**: it means "no failure". A constant `0` is a compile
+  error (`the code of a fail cannot be 0, which means no failure ('0')`, the same
+  for an enum constant whose value is `0`), and a variable that holds `0` at run
+  time fails with the code `1`. Up to 0.19.0 `fail code` with `code` at `0`
+  failed with nothing: the program went on and exited with `0`.
+
+Any other operand is an error: a `float`, a `bool`, a struct, an array, two
+codes or two messages (`fail takes at most one string message`). **A failure
+carries no object** (from 0.20.0, fly-lang/fly#445): `fail new MyError()` and
+`fail 1, "oops", new Ctx()` are compile errors, `a fail carries no object
+('Ctx'): it takes a code (an integer or an enum value) and a string message`.
+Up to 0.19.0 a failure could carry an object that no `handle` could read; the
+handle deleted it, and the code after every `handle` had to check for a
+destructor that failed. Up to 0.15.x (the v0.15.2 seed included) the compiler
+took any operand: the last code or message won, a `bool` or a `float` became
 code `1`, and `fail 3000000000` failed with a negative code while the process
 exited `0`.
-
-The error **owns** its object: when a `handle` consumes the failure, or `main` reports it, the object is deleted (from 0.16.0; up to 0.15.x it was only dropped from the error, and leaked). In a constructor the object cannot be `this` (from 0.16.0): `'this' cannot be the object of a fail in a constructor`, because a constructor that fails releases the object it was building. When the object's destructor fails as it is deleted, that is a new failure, after the `handle` (see [A destructor that fails](#class-heap-allocated-released-with-delete)).
 
 **Behavior of `fail`:**
 
@@ -3568,7 +3610,7 @@ void main() {
 
 Nothing has to be written for this: no annotation on the function, no marker at the call. The check is a load and a branch after the call, and costs nothing else on the success path. Calls into C (the `fly.bridge.c` bridge) and the runtime intrinsics take no error pointer and are not checked.
 
-**Only a call that can bring a failure back is checked** (fly-lang/fly#317). The compiler follows what each function it compiles can do: a `fail` that leaves it, a run-time check whose failure leaves it (a null reference, an index, a shift, a conversion, an array size), a `new` whose constructor or field initializers can fail, a `delete` or a `handle` (a destructor can fail), a static initializer, a call to a function that can fail. A call to a function that can do none of these has no check: in the compiler itself most calls are of that kind. A call keeps its check when the function behind it is not known: a method an override can stand for (not `final`, of a class that is not `final`, or an interface method) and a function of a library whose header does not say `nofail` (next section). Up to 0.16.0 every call was checked. A run-time error that stops the program (integer overflow, division by zero, out of memory) is not a failure and never involved the check. A null reference is a failure since 0.17.0 (fly-lang/fly#367): an access the compiler cannot prove safe counts like an index, one it can (see [Null Initialization](#4-2-2-null-initialization)) does not.
+**Only a call that can bring a failure back is checked** (fly-lang/fly#317). The compiler follows what each function it compiles can do: a `fail` that leaves it, a run-time check whose failure leaves it (a null reference, an index, a shift, a conversion, an array size), a `new` whose constructor or field initializers can fail, a `delete` (a destructor can fail), a static initializer, a call to a function that can fail. A call to a function that can do none of these has no check: in the compiler itself most calls are of that kind. A call keeps its check when the function behind it is not known: a method an override can stand for (not `final`, of a class that is not `final`, or an interface method) and a function of a library whose header does not say `nofail` (next section). Up to 0.16.0 every call was checked. A run-time error that stops the program (integer overflow, division by zero, out of memory) is not a failure and never involved the check. A null reference is a failure since 0.17.0 (fly-lang/fly#367): an access the compiler cannot prove safe counts like an index, one it can (see [Null Initialization](#4-2-2-null-initialization)) does not.
 
 ##### Functions that cannot fail: `nofail`
 
@@ -3586,7 +3628,8 @@ void main() {
 ```
 
 ```text
-error 2989: index out of range at main.fly:2:5
+error RuntimeError.INDEX (2989): index out of range at main.fly:2:5
+  at at (main.fly:2:5)
 error 134: a failure cannot leave the nofail function 'at'
 ```
 
@@ -3637,15 +3680,78 @@ any handle, no declaration needed — holds the outcome. It reads as a boolean:
 `handle` opens a fresh window: a later handle that stays clean resets `error`
 to `false`.
 
-The handle consumes the **whole** failure: its code, its message (freed) and its
-object (deleted from 0.16.0: the error owns it; up to 0.15.x it was only dropped), and
-the failures attached to it — those raised by a destructor while it was in flight, from
-0.16.0 (see [A destructor that fails](#class-heap-allocated-released-with-delete)). A
-destructor that fails as the handle deletes one of those objects is a new failure, which
-goes on after the handle as if a statement there had failed. A later
-failure starts empty — up to 0.15.2 a handled failure's message stayed behind,
-and a later `fail` without a message, or with one built by a call, was reported
-with the old text.
+The handle consumes the **whole** failure — its code, its message and its trace
+— and the failures attached to it: those raised by a destructor while it was in
+flight (see [A destructor that fails](#class-heap-allocated-released-with-delete)).
+Consuming a failure cannot fail (from 0.20.0: up to 0.19.0 the destructor of the
+failure's object could), so no check follows a `handle`, and a function whose
+only failures are handled lets none out. A later failure starts empty.
+
+**Reading the failure** (from 0.20.0, fly-lang/fly#444). After a `handle`,
+`error.code`, `error.message` and `error.trace` read the failure it consumed,
+until the next `handle` or the end of the block that holds the handle. They are
+read-only. After a block that did not fail they are `0`, `""` and `""`. Anywhere
+else they are a compile error (`no handled failure to read here: 'error.code' is
+read after a handle, before the next one and in the block that holds it`). The
+failure is kept after the handle only where the code reads it: a `handle`
+followed by `if error` alone costs nothing more.
+
+```fly
+handle {
+    user = find(name)
+}
+if error {
+    switch error.code {
+        case AppError.NO_USER:
+            io.printLn("no such user")
+        case RuntimeError.INDEX, RuntimeError.NULL:
+            io.printLn("a bug: {error.message}")
+        default:
+            io.printLn(error.trace)
+            fail error                   // the same failure goes on
+    }
+}
+```
+
+- **Compared with an enum constant** (`error.code == AppError.NO_USER`, `!=`, a
+  `case` label of `switch error.code`), `error.code` matches the enum **and** the
+  number: two libraries that both use `1` never meet. The labels of one
+  `switch error.code` may come from several enums, and may be integers.
+- **Compared with an integer**, or copied into an `int`, it is the number alone.
+- The enum is known by its full name (namespace and name), so the program and a
+  library, static or dynamic, agree on it, and two enums of the same name in two
+  namespaces are two enums.
+- The failures the language raises by itself have the enum
+  `fly.error.RuntimeError`: `CONTAINER_CHANGED` (2988), `INDEX` (2989), `SHIFT`
+  (2990), `CONVERSION` (2991), `ARRAY_SIZE` (2992), `NULL` (2993).
+
+**Failing again: `fail error`** (from 0.20.0, fly-lang/fly#428). Inside
+`if error`, `fail error` fails with the failure the handle consumed: the same
+code, enum, message and trace, and the failures attached to it. It is how a
+function releases what it built and lets the real failure go on:
+
+```fly
+List<int> halves(const List<int> xs) {
+    List<int> out = new List<int>()
+    handle {
+        for x in xs {
+            out.add(half(x))       // half(5) does: fail 22, "odd"
+        }
+    }
+    if error {
+        delete out
+        fail error                 // error 22: odd
+    }
+    return out
+}
+```
+
+It is allowed only inside `if error`, for the last handle, and takes nothing
+else; elsewhere it is a compile error (`'fail error' raises a handled failure
+again: it is allowed only inside 'if error', after the handle and in the block
+that holds it`). After another `handle` inside that block, `error` is the new
+one and needs its own `if error`. A bare `fail` is a **new** failure with code
+`1`: it does not carry the handled one.
 
 **Forms:**
 
@@ -3682,7 +3788,7 @@ void process() {
             deepOp()      // a failure here sets the INNER window
         }
         if error {
-            fail          // re-raise to the outer handle
+            fail error    // the same failure, to the outer handle
         }
         followupOp()
     }
@@ -3697,7 +3803,45 @@ void process() {
 > implicit `error` variable is the canonical syntax; the named form is
 > deprecated and will be removed.
 
-#### 9.7.5 Complete Examples
+#### 9.7.5 Where a Failure Comes From
+
+From 0.20.0 a failure knows where it was raised and the calls it went through
+(fly-lang/fly#446):
+
+```text
+error AppError.BAD_PORT (1): empty port
+  at parsePort  (config.fly:5:9)
+  at loadConfig (config.fly:11:13)
+  at main       (main.fly:21:5)
+```
+
+- **The first line** is where the failure was raised: the function and the
+  position of the `fail`, or of the statement whose check failed. A method reads
+  `Class.method`, a constructor `Class.Class`, a destructor `Class.delete`, a
+  lambda `lambda`.
+- **The other lines** are the calls the failure left, the innermost first, each
+  with the position of the call.
+- **`error.trace`** gives the same lines to the program, as a string built when
+  it is read. `fail error` keeps the trace and goes on adding to it. A failure of
+  a thread keeps its lines through `join`, `Group.wait` and a `wait` function,
+  followed by the calls of the thread that took it.
+- **The depth is bounded**: the 32 calls nearest to the failure are kept, and a
+  last line says how many are missing (`  ... 9 more`).
+- **What it costs.** Nothing runs for it while nothing fails: a `fail` points at
+  a constant, and only the failing side of the check after a call stores the
+  call's position. A failure that happens allocates nothing for its trace. The
+  cost is size: measured on the compiler itself (Windows, `-O2`), +6.0% for the
+  compiler library and +3.4% for `fly`, and about 10 ns more per function a
+  handled failure leaves.
+- **Without it.** `--no-error-trace`, or `errorTrace = false` in a profile of
+  `Manifest.fly`, builds without the trace: no origin, no calls, and none of the
+  names of files and functions it needs in the program. `error.trace` is then
+  `""`; the code, the enum and the message stay. A library built without it adds
+  no line for its functions.
+- File names follow `--debug-prefix-map`, so a build does not carry the paths of
+  the machine that made it.
+
+#### 9.7.6 Complete Examples
 
 **Example 1: Propagation without handle**
 ```fly
@@ -3764,45 +3908,60 @@ void outer() {
         inner()
     }
     if error {
-        fail    // re-raise; outer's caller sees the error
+        fail error    // outer's caller sees the same failure: 503
     }
 }
 ```
 
-**Example 5: Object payload**
+**Example 5: Codes in an enum**
 ```fly
-class NetError {
-    int code
-    string host
+public enum NetError {
+    REFUSED = 1,
+    TIMED_OUT = 2
 }
 
 void connect(const string host) {
-    NetError e = new NetError()
-    e.code = 503
-    e.host = host
-    fail e
+    fail NetError.REFUSED, "cannot reach {host}"
+}
+
+void main() {
+    handle {
+        connect("db")
+    }
+    if error.code == NetError.REFUSED {
+        // retry elsewhere
+    }
 }
 ```
 
-#### 9.7.6 The Main Function and Exit Codes
+#### 9.7.7 The Main Function and Exit Codes
 
-`main()` allocates its own error struct. On exit, the compiler emits:
+`main()` has its own error. When a failure nobody handled is still there at
+its end, the program reports it and exits with its code; `0` means a clean
+exit. See [Section 5.5](#5-5-the-main-function) for the full behaviour table.
 
-```
-ret i32 load(error.code)
-```
+**A failing program never exits with `0`** (from 0.20.0, fly-lang/fly#447). On
+Linux and macOS the system keeps the low 8 bits of an exit code, so a failure
+whose code has them at zero (`fail 256`, `fail 512`) would read as a success to
+a shell or a CI job: it exits with `1`. The report still prints the real code
+(`error 256: broken`). Windows keeps the whole code. The same holds for a suite
+`case` that runs in a process of its own (`expect fail 256`).
 
-So the process exit code equals the error code of the last unhandled failure — `0` means clean exit. See [Section 5.5](#5-5-the-main-function) for the full behaviour table.
+After the error is printed, each failure attached to it is printed after it
+(`  also: error 43: free`, with its own trace: a destructor that failed while the
+error was in flight, [§6.6](#class-heap-allocated-released-with-delete)); then
+the end-of-`main` report lists the objects the program never deleted
+([§6.6](#objects-never-deleted-the-report-at-the-end-of-main)). A destructor that
+fails in that release sets the exit code when `main` ended cleanly, and is
+reported as attached when it failed.
 
-After the error is printed, each failure attached to it is printed on a line of its own (`  also: error 43: free`, from 0.16.0: a destructor that failed while the error was in flight, [§6.6](#class-heap-allocated-released-with-delete)); then its message and object are released, and the end-of-`main` report lists the objects the program never deleted (from 0.16.0, [§6.6](#objects-never-deleted-the-report-at-the-end-of-main)). A destructor that fails in that release sets the exit code when `main` ended cleanly, and is reported as attached when it failed.
-
-#### 9.7.7 Key Differences from try-catch
+#### 9.7.8 Key Differences from try-catch
 
 | Feature | Fly `fail`/`handle` | Traditional `try`/`catch` |
 |---|---|---|
 | Signal error | `fail` | `throw` |
 | Intercept | `handle { }` | `try { } catch { }` |
-| Payload | int, string, or object (comma-separated, up to one each) | typed exception object |
+| Payload | a code (an integer or an enum constant) and a message; the trace comes by itself | typed exception object |
 | Stack unwinding | **No** — each frame returns normally (locals freed), one after the other | **Yes** — stack frames are unwound by the runtime |
 | Callee fail bypasses rest of caller? | **Yes** (since 0.15.1) | **Yes** |
 | Error propagation | automatic through the hidden pointer parameter, until a `handle` | automatic until caught |

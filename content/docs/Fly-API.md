@@ -3411,7 +3411,7 @@ The CRC-32 as 8 lowercase hex characters.
 ## fly.crypto
 
 Random bytes for secrets and the comparison of secrets (since 0.17.0,
-fly-lang/fly#216), and signatures (since 0.21.0). The digests and HMAC are in `fly.hash`.
+fly-lang/fly#216), encryption and signatures (since 0.21.0). The digests and HMAC are in `fly.hash`.
 
 ```fly
 import fly.crypto
@@ -3462,6 +3462,72 @@ import fly.crypto
 string token = codec.base64UrlEncode(crypto.randomBytes(32))   // 256 bits
 long die = crypto.randomLong(1, 6)
 ```
+
+### Encryption
+
+Since 0.21.0 (fly-lang/fly#473, fly-lang/fly#474). A `SecretKey` hides a message
+and protects it: `seal` encrypts, and `open` gives the message back, or fails when
+anything in it was changed.
+
+```fly
+import fly.crypto
+import fly.crypto.CryptoError
+
+crypto.SecretKey key = new crypto.SecretKey()       // random
+string box = key.seal(text, "backup-12.box")
+string back = key.open(box, "backup-12.box")
+delete key                                          // clears the key in memory
+```
+
+The algorithm is AES-256-GCM. Fly does not implement it: it comes from the library
+of each system.
+
+| System | Library | What the program needs |
+|---|---|---|
+| Windows | CNG | nothing |
+| macOS | CryptoKit | nothing |
+| Linux | OpenSSL | to be built with [`--tls`](@/docs/Fly-CLI.md); without it creating a key fails with `CryptoError.NOT_AVAILABLE` |
+
+**The context**, the second argument, is protected but not hidden. It is not in the
+result, and `open` needs the same one: with the name of the file as the context, two
+sealed files cannot be swapped. Leaving it out is the same as `""`.
+
+**The sealed message** is 28 bytes longer than the text: the nonce (12 bytes), the
+encrypted text, the tag (16 bytes), with nothing of Fly's own. It is the same on
+every system, and other languages can read it.
+
+**What is protected, and what is not:**
+
+- `seal` draws a random nonce for each message. One key is good for about 4 billion
+  messages (2^32); after that the chance of drawing the same nonce twice, which
+  would give the protection away, is no longer small enough. Make a new key before.
+- The length of the text is not hidden.
+- A key is 32 random bytes, not a password: a password is too easy to guess. A plain
+  SHA-256 of it is no better, and is no way to store passwords either.
+- `delete` clears the key. The text, the result of `open` and the one of `bytes()` are
+  ordinary strings: their memory is not cleared when they are released.
+- A message is held in memory whole: there is no encryption in pieces.
+
+Any number of threads may use one key at the same time. Delete it when they are all
+done.
+
+#### `SecretKey`
+```fly
+public SecretKey()
+public SecretKey(const string bytes)
+public string bytes()
+public string seal(const string text)
+public string seal(const string text, const string context)
+public string open(const string box)
+public string open(const string box, const string context)
+```
+`new SecretKey()` makes a random key; `new SecretKey(bytes)` reads back the 32 bytes
+`bytes()` gave, and fails with `CryptoError.BAD_KEY` for another length. Whoever has
+those bytes can read every message sealed with the key.
+
+`open` fails with `CryptoError.NOT_AUTHENTIC` when the message was changed or cut, or
+when the key or the context is another one: the library cannot tell which. It gives
+nothing of the text then.
 
 ### Signatures
 
@@ -3515,10 +3581,11 @@ of the objects it made, also when it fails, and so clears their keys.
 
 ```fly
 public enum CryptoError {
-    NOT_AVAILABLE = 1,    // no library to sign with: on Linux, a program built without --tls
+    NOT_AVAILABLE = 1,    // no library to sign or encrypt with: on Linux, a program built without --tls
     BAD_KEY = 2,          // the bytes of a key have the wrong length, or are not a valid key
     BAD_SIGNATURE = 3,    // the signature is not the one of this message by this key
-    OTHER = 4             // another failure of the system, with its number in the message
+    OTHER = 4,            // another failure of the system, with its number in the message
+    NOT_AUTHENTIC = 5     // a sealed message was changed or cut, or the key or the context is another one
 }
 ```
 
@@ -5289,14 +5356,15 @@ The failures of `fly.net.tls` (`import fly.net.tls.TlsError`).
 
 ### `CryptoError`
 
-The failures of the keys and signatures of `fly.crypto` (`import fly.crypto.CryptoError`).
+The failures of the keys of `fly.crypto` (`import fly.crypto.CryptoError`).
 
 | Constant | Number | Raised when |
 |---|---|---|
-| `NOT_AVAILABLE` | `1` | no library to sign with: on Linux, a program built without `--tls` |
+| `NOT_AVAILABLE` | `1` | no library to sign or encrypt with: on Linux, a program built without `--tls` |
 | `BAD_KEY` | `2` | the bytes of a key have the wrong length, or are not a valid key |
 | `BAD_SIGNATURE` | `3` | the signature is not the one of this message by this key |
 | `OTHER` | `4` | another failure of the system, with its number in the message |
+| `NOT_AUTHENTIC` | `5` | `open` of a message that was changed or cut, or with another key or context |
 
 ### `HttpError`
 

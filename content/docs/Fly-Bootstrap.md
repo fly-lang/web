@@ -114,6 +114,11 @@ Downloads two things into `.fly/bootstrap/`, and needs no system package manager
   `.fly/bootstrap/llvm/fly-llvm-version` and replaces a tree of another version.
 - **The pinned seed** → `.fly/bootstrap/stage0`.
 
+On macOS, from 0.21.0, it also compiles one file: `runtime/lib/cryptokit/bridge.swift`,
+the only part of the runtime that is not written in Fly (fly-lang/fly#474). It needs
+`swiftc`, part of Xcode and of the Command Line Tools. Building Fly there needs it;
+using Fly does not.
+
 ### Stage 1 — the seed builds the self-host
 
 `STAGE=1`. The seed builds the tree the way any Fly project is built:

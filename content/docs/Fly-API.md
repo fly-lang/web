@@ -43,7 +43,7 @@ Code written for 0.20.0 is brought over with the table in [From 0.20 to 0.21](#f
 
 **Ownership.** A returned `string` is yours and is released automatically. A returned struct is a value. A returned class instance, or an opaque `pointer` handle, must be released with the matching `free`/`close` function named in its section.
 
-**Handles.** Several modules hand out an opaque `pointer` (JSON values, poll sets, multipart builders, tar readers, argument lists) or a `long` (sockets). They are not type-checked: passing a handle to a function of another module compiles. Keep each handle with the module that created it.
+**Handles.** Several modules hand out an opaque `pointer` (poll sets, TLS connections, multipart builders, argument lists, processes) or a `long` (sockets). They are not type-checked: passing a handle to a function of another module compiles. Keep each handle with the module that created it.
 
 **Text.** A `string` is a sequence of bytes. Lengths, indices and case conversion are byte-oriented and ASCII-only; UTF-8 text passes through unchanged but is not interpreted.
 
@@ -819,14 +819,6 @@ public enum EnvError {
 }
 ```
 
-```fly
-public struct StringArray {
-    long items
-    int  count
-}
-```
-A heap-allocated array of Fly strings returned by functions that produce variable-length string lists.
-
 ---
 
 ### Environment variables
@@ -871,15 +863,9 @@ Removes `key` from the environment. No-op if not present: it does not fail. Name
 
 #### `all`
 ```fly
-public StringArray all()
+public List<string> all()
 ```
-Returns all environment variables as `"KEY=VALUE"` strings.
-
-#### `stringArrayFree`
-```fly
-public void stringArrayFree(const StringArray a)
-```
-Releases every string of `a` and the slot array itself, then empties it, so a second call is harmless. Use it on what `all`, `argsGet`, `path.glob`, `path.comp` and `io.readLines` return.
+Returns all environment variables as `"KEY=VALUE"` strings. The caller deletes the list (up to 0.20.0 a `StringArray`, as for every list of strings of the library).
 
 #### `allCount`
 ```fly
@@ -918,13 +904,14 @@ be entered. The message has the path and the system's code.
 
 #### `argsGet`
 ```fly
-public StringArray argsGet()
+public List<string> argsGet()
 ```
 Returns all command-line arguments (`args[0]` is the executable path), in UTF-8.
 On Windows they are read from the process's command line as the Microsoft C
 runtime splits it: spaces and tabs separate them outside quotes, a quoted span
 keeps them, `\"` is a quote (from 0.16.0; up to 0.15.x a quote counted only at the
-start of an argument and the text was read in the ANSI code page).
+start of an argument and the text was read in the ANSI code page). The caller
+deletes the list.
 
 #### `argsCount`
 ```fly
@@ -1029,12 +1016,17 @@ public enum FsError {
 `fly.os.io` fails with the same enum.
 
 ```fly
-public struct File {
-    int  fd
-    byte flags
+public class File {
+    public long read(Buf buf, const ulong n)
+    public long write(Buf buf, const ulong n)
+    public long seekTo(const long offset, const int whence)
+    public long seekPos()
+    public void sync()
 }
 ```
-An open OS file descriptor. Obtain via `open()`, `create()`, or `openOpts()`; release via `close()`.
+An open file, from `open`, `create`, `openOpts` or `tempFile`. **`delete` closes it.** `io.fileReader` and `io.fileWriter` make a `Reader` or a `Writer` of it.
+
+Its bytes are the same on every system. Up to 0.20.0 a `File` was a struct with a descriptor, closed by `fs.close`, and on Windows its line endings were converted.
 
 ```fly
 public struct Stat {
@@ -1057,31 +1049,23 @@ public struct DirEntry {
 ```
 A single directory entry with its basename and metadata.
 
-```fly
-public struct DirEntries {
-    long  items
-    ulong len
-    ulong cap
-}
-```
-A heap-allocated array of `DirEntry` values.
-
 ---
 
-### Open / close
+### Open
 
 #### `open`
 ```fly
 public File open(const string path)
 ```
 Opens `path` for reading (`O_RDONLY`). Fails with `FsError.NOT_FOUND` when there
-is no such file, with `ACCESS_DENIED` when the system does not allow it. The
-returned `File` is always open: up to 0.20.0 the caller tested `.fd < 0`.
+is no such file, with `ACCESS_DENIED` when the system does not allow it.
 
 ```fly
 File f = fs.open("data.bin")
-// … read from f.fd …
-fs.close(f)
+Reader r = io.fileReader(f)
+// … read …
+delete r
+delete f
 ```
 
 #### `create`
@@ -1101,18 +1085,16 @@ Opens `path` with explicit `flags` and permission bits (follow `open(2)` convent
 Fails with an `FsError` as `open` and `create` do; with `ALREADY_EXISTS` when
 the flags ask for a new file and the name is taken.
 
-#### `close`
+#### `read` · `write` · `sync`
 ```fly
-public void close(const File f)
+public long read(Buf buf, const ulong n)      // methods of File
+public long write(Buf buf, const ulong n)
+public void sync()
 ```
-Closes the file descriptor of `f`. It does not fail.
-
-#### `sync`
-```fly
-public void sync(const File f)
-```
-Calls `fsync` on `f`, flushing OS buffers to persistent storage. Fails with
-`FsError.OTHER` when the system cannot flush the file.
+`read` puts up to `n` bytes into `buf` and returns how many, `0` at the end of the
+file. `write` sends the `n` bytes of `buf`, all of them, and returns `n`. `sync`
+waits until what was written is on the disk. A failure is an `FsError` whose
+message names the file: `cannot read 'data.bin' (os error 5)`.
 
 ---
 
@@ -1211,15 +1193,15 @@ payload that is not source text. Fails as `write` does.
 
 #### `seekTo`
 ```fly
-public long seekTo(const File f, const long offset, const int whence)
+public long seekTo(const long offset, const int whence)      // a method of File
 ```
 Moves the file offset. `whence`: `0`=`SEEK_SET`, `1`=`SEEK_CUR`, `2`=`SEEK_END`. Returns the new offset.
-Fails with `FsError.OTHER` when the system cannot move in the file (a closed
-descriptor, a pipe, an offset before the start).
+Fails with an `FsError` when the system cannot move in the file (a pipe, an offset
+before the start).
 
 #### `seekPos`
 ```fly
-public long seekPos(const File f)
+public long seekPos()      // a method of File
 ```
 Returns the current file offset (`SEEK_CUR` with offset 0).
 
@@ -1348,15 +1330,19 @@ removed before it stays removed.
 
 #### `dirRead`
 ```fly
-public DirEntries dirRead(const string path)
+public List<DirEntry> dirRead(const string path)
 ```
 Returns all entries in the directory at `path`, without `.` and `..`, sorted by name byte by byte (`B.txt` before `a`, `a` before `a.txt`): the same directory comes back in the same order on every operating system. Up to 0.15.x the order was the one the operating system gave, which is not promised and could change from one run to the next. Fails with `FsError.NOT_FOUND` when `path` is missing (up to 0.20.0 it returned no entry), with `NOT_A_DIRECTORY` when it is a file.
 
-#### `dirEntriesFree`
+The caller deletes the list:
+
 ```fly
-public void dirEntriesFree(const DirEntries d)
+List<DirEntry> entries = fs.dirRead("src")
+for e in entries {
+    io.printLn("{e.name} {e.stat.size}")
+}
+delete entries
 ```
-Releases every entry name and the entry array of what `dirRead` returned, then empties `d`, so a second call is harmless.
 
 ---
 
@@ -1391,9 +1377,9 @@ reason when the file cannot be created: `NOT_FOUND` for a missing directory,
 
 ```fly
 string name = ""
-File f
+File f = null
 name, f = fs.tempFile("/tmp", "report-")
-fs.close(f)
+delete f
 ```
 
 #### `tempDir`
@@ -1416,8 +1402,8 @@ import fly.os.io
 The module has no enum of its own: it fails with the `FsError` of `fly.os.fs`
 (`import fly.os.fs.FsError`). A read or a write that the system refuses fails,
 usually with `ACCESS_DENIED`, `DISK_FULL` or `OTHER`; the message has the
-operation and the system's code, `cannot read (os error 5)`, and no path, since
-a `Reader` or a `Writer` has none. The end of the data is not a failure: a read
+operation and the system's code, and the path when the `Reader` or the `Writer` is
+over a `File`. The end of the data is not a failure: a read
 returns `0`, and a line read returns `false`. The `print*` functions never fail.
 
 ### Types
@@ -1449,8 +1435,8 @@ public interface Writer {
 Sequential byte-stream sink. `write` sends the `n` bytes of `buf` and returns `n`. A write that the system refuses fails with an `FsError`; a `FileWriter` loops over short writes, and fails with `FsError.DISK_FULL` when a write makes no progress (up to 0.20.0 it returned `-1`).
 
 ```fly
-public class FileReader : Reader { int fd }
-public class FileWriter : Writer { int fd }
+public class FileReader : Reader { ... }
+public class FileWriter : Writer { ... }
 public class BufReader  : Reader { ... }
 public class BufWriter  : Writer { ... }
 ```
@@ -1459,17 +1445,28 @@ public class BufWriter  : Writer { ... }
 
 ### Constructor helpers
 
-#### `fileReader`
+#### `fileReader` · `fileWriter`
 ```fly
-public Reader fileReader(const int fd)
+public Reader fileReader(const File file)
+public Writer fileWriter(const File file)
 ```
-Wraps a raw OS file descriptor as a `Reader`.
+A `Reader` of `file`, or a `Writer` to it, from where the file is. The file stays
+the caller's: `close` and `delete` of the reader leave it open, `delete` of the
+file closes it. Delete both. Up to 0.20.0 they took a descriptor, and `close`
+closed it.
 
-#### `fileWriter`
+#### `stdin` · `stdout` · `stderr`
 ```fly
-public Writer fileWriter(const int fd)
+public Reader stdin()
+public Writer stdout()
+public Writer stderr()
 ```
-Wraps a raw OS file descriptor as a `Writer`.
+The three standard streams of the program (from 0.21.0). Delete the result; the
+stream itself stays open. Their bytes go through as they are: on Windows the system
+would otherwise read `\r\n` as `\n`, stop at a `0x1A` byte and write `\n` as `\r\n`,
+which destroys a byte-exact protocol such as a `Content-Length:` framed stream.
+After `stdout()` or `stderr()` the same holds for `print` and `printErr`. They take
+the place of `setBinaryMode` and of the descriptors `0`, `1` and `2`.
 
 #### `readerNew`
 ```fly
@@ -1610,29 +1607,11 @@ fails `readExact` with the same `FsError`, and there is nothing left to free.
 
 #### `readLines`
 ```fly
-public fly.os.env.StringArray readLines(const Reader r)
+public List<string> readLines(const Reader r)
 ```
-Reads all lines from `r` until EOF and returns them as a `StringArray`, without
-the trailing newlines. A read that fails fails `readLines` with the same
+Reads all lines from `r` until EOF, without the trailing newlines. The caller
+deletes the list. A read that fails fails `readLines` with the same
 `FsError`, and there is nothing left to free.
-
----
-
-### Binary mode
-
-#### `setBinaryMode`
-```fly
-public void setBinaryMode(const int fd)
-```
-Stops the platform CRT from translating this descriptor's bytes; a **no-op on
-POSIX**, where nothing is translated. Fails with `FsError.OTHER` when the system
-refuses (up to 0.20.0 it returned a `bool`).
-
-On Windows the UCRT opens descriptors in text mode: reads collapse `\r\n` into
-`\n` and stop at a `0x1A` byte, writes expand every `\n` into `\r\n`. Any
-byte-exact protocol must call this on its descriptors first — a
-`Content-Length:` framed stream over stdio is destroyed without it. For files,
-use `fs.readBytes` / `fs.writeBytes`, which do this themselves.
 
 ---
 
@@ -1700,11 +1679,13 @@ Write `s` to stderr. `printErrLn` appends a newline. They never fail.
 
 ```fly
 import fly.os.fs
+import fly.os.fs.File
 import fly.os.io
+import fly.os.io.Reader
 
 void main() {
-    fly.os.fs.File f = fs.open("notes.txt")   // fails with FsError.NOT_FOUND when missing
-    Reader r = io.fileReader(f.fd)
+    File f = fs.open("notes.txt")   // fails with FsError.NOT_FOUND when missing
+    Reader r = io.fileReader(f)
     bool more = false
     string line = ""
     more, line = io.readLine(r)
@@ -1712,8 +1693,8 @@ void main() {
         io.printLn(line)
         more, line = io.readLine(r)
     }
-    r.close()
     delete r
+    delete f
 }
 ```
 
@@ -1766,9 +1747,9 @@ Joins `base` and `comp` with exactly one `/` separator: every trailing `/` of
 
 #### `joinN`
 ```fly
-public string joinN(fly.os.env.StringArray parts)
+public string joinN(const List<string> parts)
 ```
-Joins the segments of `parts` left to right with `join`: `joinN` of `{"a", "b", "c"}` is `join(join("a", "b"), "c")`. An empty array gives `""`. The array is only read — its strings stay the caller's to release.
+Joins the segments of `parts` left to right with `join`: `joinN` of `{"a", "b", "c"}` is `join(join("a", "b"), "c")`. An empty list gives `""`.
 
 #### `absolute`
 ```fly
@@ -1858,9 +1839,9 @@ Returns `(stem, ext)` as two values.
 
 #### `comp`
 ```fly
-public fly.os.env.StringArray comp(const string path)
+public List<string> comp(const string path)
 ```
-Returns all path components as a `StringArray`.
+Returns all path components: a leading `/` is skipped, consecutive ones count as one. The caller deletes the list.
 
 #### `compCount`
 ```fly
@@ -1899,9 +1880,9 @@ public bool isSym(const string path)
 
 #### `glob`
 ```fly
-public fly.os.env.StringArray glob(const string pattern)
+public List<string> glob(const string pattern)
 ```
-Returns all paths matching the glob `pattern`.
+Returns all paths matching the glob `pattern`. The caller deletes the list.
 
 #### `globCount`
 ```fly
@@ -2747,9 +2728,8 @@ public interface Iterable<T> {
 `c.iterator()`, calls `hasNext()` and `next()`, and deletes the iterator when the
 loop ends, by a `break`, a `return` or a failure too. An iterator taken by hand
 (`Iterator<int> it = c.iterator()`) is deleted by whoever took it. Call `next()`
-only after `hasNext()` answered `true`: past the end, the iterators of `List`,
-`Queue` and `Deque` fail with `RuntimeError.INDEX`, and those of `Stack`, `Set`,
-`Map` and `Tree` give the zero value. Every container of `fly.data`
+only after `hasNext()` answered `true`: past the end it fails with
+`DataError.EMPTY`. Every container of `fly.data`
 implements it (see [Iteration](#rules-common-to-all-containers)).
 
 ```fly
@@ -3359,15 +3339,17 @@ public string sha256String(const string data)
 ```fly
 public string sha256File(const string path)
 ```
-`"sha256:<hex>"` of a file's contents; `""` when the file is missing. Reads the
-file in binary mode, so the digest is the same on every platform.
+`"sha256:<hex>"` of a file's contents. Reads the file in binary mode, so the digest
+is the same on every platform. Fails with an `FsError` when the file cannot be
+read, `NOT_FOUND` when it is missing (up to 0.20.0 it returned `""`).
 
 #### `sha256Verify`
 ```fly
 public bool sha256Verify(const string path, const string expected)
 ```
-`true` when the file hashes to `expected` (`"sha256:<hex>"`). A missing file
-hashes to `""` and therefore never matches.
+`true` when the file hashes to `expected` (`"sha256:<hex>"`). It
+fails as `sha256File` does: a missing file is no wrong checksum (up to 0.20.0 the
+answer was `false`).
 
 #### `sha256Bytes`
 ```fly
@@ -3575,9 +3557,11 @@ A JSON reader and writer.
 import fly.json
 ```
 
-A value is an **opaque handle** (`pointer`), not a class. Ownership is a tree:
-`freeValue` releases a value and everything below it, and a value handed to
-`add`/`put` is **adopted** by its parent — never free it yourself afterwards.
+A value is a `JsonValue`, of any kind (from 0.21.0; up to 0.20.0 it was an untyped
+`pointer`). The value that `parse` gives, or one of the `new…` functions, is the
+**root** of a tree: `delete` it, and everything below it goes too. A value put into
+an array or an object **belongs to it**. `get`, `at` and `find` hand out values that
+stay in the tree; `delete` of one of them takes it out of its parent.
 
 The error enum of the module is `JsonError`. `parse` fails with one of the
 constants `301`–`314` when the text is not JSON; the functions that read or
@@ -3604,7 +3588,9 @@ public enum JsonError {
     CONTROL_CHARACTER = 313,      // a control byte that is not escaped, inside a string
     TOO_DEEP = 314,               // arrays and objects nested past the limit
     WRONG_KIND = 315,             // the value is not of the kind that was asked for
-    NO_MEMBER = 316               // the object has no member with that name
+    NO_MEMBER = 316,              // the object has no member with that name
+    HAS_PARENT = 317,             // add or put of a value that already belongs to another one
+    CYCLE = 318                   // add or put of a value into itself, or into something it holds
 }
 ```
 
@@ -3627,15 +3613,15 @@ stack and kill the process. `parse` accepts **512** levels of arrays and objects
 
 #### `parse`
 ```fly
-public pointer parse(const string src)
+public JsonValue parse(const string src)
 ```
-JSON text → the root value, which the caller releases with `freeValue`. A text
+JSON text → the root value, which the caller deletes. A text
 that is not JSON fails with a `JsonError` (`BAD_LITERAL` to `CONTROL_CHARACTER`,
 see the enum) and leaves nothing to release. Arrays and objects nest at most 512
 levels deep; deeper fails with `JsonError.TOO_DEEP`.
 
 ```fly
-pointer doc = 0
+JsonValue doc = null
 handle {
     doc = json.parse(text)
 }
@@ -3644,12 +3630,12 @@ if error {
     return
 }
 // … use doc …
-json.freeValue(doc)
+delete doc
 ```
 
 #### `parseDepth`
 ```fly
-public pointer parseDepth(const string src, const int maxDepth)
+public JsonValue parseDepth(const string src, const int maxDepth)
 ```
 `parse` with another nesting limit: `maxDepth` arrays/objects may enclose one
 another (the root counts as one), deeper fails with `JsonError.TOO_DEEP`. A
@@ -3657,146 +3643,119 @@ another (the root counts as one), deeper fails with `JsonError.TOO_DEEP`. A
 Raise it only as far as the stack of the parsing thread allows — every level
 costs a few hundred bytes of stack.
 
-#### `kind`
-```fly
-public int kind(const pointer v)
-```
-`0` null, `1` bool, `2` number, `3` string, `4` array, `5` object; `-1` for a
-null handle.
+---
 
-#### `isNull` · `isBool` · `isNumber` · `isString` · `isArray` · `isObject`
-```fly
-public bool isNull(const pointer v)
-public bool isBool(const pointer v)
-public bool isNumber(const pointer v)
-public bool isString(const pointer v)
-public bool isArray(const pointer v)
-public bool isObject(const pointer v)
-```
-Kind predicates.
+### `JsonValue`
 
-#### `asBool` · `asString` · `asInt` · `asNumber`
-```fly
-public bool asBool(const pointer v)
-public string asString(const pointer v)
-public int asInt(const pointer v)
-public double asNumber(const pointer v)
-```
-`asString` also returns a **number's raw literal text**. `asInt` takes the
-integral part of that literal (a leading `-` is honoured, a fraction or exponent
-ignored). `asNumber` is the literal's value as the nearest `double` (from 0.15.1;
-before, always `0.0`).
+The functions below are methods of `JsonValue`.
 
-Each fails with `JsonError.WRONG_KIND` when the value is of another kind:
-`asBool` of anything but a boolean, `asString` of anything but a string or a
-number, `asInt` and `asNumber` of anything but a number. `asInt` fails with
-`StrError.OUT_OF_RANGE` when the integral part is outside the range of an `int`,
-`asNumber` when the literal is beyond the range of a `double`. Up to 0.20.0 all
-these cases returned the zero value. Ask the kind first (`isString`, `kind`)
-when the document may hold another.
+#### `kind` and the predicates
+```fly
+public enum JsonKind { NULL, BOOL, NUMBER, STRING, ARRAY, OBJECT }
+
+public JsonKind kind()
+public bool isNull()
+public bool isBool()
+public bool isNumber()
+public bool isString()
+public bool isArray()
+public bool isObject()
+```
+
+#### `asBool` · `asString` · `asInt` · `asLong` · `asNumber`
+```fly
+public bool asBool()
+public string asString()
+public int asInt()
+public long asLong()
+public double asNumber()
+```
+`asString` also returns a **number's raw literal text**. `asInt` and `asLong` take
+the integral part of that literal (a leading `-` is honoured, a fraction or exponent
+ignored). `asNumber` is the literal's value as the nearest `double`.
+
+Each fails with `JsonError.WRONG_KIND` when the value is of another kind, and the
+three that give a number with `StrError.OUT_OF_RANGE` when it does not fit. Ask the
+kind first when the document may hold another.
 
 #### `size` · `at`
 ```fly
-public int size(const pointer v)
-public pointer at(const pointer v, const int i)
+public int size()
+public JsonValue at(const int i)
 ```
 Array length, and element `i`. `size` is `0` for a value that is not an array.
-`at` fails with `JsonError.WRONG_KIND` when `v` is not an array, and with
-`RuntimeError.INDEX` when `i` is out of range (up to 0.20.0 it returned `0`).
-The array keeps the element.
+`at` fails with `JsonError.WRONG_KIND` when the value is not an array, and with
+`RuntimeError.INDEX` when `i` is out of range.
 
 #### `keyCount` · `keyAt` · `has` · `get` · `find`
 ```fly
-public int keyCount(const pointer v)
-public string keyAt(const pointer v, const int i)
-public bool has(const pointer v, const string key)
-public pointer get(const pointer v, const string key)
-public bool, pointer find(const pointer v, const string key)
+public int keyCount()
+public string keyAt(const int i)
+public bool has(const string key)
+public JsonValue get(const string key)
+public bool, JsonValue find(const string key)
 ```
 Object members, in **insertion order**. `keyCount` is `0` and `has` is `false`
 for a value that is not an object.
 
-- `keyAt` fails with `JsonError.WRONG_KIND` when `v` is not an object, and with
-  `RuntimeError.INDEX` when `i` is out of range (up to 0.20.0 it returned `""`).
-- `get` returns the value stored under `key`. It fails with
-  `JsonError.WRONG_KIND` when `v` is not an object, and with
-  `JsonError.NO_MEMBER` when the object has no such member (up to 0.20.0 it
-  returned `0`).
-- `find` (from 0.21.0) says whether there is a value under `key`, and gives it:
-  `false` and `0` when there is none, or when `v` is not an object. It never
-  fails. Use it for a member that may be missing.
-
-The object keeps the value that `get` and `find` return: do not free it.
+- `keyAt` fails with `JsonError.WRONG_KIND` when the value is not an object, and
+  with `RuntimeError.INDEX` when `i` is out of range.
+- `get` fails with `JsonError.WRONG_KIND` when the value is not an object, and with
+  `JsonError.NO_MEMBER` when the object has no such member.
+- `find` says whether there is a member `key`, and gives it: `false` and `null` when
+  there is none, or when the value is not an object. It never fails.
 
 ```fly
 bool found = false
-pointer port = 0
-found, port = json.find(doc, "port")
+JsonValue port = null
+found, port = doc.find("port")
 int n = 8080
 if found {
-    n = json.asInt(port)
+    n = port.asInt()
 }
 ```
 
-#### `freeValue`
+#### `add` · `put`
 ```fly
-public void freeValue(const pointer v)
+public void add(x)                       // append to an array
+public void put(const string key, x)     // set a member of an object
 ```
-Releases a value and everything below it. Safe on a null handle.
+`x` is a `string`, a number, a `bool` or a `JsonValue`. `put` of a key that is
+already there keeps its position and deletes the old value.
+
+They fail with `JsonError.WRONG_KIND` when the value is not an array (an object),
+with `HAS_PARENT` when `x` already belongs to another value, and with `CYCLE` when
+`x` holds the value it would go into. Nothing changes then, and `x` is still the
+caller's.
+
+#### `write` · `writePretty`
+```fly
+public string write()
+public string writePretty(const int indent)
+```
+`write` is the compact form. `writePretty` puts `indent` spaces per nesting level
+and one value per line; `indent <= 0` behaves exactly like `write`.
 
 ---
 
 ### Building
 
-#### `newNull` · `newBool` · `newInt` · `newDouble` · `newNumber` · `newString` · `newArray` · `newObject`
+#### `newObject` · `newArray` · `newNull` · `newValue` · `newNumber`
 ```fly
-public pointer newNull()
-public pointer newBool(const bool b)
-public pointer newInt(const int n)
-public pointer newDouble(const double d)
-public pointer newNumber(const string literal)
-public pointer newString(const string s)
-public pointer newArray()
-public pointer newObject()
+public JsonValue newObject()
+public JsonValue newArray()
+public JsonValue newNull()
+public JsonValue newValue(x)                         // a string, a number, a bool
+public JsonValue newNumber(const string literal)
 ```
-`newDouble` writes `d` as the shortest text that reads back as it
-(`str.convertD`); `inf` and `nan` have no JSON spelling and become `null`.
-`newNumber` takes the literal text verbatim. `newString` stores the value **raw**; escaping happens at write
-time.
-
-#### `add`
-```fly
-public void add(const pointer arr, const pointer child)
-```
-Appends `child` to an array, which **adopts** it. When `arr` is not an array
-`child` is released and `add` fails with `JsonError.WRONG_KIND`: `add` always
-takes the child (up to 0.20.0 this case was silent).
-
-#### `put`
-```fly
-public void put(const pointer obj, const string key, const pointer child)
-```
-Sets `key` on an object, which **adopts** the value. Replacing an existing key
-keeps its original position and frees the old value. When `obj` is not an
-object `child` is released and `put` fails with `JsonError.WRONG_KIND` (up to
-0.20.0 this case was silent).
+`newValue` makes a value of its own: `add` and `put` take `x` as it is. A
+floating-point number is written as the shortest text that reads back as it; `inf`
+and `nan` have no JSON spelling and become `null`. A string is kept **raw**, and
+escaped when it is written. `newNumber` takes the literal text verbatim.
 
 ---
 
-### Writing
-
-#### `write`
-```fly
-public string write(const pointer v)
-```
-Compact serialization. A null handle writes `null`.
-
-#### `writePretty`
-```fly
-public string writePretty(const pointer v, const int indent)
-```
-`indent` spaces per nesting level, newline-separated. `indent <= 0` behaves
-exactly like `write`.
+### Escaping
 
 #### `escape` · `unescape`
 ```fly
@@ -3810,24 +3769,25 @@ inverse. `escape` never fails. `unescape` decodes the full escape set including
 
 ```fly
 import fly.json
+import fly.json.JsonValue
 import fly.os.io
 
 void main() {
-    pointer root = json.newObject()
-    json.put(root, "name", json.newString("fly"))
+    JsonValue root = json.newObject()
+    root.put("name", "fly")
 
-    pointer tags = json.newArray()
-    json.add(tags, json.newString("lang"))
-    json.put(root, "tags", tags)          // the object ADOPTS tags
+    JsonValue tags = json.newArray()
+    tags.add("lang")
+    root.put("tags", tags)                // tags belongs to root
 
-    string text = json.write(root)        // {"name":"fly","tags":["lang"]}
+    string text = root.write()            // {"name":"fly","tags":["lang"]}
     io.printLn(text)
 
-    pointer back = json.parse(text)       // fails with a JsonError on bad text
-    io.printLn(json.asString(json.get(back, "name")))   // fly
+    JsonValue back = json.parse(text)     // fails with a JsonError on bad text
+    io.printLn(back.get("name").asString())   // fly
 
-    json.freeValue(back)
-    json.freeValue(root)                  // frees tags too
+    delete back
+    delete root                           // tags too
 }
 ```
 
@@ -4882,44 +4842,38 @@ Fails with the `TarGzError` that names the damage: `TRUNCATED`, `BAD_BLOCK`,
 
 ### Reading an archive
 
-#### `tarOpen` · `tarNext` · `tarFree`
+#### `TarReader`
 ```fly
-public pointer tarOpen(const string data)
-public bool tarNext(const pointer h)
-public void tarFree(const pointer h)
-```
-A reader over the archive bytes, owning its own copy. `tarOpen` fails with
-`TarGzError.TRUNCATED` when the input is too short to hold one header (up to
-0.20.0 it returned `0`). `tarNext` advances to the next **real** entry — GNU
-long-name and pax extension records are consumed rather than reported — and
-returns `false` at the end of the archive, and only then. A damaged archive
-fails with `TarGzError.BAD_HEADER`: a header that fails its checksum, or one
-that claims more data than the archive holds (a hostile size such as 2^31 is
-`BAD_HEADER`, not an overflow).
-
-```fly
-pointer h = targz.tarOpen(data)
-while targz.tarNext(h) {
-    io.printLn(targz.tarName(h))
+public class TarReader {
+    public TarReader(const string archive)
+    public bool next()
+    public string name()
+    public long size()
+    public int type()
+    public bool isFile()
+    public bool isDir()
+    public string data()
 }
-targz.tarFree(h)
 ```
+The entries of an archive held in memory, one at a time. `new TarReader(archive)`
+fails with `TarGzError.TRUNCATED` when the text is too short to hold one header.
+`next` moves to the next **real** entry — GNU long-name and pax extension records
+are consumed rather than reported — and returns `false` at the end of the archive,
+and only then. A damaged archive fails with `TarGzError.BAD_HEADER`: a header that
+fails its checksum, or one that claims more data than the archive holds (a hostile
+size such as 2^31 is `BAD_HEADER`, not an overflow).
 
-`tarErr` is removed from 0.21.0: up to 0.20.0 `tarNext` returned `false` on a
-damaged archive too, and `tarErr` told the two apart.
+The other methods tell about the current entry, and do not fail. `type` is the raw
+typeflag (`48`/`0` regular, `53` directory, `50` symbolic link); `isFile` and
+`isDir` spare the caller the ASCII codes.
 
-#### `tarName` · `tarSize` · `tarType` · `tarIsFile` · `tarIsDir` · `tarData`
 ```fly
-public string tarName(const pointer h)
-public long tarSize(const pointer h)
-public int tarType(const pointer h)
-public bool tarIsFile(const pointer h)
-public bool tarIsDir(const pointer h)
-public string tarData(const pointer h)
+TarReader t = new TarReader(data)
+while t.next() {
+    io.printLn(t.name())
+}
+delete t
 ```
-The current entry. `tarType` is the raw typeflag (`48`/`0` regular, `53`
-directory, `50` symlink); the two predicates spare the caller the ASCII codes.
-These do not fail.
 
 ---
 
@@ -5165,7 +5119,7 @@ int at(int[] xs, const int i) {
 
 An unhandled one is reported with its name: `error RuntimeError.INDEX (2989): index out of range at main.fly:4:9`. Compared with an integer, `error.code` is the number alone (`error.code == 2989`). A run-time error that stops the program (an integer overflow, a division by zero, memory that ran out) is not a failure and has no constant here.
 
-The library raises two of these itself (from 0.21.0): `INDEX` for an index out of range in a string or a container (`str.substring`, `List.get`, `json.at`…), and `CONTAINER_CHANGED` from the iterators of `fly.data`. Every other failure of the library has the enum of its module: see [Error codes](#error-codes).
+The library raises two of these itself (from 0.21.0): `INDEX` for an index out of range in a string or a container (`str.substring`, `List.get`, `JsonValue.at`…), and `CONTAINER_CHANGED` from the iterators of `fly.data`. Every other failure of the library has the enum of its module: see [Error codes](#error-codes).
 
 ---
 
@@ -5173,7 +5127,7 @@ The library raises two of these itself (from 0.21.0): `INDEX` for an index out o
 
 Every error enum of the library (from 0.21.0), with the number of each constant and when it is raised. A module fails with the constants of its own enum; where it calls another module, the failure of that module goes on unchanged (`fly.net.http` lets a `NetError` through, `fly.json` a `StrError`).
 
-An index out of range in a container or a string is `RuntimeError.INDEX`, as in an array: `List.get`, `str.substring`, `str.charAt`, `json.at`, `net.pollSet`. The same constant is raised for an empty range or a negative count (`math.randInt`, `crypto.randomLong`, `crypto.randomBytes`).
+An index out of range in a container or a string is `RuntimeError.INDEX`, as in an array: `List.get`, `str.substring`, `str.charAt`, `JsonValue.at`, `net.pollSet`. The same constant is raised for an empty range or a negative count (`math.randInt`, `crypto.randomLong`, `crypto.randomBytes`).
 
 Import an enum by name to compare `error.code` with its constants:
 
@@ -5227,6 +5181,8 @@ The failures of `fly.json` (`import fly.json.JsonError`).
 | `TOO_DEEP` | `314` | arrays and objects nested past the limit (512 for `parse`, the `maxDepth` of `parseDepth`) |
 | `WRONG_KIND` | `315` | the value is not of the kind that was asked for |
 | `NO_MEMBER` | `316` | the object has no member with that name |
+| `HAS_PARENT` | `317` | `add` or `put` of a value that already belongs to an array or an object |
+| `CYCLE` | `318` | `add` or `put` of a value into itself, or into something it holds |
 
 ### `TarGzError`
 
@@ -5409,9 +5365,15 @@ Where a signature changed (a parameter removed, a `bool` result that became noth
 
 | 0.20.0 | 0.21.0 |
 |---|---|
-| `pointer v = json.parse(s, e)`, `parseDepth(s, d, e)`; a partial tree to free | `json.parse(s)`; fails with a `JsonError`, nothing to free |
+| `pointer v = json.parse(s, e)`, `parseDepth(s, d, e)`; a partial tree to free | `JsonValue v = json.parse(s)`; fails with a `JsonError`, nothing to free |
+| `json.freeValue(v)` | `delete v` |
+| `json.isString(v)`, `json.asInt(v)`, `json.at(v, i)`, `json.write(v)`… | methods: `v.isString()`, `v.asInt()`, `v.at(i)`, `v.write()` |
+| `json.kind(v) == 4` | `v.kind() == JsonKind.ARRAY` |
+| `json.put(o, "k", json.newInt(3))`, `json.add(a, json.newString(s))` | `o.put("k", 3)`, `a.add(s)` |
+| `json.newString(s)`, `newInt(n)`, `newDouble(d)`, `newBool(b)` | `json.newValue(x)` |
+| a missing value is `0`, and every function takes it | it is `null`: a method on it fails with `RuntimeError.NULL` |
 | `json.unescape(s, e)` | `json.unescape(s)`; fails with a `JsonError` |
-| `json.get(v, key)` `0` when missing | **`*`** fails with `JsonError.NO_MEMBER`; `found, m = json.find(v, key)` |
+| `json.get(v, key)` `0` when missing | **`*`** `v.get(key)` fails with `JsonError.NO_MEMBER`; `found, m = v.find(key)` |
 | `json.at(v, i)` `0`, `json.keyAt(v, i)` `""` out of range | **`*`** fail with `RuntimeError.INDEX` |
 | `asBool`, `asString`, `asInt`, `asNumber`, `at`, `keyAt`, `add`, `put` on another kind: `false`, `""`, `0`, nothing | **`*`** fail with `JsonError.WRONG_KIND` |
 | `json.asInt` / `asNumber` out of range: `0` | **`*`** fail with `StrError.OUT_OF_RANGE` |
@@ -5422,8 +5384,9 @@ Where a signature changed (a parameter removed, a `bool` result that became noth
 |---|---|
 | `targz.inflate(d, e)`, `inflateMax`, `gunzip`, `gunzipMax` | no `errOut`; fail with a `TarGzError` |
 | `bool ok = targz.extractTar(d, dir, e)` (also `extractTarGz`, `extractTarGzMax`) | `targz.extractTar(d, dir)` returns nothing; fails with a `TarGzError` |
-| `targz.tarOpen(d)` `0` when too short | fails with `TarGzError.TRUNCATED` |
-| `tarNext(h)` false + `tarErr(h)` | `tarNext(h)` false at the end, fails with `TarGzError.BAD_HEADER`; `tarErr` removed |
+| `pointer h = targz.tarOpen(d)`, `0` when too short | `TarReader t = new TarReader(d)`; fails with `TarGzError.TRUNCATED` |
+| `tarNext(h)` false + `tarErr(h)` | `t.next()` false at the end, fails with `TarGzError.BAD_HEADER` |
+| `tarName(h)`, `tarSize(h)`, `tarType(h)`, `tarIsFile(h)`, `tarIsDir(h)`, `tarData(h)`, `tarFree(h)` | `t.name()`, `t.size()`, `t.type()`, `t.isFile()`, `t.isDir()`, `t.data()`, `delete t` |
 
 ### `fly.data`
 
@@ -5432,13 +5395,17 @@ Where a signature changed (a parameter removed, a `bool` result that became noth
 | `List.get(i)`, `set`, `remove` out of range: zero value / nothing | **`*`** fail with `RuntimeError.INDEX` |
 | `Map.get(k)`, `Tree.get(k)` of a missing key: zero value | **`*`** fail with `DataError.NO_KEY`; `found, v = m.find(k)` |
 | `pop`, `peek`, `dequeue`, `popFront`, `popBack`, `peekFront`, `peekBack` on empty: zero value | **`*`** fail with `DataError.EMPTY` |
+| `Iterator.next()` past the end: zero value, or a failure for `List`, `Queue` and `Deque` | **`*`** fails with `DataError.EMPTY` |
 | `List.map` / `filter` with a function that fails: the partial list leaked | the list is deleted, the same failure goes on |
 
 ### `fly.os.fs`
 
 | 0.20.0 | 0.21.0 |
 |---|---|
-| `File f = fs.open(p)` then `f.fd < 0` (also `create`, `openOpts`) | fail with an `FsError` |
+| `File f = fs.open(p)` then `f.fd < 0` (also `create`, `openOpts`) | fail with an `FsError`; `File` is a class |
+| `fs.close(f)`, `fs.seekTo(f, o, w)`, `fs.seekPos(f)`, `fs.sync(f)` | `delete f`, `f.seekTo(o, w)`, `f.seekPos()`, `f.sync()` |
+| a `File` on Windows converts line endings | **`*`** its bytes are exact |
+| `DirEntries d = fs.dirRead(p)`, `fs.dirEntriesFree(d)` | `List<DirEntry> d = fs.dirRead(p)`, `delete d` |
 | `readStr`, `readBytes`, `read`, `size`, `stat`, `lstat`, `dirRead` of a missing path: `""`, `0`, zero `Stat`, no entry | **`*`** fail with `FsError.NOT_FOUND` |
 | `writeStr`, `writeBytes`, `write`, `append`, `appendStr`, `truncate`, `chmod`, `copy`, `move`, `rename`, `dirCreate`, `dirDelete`, `symlinkCreate`, `sync` did nothing when refused | **`*`** fail with an `FsError` (short writes included) |
 | `fs.del(p)` of a missing file: nothing | **`*`** fails with `FsError.NOT_FOUND` |
@@ -5450,7 +5417,11 @@ Where a signature changed (a parameter removed, a `bool` result that became noth
 | 0.20.0 | 0.21.0 |
 |---|---|
 | `string l = io.readLine(r)`, `io.bufReadLine(r)` (`""` at the end) | `more, l = io.readLine(r)` |
-| `bool ok = io.writeAll(w, b)`, `io.writeString(w, s)`, `io.setBinaryMode(fd)` | return nothing, fail with an `FsError` |
+| `bool ok = io.writeAll(w, b)`, `io.writeString(w, s)` | return nothing, fail with an `FsError` |
+| `io.fileReader(f.fd)`, `io.fileWriter(f.fd)` | `io.fileReader(f)`, `io.fileWriter(f)` |
+| `r.close()` over a file closes it | **`*`** the file stays open until `delete f` |
+| `io.setBinaryMode(0)`, `io.fileReader(0)`, `io.fileWriter(1)` | `io.stdin()`, `io.stdout()`, `io.stderr()` |
+| `StringArray l = io.readLines(r)` | `List<string> l = io.readLines(r)` |
 | `read` < 0, `write` -1, `copy` stopping on an error | fail with an `FsError`; `read` is 0 at the end |
 
 ### `fly.os.env`
@@ -5459,6 +5430,7 @@ Where a signature changed (a parameter removed, a `bool` result that became noth
 |---|---|
 | `env.get(k)` `""` when not set | **`*`** fails with `EnvError.NOT_SET`; `set, v = env.find(k)` |
 | `env.set`, `env.cwdSet`, `env.cwdGet` silent when refused | **`*`** fail with `EnvError.OTHER` |
+| `StringArray a = env.argsGet()`, `env.all()`, `env.stringArrayFree(a)` | `List<string> a`, `delete a` |
 
 ### `fly.os.proc`
 
@@ -5477,6 +5449,13 @@ Where a signature changed (a parameter removed, a `bool` result that became noth
 | 0.20.0 | 0.21.0 |
 |---|---|
 | `path.rel`: `fail 1` | `PathError.NO_RELATIVE_PATH` |
+| `path.glob`, `path.comp` give a `StringArray`, `path.joinN` takes one | a `List<string>` |
+
+### `fly.hash`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `hash.sha256File(p)` of a missing file: `""`; `sha256Verify(p, h)`: `false` | **`*`** fail with `FsError.NOT_FOUND` |
 
 ### `fly.net`
 

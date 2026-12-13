@@ -575,7 +575,7 @@ From 0.21.0 the library reports failure in one way (fly-lang/fly#211; see the
 | Case | What happens |
 |---|---|
 | An operation that does not succeed | it **fails**, with a constant of its module's error enum and a message: `FsError.NOT_FOUND`, `NetError.REFUSED`, `JsonError.BAD_NUMBER`… |
-| A question "is it there?" | a `find` form answers `bool, V` and never fails: `str.find`, `Map.find`, `Tree.find`, `json.find`, `env.find`, `http.findHeader`, `http.findRespHeader`, `http.findQueryParam` |
+| A question "is it there?" | a `find` form answers `bool, V` and never fails: `str.find`, `Map.find`, `Tree.find`, `JsonValue.find`, `env.find`, `http.findHeader`, `http.findRespHeader`, `http.findQueryParam` |
 | An index out of range, in a string or a container | `RuntimeError.INDEX` (2989), as in an array |
 | The end of the data | not a failure: a read returns `0` bytes or `""`, a line read returns `bool, string` |
 | `print*`, `fly.log` | never fail |

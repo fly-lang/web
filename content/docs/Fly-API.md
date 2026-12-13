@@ -1900,91 +1900,43 @@ Returns `true` if `name` matches the glob `pattern`.
 
 ## fly.os.proc
 
-Spawning child processes. **No shell is involved**: the program is executed
-directly with an argument vector, so nothing here depends on `/bin/sh` — which
-does not exist on Windows — and no argument needs quoting.
+Run other programs.
 
 ```fly
 import fly.os.proc
 ```
 
-The error enum of the module is `ProcError`. A program that cannot be started is
-a failure, `ProcError.NOT_STARTED`; the exit code of a program that ran is a
-result, whatever it is.
+```fly
+int code = proc.run("git", {"fetch"})
+Output o = proc.capture("git", {"status", "-s"})     // o.code, o.out, o.err
+```
 
-### Types
+**No shell is involved**: each argument reaches the program as it is given, on
+every system, and needs no quoting. On Windows the program and the arguments make
+one command line, at most 32767 characters.
+
+From 0.21.0 (fly-lang/fly#484) the arguments are strings and what a program writes
+is kept in memory. Up to 0.20.0 they were a hand-made list and a file: see
+[From 0.20 to 0.21](#from-0-20-to-0-21).
+
+A program that cannot be started is a failure, `ProcError.NOT_STARTED`; the exit
+code of a program that ran is a result, whatever it is.
 
 ```fly
 public enum ProcError {
-    NOT_STARTED = 1,   // the program cannot be started: no such program, not a program, or the system refused
-    OTHER = 2          // any other reason
+    NOT_STARTED = 1,   // no such program, not a program, a directory or a file that cannot be used, the system refused
+    OTHER = 2,         // any other reason
+    TIMED_OUT = 3,     // the time given to it ran out: it was stopped
+    TOO_LARGE = 4      // it wrote more than maxOutput: it was stopped
 }
 ```
 
-An **ArgList** is an opaque `pointer` handle, not a class: a header-declared
-class carrying a generic does not survive the archive boundary intact. Build it
-with `argsNew`, fill it with `argsAdd`, release it with `argsFree`. Pass `0` for
-a command that takes no arguments.
-
-### Argument lists
-
-#### `argsNew`
-```fly
-public pointer argsNew()
-```
-Allocates an empty ArgList and returns its handle.
-
-#### `argsAdd`
-```fly
-public void argsAdd(const pointer h, const string a)
-```
-Appends a **copy** of `a` to the list, growing it if needed.
-
-#### `argsFree`
-```fly
-public void argsFree(const pointer h)
-```
-Releases the list and every string it owns.
-
----
-
-### Execution
-
-#### `exec`
-```fly
-public int exec(const string path, const pointer h)
-```
-Spawns `path` with `argv[0] = path` followed by the ArgList arguments (`h` may
-be `0`), inherits the environment and **waits**. Returns the child's exit code
-(0–255), or `128 + signo` if it was killed by a signal.
-
-Fails with `ProcError.NOT_STARTED` when the program cannot be started: the name
-is empty, a bare name is in no directory of `PATH`, on Linux and macOS a name
-with a directory part is not a file that can be executed, or the system refuses
-to start it. The message names the program and the reason:
-`cannot start 'tool' (not found in PATH)`. Up to 0.20.0 these cases returned
-`-1` or `127`. On Linux and macOS a file that is there and executable, but that
-the system then refuses to run, still ends with `127`, from the child.
-
-On Windows the executable and the arguments make one command line, which the
-system limits to 32767 characters (the end of the line included): a longer one
-cannot be started, and fails with `ProcError.NOT_STARTED` (up to 0.15.x a line
-longer than 8192 bytes crashed the caller).
-
-Each argument reaches the child as it is given, on every system: on Windows the
-command line quotes every argument with the Microsoft rules (spaces, tabs,
-quotes, backslashes) and goes to the system in UTF-16, from the UTF-8 of the
-strings (from 0.16.0; up to 0.15.x only the executable was quoted and the text
-went through the ANSI code page, so `-o "out dir/app"` reached the child as two
-arguments).
-
-**Which program starts** (from 0.20.0, the same on every system and for every
-function below): a name with a directory part (`./tool`, `bin/tool`,
-`/usr/bin/git`) is that file. A **bare name** is searched in the directories of
-`PATH`, in order, and **only there**:
+**Which program starts** (from 0.20.0, the same on every system): a name with a
+directory part (`./tool`, `bin/tool`, `/usr/bin/git`) is that file. A **bare name**
+is searched in the directories of `PATH`, in order, and **only there**:
 
 ```fly
-proc.exec("git", args)     // the git that PATH holds
+proc.run("git")            // the git that PATH holds
 proc.run("hello")          // fails with ProcError.NOT_STARTED, even with a hello in the current directory
 proc.run("./hello")        // the hello of the current directory
 ```
@@ -1992,100 +1944,139 @@ proc.run("./hello")        // the hello of the current directory
 So a `git` left in the current directory never starts in place of the installed
 one. On Windows the search adds `.exe` to the name. On Linux and macOS a file
 without an execute permission is skipped, and an empty `PATH` is `/usr/bin:/bin`.
-Up to 0.19.0 a bare name was a file of the current directory on Linux and macOS,
-with no search in `PATH`; Windows looked in the current directory first, then in
-`PATH`.
+
+### Running to the end
 
 #### `run`
 ```fly
-public int run(const string path)
+public int run(const string program)
+public int run(const string program, const string[] args)
+public int run(const string program, const List<string> args)
+public int run(const Command c)
 ```
-Convenience: `exec` with no extra arguments. Fails as `exec` does.
+Runs a program and waits for it. It reads the input and writes to the output of
+this one. Returns its exit code: 0 to 255 on Linux and macOS, `128 + signal` when a
+signal ended it; on Windows any number, the code of the exception for a crash.
 
-#### `execCapture`
+#### `capture`
 ```fly
-public int execCapture(const string path, const pointer h, const string outPath)
+public Output capture(const string program)
+public Output capture(const string program, const string[] args)
+public Output capture(const string program, const List<string> args)
+public Output capture(const Command c)
 ```
-Like `exec`, but the child's **stdout is redirected to `outPath`** (created and
-truncated); the caller reads the file afterwards. Same result as `exec`, and
-the same failure: `ProcError.NOT_STARTED` when the program cannot be started.
+```fly
+public struct Output {
+    int code
+    string out
+    string err
+}
+```
+Runs a program, waits for it, and gives what it wrote. Its output and its errors
+are read together, so a program that fills both never stops.
 
-**stderr is inherited, not discarded** — a failing command's diagnostics reach
-the user instead of vanishing.
+It ends when the output does: a program left behind in the background, that still
+holds the output, is waited for.
+
+#### `Command`
+```fly
+public struct Command {
+    string program
+    List<string> args            // null for none
+    string cwd                   // the directory it runs in; "" for the one of this program
+    Map<string, string> env      // variables to add or change; null for none
+    bool clearEnv                // only the variables of `env`
+    string input                 // what it reads; "" leaves it the input of this program
+    string outFile               // its output goes to this file, created or emptied
+    string errFile               // its errors; the same file as outFile keeps the order
+    int timeoutMs                // past it the program is stopped; 0 for no limit
+    int maxOutput = 67108864     // the most that is kept of what it writes
+}
+```
+A program and how to run it. It is only data: the list and the map stay yours to
+delete. `program`, `outFile` and `errFile` are found from the directory of **this**
+program, not from `cwd`.
+
+Past `timeoutMs` the program is stopped, with every program it started, and the
+call fails with `ProcError.TIMED_OUT`; past `maxOutput`, with
+`ProcError.TOO_LARGE`. On Linux and macOS a program that cut itself off from its
+parent, as a daemon does, is not found and goes on.
 
 ```fly
+import fly.data.List
+import fly.os.io
 import fly.os.proc
-import fly.os.fs
+import fly.os.proc.Command
+import fly.os.proc.Output
 
 void main() {
-    pointer args = proc.argsNew()
-    proc.argsAdd(args, "rev-parse")
-    proc.argsAdd(args, "HEAD")
-    int rc = proc.execCapture("git", args, "head.txt")
-    proc.argsFree(args)
-    if rc == 0 {
-        string sha = fs.readStr("head.txt")
+    Command c = {program = "git", cwd = "/srv/repo", timeoutMs = 10000}
+    c.args = new List<string>()
+    c.args.add("gc")
+    handle {
+        Output o = proc.capture(c)
+        io.printLn("{o.code}: {o.err}")
     }
+    if error {
+        io.printErrLn(error.message)      // 'git' did not end in 10000 ms
+    }
+    delete c.args
 }
 ```
 
-#### `execCaptureAll`
-```fly
-public int execCaptureAll(const string path, const pointer h, const string outPath, const string errPath)
-```
-Like `execCapture`, with the child's **stderr captured too**: stdout goes to
-`outPath` and stderr to `errPath`, each created and truncated (from 0.16.0).
-For a caller that must tell the two streams apart, such as a compiler's
-diagnostics or a program's run-time errors. Same result as `exec`, and the same
-failure, `ProcError.NOT_STARTED`; on Windows a process that crashed returns its
-exception code.
+### A program that runs meanwhile
 
-#### `start`
+#### `Process`
 ```fly
-public pointer start(const string path, const pointer h, const string logPath)
+public class Process
+
+public Process(const Command c)
+public Process(const string program, const string[] args)
+public void write(const string text)
+public void closeInput()
+public bool, string readLine()
+public bool, string readErrLine()
+public int wait()
+public void kill()
+public void detach()
 ```
-Start `path` with the `ArgList` `h` and **do not wait** for it (from 0.19.0):
-its stdout and stderr both go to the file `logPath` (created and truncated), in
-the order it writes them; stdin and the environment are inherited. Returns the
-process handle for `waitAny`. Fails with `ProcError.NOT_STARTED` when the
-program cannot be started (up to 0.20.0 it returned `0`). On Linux and macOS a
-child whose log file cannot be opened starts, and ends with code 127. Wait for
-every handle.
+Starts a program and goes on. Its input is written here, and its output and its
+errors are read here, unless the `Command` gives them a file.
+
+- `write` gives it text to read, `closeInput` says there is no more. `write` fails
+  when the program reads no more.
+- `readLine` waits for the next line and gives it without the line break; `false`
+  when none is left. `readErrLine` does the same for the errors. What is not read
+  is kept, at most `maxOutput` bytes.
+- `wait` closes the input, waits for the end and gives the exit code. What the
+  program wrote can still be read.
+- `kill` stops it at once, with every program it started.
+- `delete` does the same if it still runs. After `detach` it leaves it running:
+  give it files for what it writes, since its pipes are closed.
+- `timeoutMs` counts from the start.
+
+```fly
+import fly.os.io
+import fly.os.proc.Process
+
+void main() {
+    string[] args = {"-l"}
+    Process bc = new Process("bc", args)
+    bc.write("2^64\n")
+    string answer = ""
+    _, answer = bc.readLine()
+    io.printLn(answer)          // 18446744073709551616
+    delete bc
+}
+```
 
 #### `waitAny`
 ```fly
-public int waitAny(const pointer handles, const int n, const pointer code)
+public pointer waitAny(const List<Process> processes)
 ```
-Wait for the first of the `n` processes whose handles (from `start`) are in the
-8-byte slots at `handles` to end. Returns its index and writes its exit code
-into the `int` at `code`; its handle is spent, so take it out of the slots
-before the next call. It returns `-1` when there is nothing to wait for: that is an
-answer, not a failure. At most 64 handles (from 0.19.0).
-
-```fly
-import fly.mem
-import fly.os.io
-import fly.os.proc
-
-void main() {
-    pointer handles = mem.alloc(16)
-    pointer code = mem.alloc(4)
-    mem.writePtr(handles, 0, proc.start("tool-a", 0, "a.log"))
-    mem.writePtr(handles, 8, proc.start("tool-b", 0, "b.log"))
-    int running = 2
-    while running > 0 {
-        int i = proc.waitAny(handles, running, code)
-        if mem.readInt(code, 0) != 0 {
-            io.printErrLn("a tool failed")
-        }
-        // the last handle takes the place of the one that ended
-        running = running - 1
-        mem.writePtr(handles, i * 8, mem.readPtr(handles, running * 8))
-    }
-    mem.free(code, 4)
-    mem.free(handles, 16)
-}
-```
+Waits for the first of these programs to end, and gives its index in the list:
+`wait()` of it then gives its code. Take it out of the list before the next call.
+Only these are waited for; an empty list fails with `ProcError.OTHER`.
 
 #### `cpuCount`
 ```fly
@@ -2124,10 +2115,11 @@ An elapsed time interval stored as a nanosecond count.
 
 ```fly
 public enum TimeError {
-    BAD_FORMAT = 1   // parse of a text that does not match its pattern
+    BAD_FORMAT = 1,  // parse of a text that does not match its pattern
+    NO_ZONE = 2      // a time zone that does not exist, or a system without the data of the zones
 }
 ```
-The error enum of the module. Only `parse` and `parseToSec` fail with it.
+The error enum of the module.
 
 ---
 
@@ -2225,11 +2217,8 @@ Same as `durationFormat` but takes a raw nanosecond count.
 
 ### Formatting & parsing
 
-#### `format`
-```fly
-public string format(Time t, const string pattern)
-```
-Formats `t` using a Go-style reference-time pattern. Recognised tokens:
+A pattern writes the reference time, Mon Jan 2 2006 15:04:05 -07:00, as the text
+should be:
 
 | Token | Meaning |
 |---|---|
@@ -2239,39 +2228,87 @@ Formats `t` using a Go-style reference-time pattern. Recognised tokens:
 | `15` | hour (24 h) |
 | `04` | minute |
 | `05` | second |
+| `-07:00` | the offset from UTC, `+02:00` (from 0.21.0) |
 
-All other bytes are emitted verbatim.
+Everything else stands for itself.
 
-#### `formatSec`
+#### `format`
 ```fly
+public string format(const Time t, const string pattern)
+public string format(const Time t, const string pattern, const Zone zone)
 public string formatSec(const long sec, const string pattern)
 ```
-Formats a raw Unix timestamp (seconds) using the same pattern tokens.
+Writes a time in UTC, or on the clocks of a time zone. `formatSec` takes the seconds
+since 1970. Times before 1970 are right from 0.21.0; up to 0.20.0 they were not.
 
 #### `parse`
 ```fly
 public Time parse(const string s, const string pattern)
+public Time parse(const string s, const string pattern, const Zone zone)
+public long parseToSec(const string s, const string pattern)
 ```
-Parses a date/time string `s` according to `pattern` (the tokens of `format`).
-A field of the pattern that is absent keeps its default: year 1970, month 1,
-day 1, hour, minute and second 0.
+Reads a time in UTC, or on the clocks of a time zone. A field the pattern does not
+have is that of 1970-01-01 00:00:00. With `-07:00` in the pattern the offset is the
+one in the text.
 
 Fails with `TimeError.BAD_FORMAT` unless `s` is what `pattern` describes: digits
 where the pattern has a token, the pattern's own character everywhere else, and
-nothing after it. Up to 0.20.0 a text that did not match gave 1970 or a
-meaningless time.
+nothing after it.
 
 ```fly
 Time t = time.parse("2026-03-09 14:05:00", "2006-01-02 15:04:05")
 t = time.parse("09/03/2026", "2006-01-02")   // fails with TimeError.BAD_FORMAT
 ```
 
-#### `parseToSec`
+A time zone has two special hours a year. One the clocks show twice, when they go
+back, is the first of the two; one they skip, when they go forward, moves forward as
+they do: in Rome 02:30 of 29 March 2026 is 03:30.
+
+---
+
+### Time zones
+
+From 0.21.0 (fly-lang/fly#485). The rules are those of the system, which keeps them
+up to date: `/usr/share/zoneinfo` on Linux and macOS, `icu.dll` on Windows 10
+version 1903 and later. Two systems with a different version of the database can
+differ on the years to come.
+
 ```fly
-public long parseToSec(const string s, const string pattern)
+import fly.os.io
+import fly.os.time
+import fly.os.time.Time
+import fly.os.time.Zone
+
+void main() {
+    Zone rome = time.zone("Europe/Rome")
+    Time t = time.parse("2026-07-01 09:00", "2006-01-02 15:04", rome)
+    io.printLn(time.format(t, "2006-01-02 15:04 -07:00"))           // 2026-07-01 07:00 +00:00
+    io.printLn(time.format(t, "15:04", time.zone("Asia/Tokyo")))    // 16:00
+    io.printLn(time.format(time.now(), "15:04", time.localZone()))
+}
 ```
-Same as `parse`, but returns the result as a Unix timestamp in seconds. Fails
-with `TimeError.BAD_FORMAT` as `parse` does.
+
+#### `zone` · `localZone` · `utc`
+```fly
+public Zone zone(const string name)
+public Zone localZone()
+public Zone utc()
+```
+`zone` gives the zone with a name of the IANA database, `localZone` the one this
+system is set to. On Linux and macOS the variable `TZ` comes first, a name or a rule
+(`CET-1CEST,M3.5.0,M10.5.0/3`), and a system that is set to none is on UTC. `utc`
+needs no data. A name that does not exist, and a system without data, fail with
+`TimeError.NO_ZONE`.
+
+A `Zone` is a struct: only data, nothing to delete. `zone.name` is its name. Making
+one reads the rules: keep it, rather than asking for it at each use.
+
+#### `offset`
+```fly
+public int offset(const Zone zone, const Time t)
+```
+How many seconds the clocks of the zone are ahead of UTC at that instant: 7200 in
+Rome in summer, -18000 in New York in winter.
 
 ---
 
@@ -4941,6 +4978,8 @@ The failures of `fly.os.proc` (`import fly.os.proc.ProcError`).
 |---|---|---|
 | `NOT_STARTED` | `1` | the program cannot be started: no such program, not a program, or the system refused |
 | `OTHER` | `2` | any other reason |
+| `TIMED_OUT` | `3` | the time given to the program ran out: it was stopped |
+| `TOO_LARGE` | `4` | the program wrote more than `maxOutput`: it was stopped |
 
 ### `TimeError`
 
@@ -4949,6 +4988,7 @@ The failures of `fly.os.time` (`import fly.os.time.TimeError`).
 | Constant | Number | Raised when |
 |---|---|---|
 | `BAD_FORMAT` | `1` | `parse` of a text that does not match its pattern |
+| `NO_ZONE` | `2` | a time zone that does not exist, or a system without the data of the zones |
 
 ### `PathError`
 
@@ -5136,9 +5176,16 @@ Where a signature changed (a parameter removed, a `bool` result that became noth
 
 ### `fly.os.proc`
 
+Arguments are strings, a running program is a `Process` (fly-lang/fly#484).
+
 | 0.20.0 | 0.21.0 |
 |---|---|
-| `exec`, `run`, `execCapture`, `execCaptureAll`: `-1` or `127`, `start`: `0`, when the program cannot be started | **`*`** fail with `ProcError.NOT_STARTED` |
+| `pointer h = proc.argsNew()`, `argsAdd(h, a)`, `argsFree(h)` | a `List<string>`, or `{"a", "b"}` |
+| `proc.exec(path, h)` | `proc.run(program, args)` |
+| `proc.execCapture(path, h, file)`, `execCaptureAll` | `Output o = proc.capture(program, args)`; or `outFile` and `errFile` of a `Command` |
+| `pointer p = proc.start(path, h, log)` | `new Process(command)`, with the same file in `outFile` and `errFile` |
+| a program that cannot be started: `-1`, `127`, `0` | **`*`** fails with `ProcError.NOT_STARTED` |
+| `proc.waitAny(handles, n, code)` | `proc.waitAny(processes)`, then `wait()` of the one it gives |
 
 ### `fly.os.time`
 

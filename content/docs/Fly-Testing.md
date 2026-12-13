@@ -249,6 +249,24 @@ suite <Name>
 suite <Name>: <N> cases, <P> passed, <F> failed
 ```
 
+A failed case names the constant of its failure when the code comes from an
+enum, and the lines of its trace follow, down to the line of the case itself
+(from 0.21.0):
+
+```
+    an empty port ... FAIL(1): AppError.BAD_PORT: empty port
+          at parsePort          (config.fly:5:9)
+          at loadConfig         (config.fly:11:13)
+          at PortSuite.portTest (PortSuite.fly:5:21)
+    the default port ... FAIL(102): assertEqI: got 80, expected 81
+          at assertEqI          (assert.fly:21:9)
+          at PortSuite.portTest (PortSuite.fly:9:20)
+```
+
+The line still starts with `FAIL(<code>)`. A suite built with
+`--no-error-trace` prints the first line alone. Up to 0.20.0 a failed case
+printed `FAIL(<code>): <message>` and nothing else.
+
 A case that leaves class objects alive gets a `warning:` line under its result
 (from 0.16.0): a warning only, the case still passes; what a static field holds
 is not counted. At the end the suite's

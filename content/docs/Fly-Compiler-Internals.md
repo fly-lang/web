@@ -1887,6 +1887,7 @@ public module:
 | `fly_runtime_lib` | `runtime/lib/Runtime<Platform>.fly` + C primitives | the `fly.runtime` layer: memory, files, processes, sockets, threads, time |
 | `fly_tls_stub` | `runtime/lib/TlsStub.fly` | `tls_*` symbols that report "TLS unavailable"; linked into every program |
 | `fly_tls_lib` | `runtime/lib/TlsOpenSSL.fly` / `TlsSchannel.fly` | the real TLS back end; linked only with `--tls` |
+| `fly_tls_lib.sign` (macOS) | `runtime/lib/security/ecdsa_load.fly` | the signatures of `fly.crypto` without TLS; linked, with the Security framework, when a file of the program names a `SigningKey` or a `VerifyKey`, and in the shared runtime |
 
 The extension is `.a` on Linux and macOS and `.lib` on Windows. All of them are
 **static**: a Fly program has no Fly shared-library dependency.

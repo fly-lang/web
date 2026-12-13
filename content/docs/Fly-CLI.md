@@ -314,6 +314,10 @@ machine that has none. Without the flag,
 [`fly.net.tls.tlsAvailable()`](@/docs/Fly-API.md) returns `false` and every
 connect attempt fails cleanly instead of pretending otherwise.
 
+On Linux the signatures of [`fly.crypto`](@/docs/Fly-API.md) (from 0.21.0) come from
+the same library, so they need `--tls` too: without it creating a key fails with
+`CryptoError.NOT_AVAILABLE`. Windows and macOS need no option for them.
+
 ---
 
 ## Test options

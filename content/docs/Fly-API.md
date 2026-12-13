@@ -3428,8 +3428,8 @@ The CRC-32 as 8 lowercase hex characters.
 
 ## fly.crypto
 
-Random bytes for secrets, and the comparison of secrets (since 0.17.0,
-fly-lang/fly#216). The digests and HMAC are in `fly.hash`.
+Random bytes for secrets and the comparison of secrets (since 0.17.0,
+fly-lang/fly#216), and signatures (since 0.21.0). The digests and HMAC are in `fly.hash`.
 
 ```fly
 import fly.crypto
@@ -3480,6 +3480,90 @@ import fly.crypto
 string token = codec.base64UrlEncode(crypto.randomBytes(32))   // 256 bits
 long die = crypto.randomLong(1, 6)
 ```
+
+### Signatures
+
+Since 0.21.0 (fly-lang/fly#472). A `SigningKey` signs a message; whoever holds its
+public key checks with a `VerifyKey` that the message is the one that was signed.
+
+```fly
+import fly.crypto
+import fly.crypto.CryptoError
+
+crypto.SigningKey key = new crypto.SigningKey()     // random
+string sig = key.sign(file)
+string pub = key.publicKey()                        // to give to everybody
+delete key                                          // clears the secret in memory
+
+crypto.VerifyKey author = new crypto.VerifyKey(pub)
+handle {
+    author.verify(file, sig)
+}
+if error.code == CryptoError.BAD_SIGNATURE {
+    // not the file the author signed
+}
+delete author
+```
+
+The algorithm is ECDSA on the curve P-256, with SHA-256 of the message. Fly does
+not implement it: it comes from the library of each system.
+
+| System | Library | What the program needs |
+|---|---|---|
+| Windows | CNG | nothing |
+| macOS | the Security framework | nothing |
+| Linux | OpenSSL | to be built with [`--tls`](@/docs/Fly-CLI.md); without it creating a key fails with `CryptoError.NOT_AVAILABLE` |
+
+Keys and signatures are plain bytes, the same on every system, so what is signed
+on one verifies on the others. `codec.base64Encode` makes them text.
+
+| | Bytes | Contents |
+|---|---|---|
+| signature | 64 | `r`, then `s` |
+| public key | 65 | `4`, then the `x` and the `y` of a point of the curve |
+| secret key | 97 | the public key, then the secret number (32 bytes) |
+
+**Threads.** A key does not change once made: any number of threads may use one at
+the same time. Delete it when they are all done.
+
+**Secrets in memory.** `delete` clears the secret of a `SigningKey`. The string
+`bytes()` returns is an ordinary string: its memory is not cleared when it is
+released. A [`wipe`](@/docs/Fly-Language-Reference.md) function runs the destructors
+of the objects it made, also when it fails, and so clears their keys.
+
+```fly
+public enum CryptoError {
+    NOT_AVAILABLE = 1,    // no library to sign with: on Linux, a program built without --tls
+    BAD_KEY = 2,          // the bytes of a key have the wrong length, or are not a valid key
+    BAD_SIGNATURE = 3,    // the signature is not the one of this message by this key
+    OTHER = 4             // another failure of the system, with its number in the message
+}
+```
+
+#### `SigningKey`
+```fly
+public SigningKey()
+public SigningKey(const string bytes)
+public string bytes()
+public string publicKey()
+public string sign(const string message)
+```
+`new SigningKey()` makes a random key; `new SigningKey(bytes)` reads back the 97
+bytes `bytes()` gave, and fails with `CryptoError.BAD_KEY` when they are not a key
+or when the public key in them is not the one of the secret. Whoever has those
+bytes can sign: keep them secret. `publicKey` gives the 65 bytes for a
+`VerifyKey`, `sign` the 64 bytes of the signature. Two signatures of the same
+message differ, and both are valid.
+
+#### `VerifyKey`
+```fly
+public VerifyKey(const string bytes)
+public void verify(const string message, const string signature)
+```
+`new VerifyKey(bytes)` fails with `CryptoError.BAD_KEY` when the bytes are not a
+point of the curve. `verify` returns when the signature is valid and **fails** with
+`CryptoError.BAD_SIGNATURE` when it is not, whatever is wrong with it: there is no
+answer to forget to look at.
 
 ---
 
@@ -5246,6 +5330,17 @@ The failures of `fly.net.tls` (`import fly.net.tls.TlsError`).
 | `BAD_CERTIFICATE` | `2` | the server's certificate was refused: not trusted, expired, another name |
 | `HANDSHAKE` | `3` | the two sides did not agree on a session |
 | `OTHER` | `4` | a read or a write on the session failed |
+
+### `CryptoError`
+
+The failures of the keys and signatures of `fly.crypto` (`import fly.crypto.CryptoError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `NOT_AVAILABLE` | `1` | no library to sign with: on Linux, a program built without `--tls` |
+| `BAD_KEY` | `2` | the bytes of a key have the wrong length, or are not a valid key |
+| `BAD_SIGNATURE` | `3` | the signature is not the one of this message by this key |
+| `OTHER` | `4` | another failure of the system, with its number in the message |
 
 ### `HttpError`
 

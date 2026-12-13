@@ -5576,3 +5576,11 @@ public class CLang {
 
 To link an existing native library into a program without `fly.bridge.c`, pass
 `--link-lib <name>` to `fly` — see [Command Line](@/docs/Fly-CLI.md).
+
+**Swift code on macOS (from 0.21.0).** A Swift file can expose C functions with
+`@_cdecl`, and a Fly program calls them like any other: compile it with
+`swiftc -emit-object -parse-as-library -runtime-compatibility-version none`, put
+the object in an archive in a `-L` directory, and name the archive in
+`new CLang("…")`. `fly` finds the Swift libraries of the system by itself, and
+the program runs on a Mac without Xcode. Up to 0.20.0 only a bridge built as a
+dynamic library links.

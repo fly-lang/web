@@ -3866,449 +3866,270 @@ void main() {
 
 ## fly.net
 
-Blocking IPv4 sockets — TCP client and server, UDP datagrams, and poll sets.
+TCP connections, UDP datagrams and poll sets, over IPv6 and IPv4.
 
 ```fly
 import fly.net
 ```
 
-This module declares **no classes and no structs**: every parameter and return
-is a plain `long`/`int`/`pointer`/`string`, so the generated header is a flat
-list of function signatures.
+From 0.21.0 (fly-lang/fly#481) a socket is an object of one of four classes, and
+`delete` closes it. An address is an `Address`, a struct. Up to 0.20.0 every
+socket was a `long`, an address an `int`, and only IPv4 worked: see
+[From 0.20 to 0.21](#from-0-20-to-0-21).
 
-**An operation that does not succeed fails with a `NetError`** (from 0.21.0),
-the same constant on Windows, Linux and macOS. A socket is a `long` and is
-never negative: the functions that make one fail when they cannot. Up to 0.20.0
-they returned `< 0`, and the others returned a `bool` or a negative count. The
-end of the data is not a failure: a receive returns `0`, or `""`. The message
-has the operation, the host or address and the port where there is one, and the
-system's code, `cannot connect to 'example.org' port 80 (os error 111)`; it
-never holds what was sent. `WOULD_BLOCK` has a fixed message.
+| | |
+|---|---|
+| `Connection` | a TCP connection: sends and receives bytes |
+| `Listener` | waits for TCP connections on a port |
+| `UdpSocket` | sends and receives datagrams |
+| `PollSet` | watches many sockets from one thread |
+
+```fly
+import fly.net
+import fly.net.Connection
+import fly.os.io
+
+void main() {
+    Connection c = new Connection("example.org", 80, 5000)
+    c.sendStr("HEAD / HTTP/1.1\r\nHost: example.org\r\nConnection: close\r\n\r\n")
+    io.printLn(c.recvAll())
+    delete c
+}
+```
+
+**An operation that does not succeed fails with a `NetError`**, the same constant
+on Windows, Linux and macOS. The end of the data is not a failure: a receive
+returns `0`, or `""`. The message has the operation, the host or address and the
+port where there is one, and the system's code, `cannot connect to 'example.org'
+port 80 (os error 111)`; it never holds what was sent. `WOULD_BLOCK` has a fixed
+message.
 
 ```fly
 public enum NetError {
     NO_HOST = 1,          // no address for the host name
     REFUSED = 2,          // nobody listens on that port
     ADDRESS_IN_USE = 3,   // the port is taken
-    TIMED_OUT = 4,        // the time given to the operation ran out (setRecvTimeout, setSendTimeout)
+    TIMED_OUT = 4,        // the time given to the operation ran out
     WOULD_BLOCK = 5,      // a non-blocking socket has nothing to give, or no room, right now
     CLOSED = 6,           // the connection is gone: reset, closed by the peer, never made
-    OTHER = 7             // any other reason: the message has the system's code
+    OTHER = 7,            // any other reason: the message has the system's code
+    BAD_ADDRESS = 8,      // parseAddress() of a text that is no address
+    NOT_WATCHED = 9       // a socket that is not in the poll set
 }
 ```
 
-Any function that takes a socket can fail with `NetError.CLOSED` or `OTHER` when
-the socket is not usable; the entries below name the other constants.
+Any operation on a socket can fail with `NetError.CLOSED` or `OTHER`; the entries
+below name the other constants.
+
+### Address
 
 ```fly
-long c = 0
-handle {
-    c = net.connectTo("example.org", 80)
-}
-if error {
-    if error.code == NetError.REFUSED {
-        io.printErrLn("nobody listens there")
-        return
-    }
-    fail error
-}
+public struct Address
 ```
+The address of a machine, IPv4 or IPv6, without a port. It is only data: nothing
+to delete, and it is copied like any struct.
 
-**Addresses are packed host-order ints**: `a<<24 | b<<16 | c<<8 | d`, so
-`127.0.0.1` is `2130706433`. There is no `htons` or `inet_addr` anywhere; the
-network-order conversion happens inside the runtime.
-
-> IPv6 is not supported. Do not call the `fly.runtime` socket externs directly
-> even though the header exports them — their signatures are platform-specific
-> (a socket is an `int` fd on POSIX and a 64-bit `SOCKET` on Windows).
-
-### Addressing
-
-#### `ipv4`
+#### `parseAddress` · `formatAddress`
 ```fly
-public int ipv4(const int a, const int b, const int c, const int d)
+public Address parseAddress(const string s)
+public string formatAddress(const Address a)
 ```
-Packs four octets into an address; octets are masked to 0–255.
+From text and to text. `parseAddress` takes `"192.168.1.7"` and the IPv6 forms of
+RFC 4291: `"2001:db8::1"`, `"::ffff:1.2.3.4"`, `"fe80::1%3"` with the number of
+the interface. Anything else, a host name too, fails with
+`NetError.BAD_ADDRESS`. `formatAddress` writes IPv6 as RFC 5952 asks: lower case,
+no leading zeros, the longest run of zeros as `::`.
 
-#### `loopback` · `anyAddr`
+#### `ipv4` · `loopback` · `anyAddress`
 ```fly
-public int loopback()
-public int anyAddr()
+public Address ipv4(const int a, const int b, const int c, const int d)
+public Address loopback()
+public Address anyAddress()
 ```
-`127.0.0.1` and `0.0.0.0` (the wildcard bind address).
+`ipv4(192, 168, 1, 7)`; `loopback()` is `127.0.0.1`, this machine alone;
+`anyAddress()` is every address of this machine, IPv6 and IPv4 both, for a
+`Listener` or a `UdpSocket`. A server that need not be reached from the network
+listens on `loopback()`.
 
-#### `ipToStr`
+#### `resolve` · `reverseDns`
 ```fly
-public string ipToStr(const int addr)
+public List<Address> resolve(const string host)
+public string reverseDns(const Address a)
 ```
-`"a.b.c.d"` for a packed address. Never empty.
+`resolve` gives every address of a name, at most 32, in the order the system
+prefers them; the caller deletes the list. An address written as text gives
+itself. A name with no address fails with `NetError.NO_HOST`. `reverseDns` gives
+the name registered for an address, `""` when there is none.
 
-#### `parseIp`
-```fly
-public int parseIp(const string s)
-```
-Dotted-quad text → packed address; `0` when `s` is not one. It does not fail:
-`0` is the answer "not an address" (and also `0.0.0.0`; spell the wildcard as
-`anyAddr()`).
-
----
-
-### DNS and peers
-
-#### `resolve`
-```fly
-public int resolve(const string host)
-```
-Host name or dotted-quad → packed IPv4; a literal address is parsed without a
-lookup. Names go through the system resolver (`getaddrinfo`, IPv4 addresses
-only); each lookup gets an answer of its own, so threads may resolve at the same
-time. Fails with `NetError.NO_HOST` when the name is empty or does not resolve
-(up to 0.20.0 it returned `0`).
-
-#### `resolveAll` · `addrCount` · `addrAt` · `addrFree`
-```fly
-public pointer resolveAll(const string host)
-public int addrCount(const pointer h)
-public int addrAt(const pointer h, const int i)
-public void addrFree(const pointer h)
-```
-Every IPv4 address for `host` as an opaque list, released with `addrFree`.
-`resolveAll` fails with `NetError.NO_HOST` when the name is empty or does not
-resolve (up to 0.20.0 it returned `0`). `addrAt` is `0` when `i` is out of
-range. `addrFree` is safe on a null handle.
-
-#### `reverseDns`
-```fly
-public string reverseDns(const int addr)
-```
-The host name registered for a packed address, or `""` when it has none (the
-numeric form is never returned). Addresses go through the system resolver
-(`getnameinfo`); each lookup gets an answer of its own, so threads may look up
-at the same time.
-
-#### `peerAddr` · `peerPort`
-```fly
-public int peerAddr(const long s)
-public int peerPort(const long s)
-```
-The other end of a connected socket. They do not fail: a socket that is not
-connected answers `0` / `-1`.
-
----
-
-### Socket lifecycle
-
-#### `socket`
-```fly
-public long socket()
-```
-A blocking IPv4 TCP socket. Fails with `NetError.OTHER` when the system cannot
-create one (up to 0.20.0 it returned `< 0`).
-
-#### `close`
-```fly
-public void close(const long s)
-```
-Releases a socket. It does not fail; a negative handle is ignored.
-
-#### `shutdownWrite` · `shutdownBoth`
-```fly
-public void shutdownWrite(const long s)
-public void shutdownBoth(const long s)
-```
-Half-close the sending side so the peer sees EOF while this side can still
-read, or stop both directions. They fail with a `NetError` when the system
-refuses (a socket that is not connected, for instance); up to 0.20.0 they
-returned a `bool`.
-
----
-
-### Socket options
-
-Every function of this section returns nothing and fails with a `NetError`
-(usually `OTHER`, with the message `cannot set a socket option (os error N)`)
-when the system refuses the option. Up to 0.20.0 they returned a `bool`.
-
-#### `reuseAddr`
-```fly
-public void reuseAddr(const long s)
-```
-Allows rebinding a port still in `TIME_WAIT`. POSIX only: on Windows it does
-nothing.
-
-#### `setRecvTimeout` · `setSendTimeout`
-```fly
-public void setRecvTimeout(const long s, const int ms)
-public void setSendTimeout(const long s, const int ms)
-```
-Bound how long a blocking receive or send waits; `ms <= 0` waits without a
-limit again. A receive or a send that runs out of time fails with
-`NetError.TIMED_OUT`.
-
-#### `setNonBlocking`
-```fly
-public void setNonBlocking(const long s, const bool on)
-```
-When on, an operation that would block fails with `NetError.WOULD_BLOCK`
-instead.
-
-#### `setNoDelay` · `setKeepAlive` · `setBroadcast`
-```fly
-public void setNoDelay(const long s, const bool on)
-public void setKeepAlive(const long s, const bool on)
-public void setBroadcast(const long s, const bool on)
-```
-`TCP_NODELAY`, `SO_KEEPALIVE`, and `SO_BROADCAST` (required before a datagram
-socket may send to a broadcast address).
-
-#### `setLinger`
-```fly
-public void setLinger(const long s, const bool on, const int sec)
-```
-`SO_LINGER`: with `on`, `close` blocks for up to `sec` seconds while unsent data
-drains.
-
-#### `setRecvBuf` · `setSendBuf`
-```fly
-public void setRecvBuf(const long s, const int bytes)
-public void setSendBuf(const long s, const int bytes)
-```
-Kernel buffer sizes; the OS may round the value.
-
-#### `sockError`
-```fly
-public int sockError(const long s)
-```
-The socket's pending error code, **cleared by reading it**. `0` means none. The
-value is the system's raw code, not a `NetError`. It does not fail: `-1` means
-the socket could not be asked.
-
----
-
-### Server
-
-#### `bind` · `listen` · `accept`
-```fly
-public void bind(const long s, const int addr, const int port)
-public void listen(const long s, const int backlog)
-public long accept(const long s)
-```
-`port` `0` requests an ephemeral port — read it back with `localPort`. `accept`
-blocks and returns the new socket.
-
-- `bind` fails with `NetError.ADDRESS_IN_USE` when the port is taken, and with
-  `OTHER` for another refusal (a port that needs a privilege). The message has
-  the port: `cannot bind port 8080 (os error 98)`.
-- `listen` fails with a `NetError` when the socket cannot listen.
-- `accept` fails with `NetError.TIMED_OUT` when the time of `setRecvTimeout`
-  ran out, with `WOULD_BLOCK` on a non-blocking socket with no pending
-  connection, and with `CLOSED` or `OTHER` otherwise.
-
-Up to 0.20.0 `bind` and `listen` returned a `bool` and `accept` returned `< 0`.
-
-#### `localPort`
-```fly
-public int localPort(const long s)
-```
-The port the socket is actually bound to, in host order. Fails with a
-`NetError` when the socket has none to give (up to 0.20.0 it returned `-1`).
-
-#### `listenOn`
-```fly
-public long listenOn(const int addr, const int port, const int backlog)
-```
-`socket` + `reuseAddr` + `bind` + `listen` in one call. Returns the listening
-socket. It fails as those do, `NetError.ADDRESS_IN_USE` when the port is taken;
-the socket it opened is closed first.
-
----
-
-### Client
-
-#### `connect` · `connectTo`
-```fly
-public void connect(const long s, const int addr, const int port)
-public long connectTo(const string host, const int port)
-```
-`connect` is a blocking connect to `addr:port`. `connectTo` resolves, creates
-the socket and connects, and returns the connected socket; when it fails, the
-socket it opened is closed first.
-
-Both fail with `NetError.REFUSED` when nobody listens on the port, with
-`TIMED_OUT` when the host does not answer in time, and with `OTHER` when the
-host cannot be reached; `connectTo` also fails with `NO_HOST` when the name does
-not resolve. Up to 0.20.0 `connect` returned a `bool` and `connectTo` `< 0`.
-
----
-
-### Transfer
-
-#### `send` · `sendAll` · `sendStr`
-```fly
-public long send(const long s, const pointer buf, const int n)
-public void sendAll(const long s, const pointer buf, const int n)
-public void sendStr(const long s, const string data)
-```
-`send` is **one** attempt and may write fewer bytes than asked; it returns the
-count. `sendAll` loops until everything is out. Sending an empty string
-succeeds without touching the socket.
-
-All three fail with `NetError.CLOSED` when the peer went away, with `TIMED_OUT`
-when the time of `setSendTimeout` ran out, and with `WOULD_BLOCK` on a
-non-blocking socket with no room. Up to 0.20.0 `send` returned `< 0`, and
-`sendAll` and `sendStr` a `bool`.
-
-#### `recv` · `recvExact`
-```fly
-public long recv(const long s, const pointer buf, const int n)
-public long recvExact(const long s, const pointer buf, const int n)
-```
-`recv` is one blocking receive of up to `n` bytes: it returns the count, `0` at
-EOF (the peer shut down cleanly). `recvExact` loops over short reads; a result
-below `n` means EOF arrived first.
-
-Both fail with `NetError.TIMED_OUT` when the time of `setRecvTimeout` ran out,
-with `WOULD_BLOCK` on a non-blocking socket with nothing to read, and with
-`CLOSED` when the connection broke. Up to 0.20.0 `recv` returned `< 0`, and
-`recvExact` a short count.
-
-#### `recvStr` · `recvUpTo` · `recvAll`
-```fly
-public string recvStr(const long s, const int max)
-public string recvUpTo(const long s, const int limit)
-public string recvAll(const long s)
-```
-One receive into a fresh string; read until EOF or `limit` bytes; read until EOF.
-Each returns `""` when the peer sent nothing before the end: that is not a
-failure. An error fails as `recv` does, and what `recvUpTo` or `recvAll` read
-before it is dropped. Up to 0.20.0 an error returned `""` too.
+### Socket
 
 ```fly
-net.setRecvTimeout(c, 2000)
-string reply = ""
-handle {
-    reply = net.recvStr(c, 4096)
-}
-if error {
-    if error.code == NetError.TIMED_OUT {
-        io.printErrLn("no answer in two seconds")
-    } else {
-        fail error
-    }
-}
+public abstract class Socket
 ```
+What a `Connection`, a `Listener` and a `UdpSocket` have in common.
 
----
+| Method | |
+|---|---|
+| `int localPort()` · `Address localAddress()` | this end; the port the system chose when `0` was asked |
+| `void setRecvTimeout(const int ms)` | a receive, or an `accept`, that waits longer fails with `NetError.TIMED_OUT`; `0` waits for ever |
+| `void setSendTimeout(const int ms)` | the same for a send |
+| `void setNonBlocking(const bool on)` | an operation that would wait fails at once with `NetError.WOULD_BLOCK` |
+| `void setNoDelay(const bool on)` | a small write goes at once (`TCP_NODELAY`) |
+| `void setKeepAlive(const bool on)` | the system probes an idle connection |
+| `void setBroadcast(const bool on)` | a `UdpSocket` may send to a broadcast address |
+| `void setLinger(const bool on, const int sec)` | on: `delete` waits up to `sec` seconds for the data not yet sent, and with `0` drops it |
+| `void setRecvBuf(const int bytes)` · `void setSendBuf(const int bytes)` | the size of the system's buffers |
+| `int sockError()` | the pending error, the system's own code; `0` when there is none |
 
-### UDP
+### Connection
 
-#### `socketUdp`
+#### Constructors
 ```fly
-public long socketUdp()
+public Connection(const string host, const int port)
+public Connection(const string host, const int port, const int timeoutMs)
+public Connection(const Address address, const int port)
+public Connection(const Address address, const int port, const int timeoutMs)
 ```
-A blocking IPv4 UDP socket; bind it with `bind`. Fails with `NetError.OTHER`
-when the system cannot create one (up to 0.20.0 it returned `< 0`).
+Connect to a host by its name or address. Every address of the name is tried,
+IPv6 and IPv4 in turn: when one has not answered after 250 ms the next starts
+too, and the first to connect wins (RFC 8305). It fails with `NetError.NO_HOST`
+for an unknown name, and as the first address failed when none answers.
+`timeoutMs` bounds the whole attempt, and then each wait of a receive or a send.
 
-#### `fromNew` · `fromAddr` · `fromPort` · `fromFree`
+#### Sending and receiving
 ```fly
-public pointer fromNew()
-public int fromAddr(const pointer from)
-public int fromPort(const pointer from)
-public void fromFree(const pointer from)
+public void sendStr(const string data)
+public void sendAll(const pointer buf, const int n)
+public long send(const pointer buf, const int n)
+public string recvStr(const int max)
+public string recvAll()
+public string recvUpTo(const int limit)
+public long recvExact(const pointer buf, const int n)
+public long recv(const pointer buf, const int n)
 ```
-The 8-byte scratch that `recvFrom` fills with the sender's address and port.
+- `sendStr` and `sendAll` send everything. `send` makes one attempt and returns
+  how many bytes went.
+- `recvStr` and `recv` make one receive: what has come, up to the size given;
+  `""` and `0` when the peer has closed.
+- `recvAll` receives until the peer closes, at most 64 MiB; `recvUpTo` the same
+  with a limit of yours.
+- `recvExact` receives `n` bytes over as many receives as it takes, and returns
+  how many came: fewer when the peer closed first.
 
-#### `sendTo` · `sendStrTo`
+#### `peerAddress` · `peerPort` · `shutdownWrite` · `shutdownBoth`
 ```fly
-public long sendTo(const long s, const pointer buf, const int n, const int addr, const int port)
-public void sendStrTo(const long s, const string data, const int addr, const int port)
+public Address peerAddress()
+public int peerPort()
+public void shutdownWrite()
+public void shutdownBoth()
 ```
-One datagram to `addr:port`; `sendTo` returns the bytes accepted. An empty
-string sends an empty datagram. Both fail with a `NetError` when the datagram
-cannot be sent; the message has the address and the port. Up to 0.20.0 `sendTo`
-returned `< 0` and `sendStrTo` a `bool`.
+Who is at the other end. `shutdownWrite` says nothing more will be sent, and this
+side can still receive; `shutdownBoth` also ends a receive that waits in another
+thread.
 
-#### `recvFrom` · `recvStrFrom`
+### Listener
+
 ```fly
-public long recvFrom(const long s, const pointer buf, const int n, const pointer from)
-public string recvStrFrom(const long s, const int max, const pointer from)
+public Listener(const Address address, const int port)
+public Listener(const Address address, const int port, const int backlog)
+public Connection accept()
 ```
-One datagram, with the sender written into `from`. A count of `0`, or `""`, is
-an empty datagram. Both fail with `NetError.TIMED_OUT` when the time of
-`setRecvTimeout` ran out, with `WOULD_BLOCK` on a non-blocking socket with
-nothing to read, and with `OTHER` otherwise (up to 0.20.0: `< 0` and `""`).
-
----
-
-### Poll sets
-
-Watch several sockets at once. A poll set is an opaque handle holding entries;
-each entry has an index that stays valid until a removal.
-
-#### `pollRead` · `pollWrite` · `pollErr` · `pollHup`
-```fly
-public int pollRead()    // 1
-public int pollWrite()   // 2
-public int pollErr()     // 4
-public int pollHup()     // 8
-```
-The event bits. `pollErr` and `pollHup` are **always reported** whether or not
-they were requested.
-
-#### `pollNew` · `pollFree` · `pollCount`
-```fly
-public pointer pollNew()
-public void pollFree(const pointer ps)
-public int pollCount(const pointer ps)
-```
-`pollFree` does **not** close the watched sockets — they belong to the caller.
-
-#### `pollAdd` · `pollSet` · `pollRemove`
-```fly
-public int pollAdd(const pointer ps, const long s, const int events)
-public void pollSet(const pointer ps, const int i, const int events)
-public void pollRemove(const pointer ps, const int i)
-```
-`pollAdd` returns the new entry's index. **`pollRemove` moves the last entry
-into the hole**, so indices after a removal are not stable. `pollSet` and
-`pollRemove` fail with `RuntimeError.INDEX` when `i` is not an entry of the set
-(up to 0.20.0 they returned a `bool`).
-
-#### `pollSocketAt` · `pollEventsAt`
-```fly
-public long pollSocketAt(const pointer ps, const int i)
-public int pollEventsAt(const pointer ps, const int i)
-```
-What is registered at entry `i`. They do not fail: an index out of range
-answers `-1` and `0`.
-
-#### `pollWait` · `pollRevents` · `pollIsReady`
-```fly
-public int pollWait(const pointer ps, const int timeoutMs)
-public int pollRevents(const pointer ps, const int i)
-public bool pollIsReady(const pointer ps, const int i, const int mask)
-```
-`pollWait` blocks until at least one socket is ready and returns how many are,
-`0` on timeout; then read each entry's `pollRevents`. A timeout is an answer,
-not a failure. `pollWait` fails with a `NetError` when the system's poll itself
-fails (up to 0.20.0 it returned `-1`).
+Waits for connections on a port of this machine; port `0` asks for a free one,
+which `localPort()` tells. `backlog` connections may wait for `accept`, 128 when
+it is not given. A port that is taken fails with `NetError.ADDRESS_IN_USE`.
+`accept` waits for a connection, which the caller deletes; `setRecvTimeout`
+bounds the wait.
 
 ```fly
 import fly.net
+import fly.net.Connection
+import fly.net.Listener
+import fly.os.io
 
 void main() {
-    long srv = net.listenOn(net.loopback(), 0, 8)   // fails with a NetError, never < 0
-    int port = net.localPort(srv)
+    Listener l = new Listener(net.loopback(), 0)
+    Connection client = new Connection(net.loopback(), l.localPort())
+    client.sendStr("ping")
 
-    long c = net.connectTo("127.0.0.1", port)
-    net.sendStr(c, "ping")
+    Connection c = l.accept()
+    io.printLn(c.recvStr(64))      // ping
 
-    long conn = net.accept(srv)
-    string msg = net.recvStr(conn, 64)      // "ping"
+    delete c
+    delete client
+    delete l
+}
+```
 
-    net.close(conn)
-    net.close(c)
-    net.close(srv)
+### UdpSocket
+
+```fly
+public UdpSocket(const Address address, const int port)
+public void sendTo(const pointer buf, const int n, const Address to, const int port)
+public void sendStrTo(const string data, const Address to, const int port)
+public long, Address, int recvFrom(const pointer buf, const int n)
+public string, Address, int recvStrFrom(const int max)
+```
+`new UdpSocket(net.anyAddress(), 0)` sends anywhere and receives from anywhere. A
+receive gives the datagram, and the address and port it came from.
+
+- A datagram may be lost, and two may come in another order: use
+  `setRecvTimeout`.
+- One longer than the buffer loses its tail: Linux and macOS give the part that
+  fits, Windows fails.
+- An empty datagram is a message like another: `0` bytes are not an end.
+- There is no connection: sending to a port nobody listens on succeeds.
+
+### PollSet
+
+```fly
+public PollSet()
+public void add(const Socket s, const int events)
+public void set(const Socket s, const int events)
+public void remove(const Socket s)
+public int wait(const int timeoutMs)
+public bool isReady(const Socket s, const int events)
+public int count()
+public Socket socketAt(const int i)
+public int happened(const int i)
+```
+Watches many sockets from one thread. The events are `PollSet.READ` and
+`PollSet.WRITE`, together with `|`; `PollSet.ERROR` and `PollSet.HANGUP` are told
+without being asked. With `0` a socket stays in the set and is not watched.
+
+- `wait` returns to how many sockets something happened, `0` when the time ran
+  out; `0` does not wait, a negative time waits for ever.
+- `isReady` asks about one socket; `socketAt` and `happened` go through a large
+  set once.
+- The sockets stay yours: take one out of the set before deleting it. `set`,
+  `remove` and `isReady` of a socket that is not there fail with
+  `NetError.NOT_WATCHED`.
+- A closed peer is `READ` on Linux and macOS, and the receive gives `0`; on
+  Windows it is `HANGUP` alone. Wait for `READ`, and try the receive when `READ`,
+  `HANGUP` or `ERROR` happened.
+
+```fly
+import fly.net
+import fly.net.PollSet
+import fly.net.UdpSocket
+import fly.os.io
+
+void main() {
+    UdpSocket a = new UdpSocket(net.loopback(), 0)
+    UdpSocket b = new UdpSocket(net.loopback(), 0)
+    PollSet set = new PollSet()
+    set.add(a, PollSet.READ)
+    set.add(b, PollSet.READ)
+
+    a.sendStrTo("hi", net.loopback(), b.localPort())
+    set.wait(1000)
+    if set.isReady(b, PollSet.READ) {
+        string text = ""
+        text, _, _ = b.recvStrFrom(100)
+        io.printLn(text)           // hi
+    }
+    delete set
+    delete a
+    delete b
 }
 ```
 
@@ -4316,504 +4137,312 @@ void main() {
 
 ## fly.net.tls
 
-TLS over a `fly.net` socket.
+TLS over a connection of `fly.net`.
 
 ```fly
 import fly.net.tls
 ```
 
-**Availability is a runtime fact, not a compile-time one** — ask
-`tlsAvailable()` before relying on any of this. A real backend is linked only
-when the program was built with [`--tls`](@/docs/Fly-CLI.md); without it the
-link picks up a no-op stub, so a program that never asked for TLS still links on
-a machine with no libssl, and `tlsAvailable()` tells the truth instead of
-failing mysteriously at handshake time.
-
-| Platform | Backend with `--tls` |
-|---|---|
-| Linux | OpenSSL (1.1.0 or later) |
-| Windows | Schannel |
-| macOS | none — `tlsAvailable()` is `false` |
-
-A connection is an opaque `pointer`. The functions that make one fail when they
-cannot (from 0.21.0; up to 0.20.0 they returned `0`).
-
-The error enum of the module is `TlsError`. What goes wrong below TLS, in the
-resolution or the connection, fails with a `NetError`.
+| Platform | Backend | |
+|---|---|---|
+| Windows | Schannel | always there, from 0.21.0 (fly-lang/fly#482); TLS 1.3 on Windows 11 and Server 2022 |
+| Linux | OpenSSL 3 | in a program built with [`--tls`](@/docs/Fly-CLI.md) |
+| macOS | OpenSSL 3 | in a program built with `--tls` |
 
 ```fly
 public enum TlsError {
-    NOT_AVAILABLE = 1,     // no TLS backend is linked into this program
-    BAD_CERTIFICATE = 2,   // the server's certificate was refused: not trusted, expired, another name
-    HANDSHAKE = 3,         // the two sides did not agree on a session
-    OTHER = 4              // a read or a write on the session failed
+    NOT_AVAILABLE = 1,    // no TLS backend is linked into this program
+    BAD_CERTIFICATE = 2,  // the server's certificate was refused: not trusted, expired, another name
+    HANDSHAKE = 3,        // the two sides did not agree on a session
+    OTHER = 4             // a read or a write on the session failed
 }
 ```
 
-A block the backend cannot allocate for itself (Schannel's buffers, the
-connection handle) stops the program with `fatal error: out of memory` and exit
-code 134, like every allocation (Language Reference §6.6,
-[Out of memory](@/docs/Fly-Language-Reference.md#out-of-memory);
-fly-lang/fly#363). Memory OpenSSL fails to get for itself during the handshake
-is a failed connection: `TlsError.HANDSHAKE`.
-
-**Verification is on by default** and is a per-connection parameter — there is
-no global switch. Turning it off accepts *any* certificate and defeats the point
-of TLS; it exists only for a host with a self-signed certificate you already
-trust by other means.
-
-#### `tlsAvailable`
+#### `available`
 ```fly
-public bool tlsAvailable()
+public bool available()
 ```
-`true` when a real backend is linked into this program.
+Is there a TLS backend in this program? Without one every `TlsConnection` fails
+with `TlsError.NOT_AVAILABLE`.
 
-#### `tlsConnect` · `tlsConnectOpts`
+#### `TlsConnection`
 ```fly
-public pointer tlsConnect(const string host, const int port)
-public pointer tlsConnectOpts(const string host, const int port, const bool verify, const int timeoutMs)
+public class TlsConnection : Connection
+
+public TlsConnection(const string host, const int port)
+public TlsConnection(const string host, const int port, const bool verify, const int timeoutMs)
+public TlsConnection(const Connection plain, const string host)
+public TlsConnection(const Connection plain, const string host, const bool verify)
 ```
-Resolve, connect and handshake in one call. `tlsConnect` is `tlsConnectOpts`
-with verification **on** and no timeout; a `timeoutMs` above `0` bounds every
-later read.
+A `Connection` whose bytes are encrypted: code that takes a `Connection` works
+with both, and `delete` ends the session and closes the connection.
 
-Both fail, having closed the socket they opened:
-
-- with `TlsError.NOT_AVAILABLE` when no backend is linked into the program;
-- with a `NetError` when the connection cannot be made (`NO_HOST`, `REFUSED`,
-  `TIMED_OUT`…, as `net.connectTo`);
-- with `TlsError.BAD_CERTIFICATE` when the server's certificate is refused;
-- with `TlsError.HANDSHAKE` when the session cannot be made for another reason.
+- The certificate must be valid and carry the name `host`. `verify = false`
+  accepts **any** certificate: only for a host whose own certificate you already
+  trust by other means.
+- It fails with a `NetError` when the connection cannot be made, and with a
+  `TlsError` when the session cannot.
+- The last two constructors start a session on a connection already made, for a
+  protocol that begins in the clear. The connection moves into the
+  `TlsConnection`; `delete` the old object as usual.
+- A `TlsConnection` in a `PollSet` may hold bytes already decrypted that the
+  system knows nothing of: receive until `WOULD_BLOCK` before waiting again.
 
 ```fly
-pointer c = 0
-handle {
-    c = tls.tlsConnect("example.org", 443)
-}
-if error {
-    if error.code == TlsError.BAD_CERTIFICATE {
-        io.printErrLn("the certificate of example.org is not trusted")
-        return
-    }
-    fail error
+import fly.net.Connection
+import fly.net.tls.TlsConnection
+import fly.os.io
+
+void main() {
+    Connection c = new TlsConnection("example.org", 443)
+    c.sendStr("HEAD / HTTP/1.1\r\nHost: example.org\r\nConnection: close\r\n\r\n")
+    io.printLn(c.recvAll())
+    delete c
 }
 ```
-
-A comparison of `error.code` with an enum constant matches the enum and the
-number: `TlsError.BAD_CERTIFICATE` and `NetError.REFUSED` are both `2`, and are
-never taken for one another.
-
-#### `tlsWrap`
-```fly
-public pointer tlsWrap(const long sock, const string sniHost, const bool verify)
-```
-Puts an already-connected socket into a TLS session. `sniHost` is sent as the
-SNI server name and, when `verify`, checked against the certificate. The socket
-becomes **owned** by the connection. Fails with `TlsError.NOT_AVAILABLE` when no
-backend is linked, with `BAD_CERTIFICATE` when the certificate is refused, and
-with `HANDSHAKE` for any other reason; the socket is then still the caller's.
-
-#### `tlsSocket`
-```fly
-public long tlsSocket(const pointer c)
-```
-The underlying socket, for use in a poll set; `-1` for a null handle. Reading or
-writing it directly would bypass the encryption.
-
-#### `tlsSend` · `tlsSendStr`
-```fly
-public long tlsSend(const pointer c, const pointer buf, const int n)
-public void tlsSendStr(const pointer c, const string data)
-```
-One write. Unlike a raw socket this is all of `n` — the record layer does not
-do short writes. An empty string succeeds without touching the connection. Both
-fail with `TlsError.OTHER` when the write fails or `c` is a null handle (up to
-0.20.0 `tlsSend` returned `< 0` and `tlsSendStr` a `bool`).
-
-#### `tlsRecv` · `tlsRecvStr` · `tlsRecvAll`
-```fly
-public long tlsRecv(const pointer c, const pointer buf, const int n)
-public string tlsRecvStr(const pointer c, const int max)
-public string tlsRecvAll(const pointer c)
-```
-One blocking read (`0` at a clean end of session), one read into a fresh string
-(`""` at the end of the session), or everything until the session ends. The end
-of the session is not a failure. An error or a timeout fails with
-`TlsError.OTHER`, and what `tlsRecvAll` read before it is dropped (up to 0.20.0:
-`< 0` and `""`).
-
-`tlsLastError` is removed from 0.21.0: the failure says what went wrong.
-
-#### `tlsClose` · `tlsFree`
-```fly
-public void tlsClose(const pointer c)
-public void tlsFree(const pointer c)
-```
-`tlsClose` sends `close_notify`, releases the session **and closes the socket**.
-`tlsFree` releases the session and leaves the socket open. Both are safe on a
-null handle — and after either, the handle is dead.
 
 ---
 
 ## fly.net.http
 
-HTTP/1.1 over `fly.net`: parse a request, build a response, and a small
-blocking client.
+An HTTP/1.1 client and server.
 
 ```fly
 import fly.net.http
 ```
 
-There are **no Request/Response objects**: every accessor takes the raw message
-and re-scans it. That keeps the whole parse/serialize surface pure string-in,
-string-out — testable without a socket.
+```fly
+import fly.net.http
+import fly.net.http.Response
+import fly.os.io
 
-> HTTP lines end in CRLF (`"\r\n"`), not a bare LF. The functions here write the
-> terminators for you, so build message text with them rather than by hand.
+void main() {
+    Response r = http.get("https://example.org/")
+    io.printLn("{r.status}, {http.header(r, "Content-Type")}")
+    io.printLn(r.body)
+}
+```
 
-The error enum of the module is `HttpError`. A status such as 404 is a
-response, not a failure: read it with `respStatus` or `getStatus`. What goes
-wrong below HTTP fails with a `NetError` or a `TlsError`.
+From 0.21.0 (fly-lang/fly#482, fly-lang/fly#483) requests and responses are
+structs, only data with nothing to delete. Up to 0.20.0 they were strings to
+build and to take apart: see [From 0.20 to 0.21](#from-0-20-to-0-21).
+
+**A status is not a failure**: a 404 is a `Response` whose `status` is 404. A
+request fails when it gets no valid response: with a `NetError`, a `TlsError`, or
+an `HttpError`.
 
 ```fly
 public enum HttpError {
-    BAD_URL = 1,              // a URL without a host, or with a port that is not a number
+    BAD_URL = 1,              // no host, not http or https, a wrong port, a user in it
     BAD_RESPONSE = 2,         // no response, or one that is not HTTP: cut short, no status line
-    TOO_MANY_REDIRECTS = 3,   // more redirects than getFollow was allowed to follow
-    NO_HEADER = 4,            // header, respHeader or contentLength of a header the message does not have
-    NO_PARAMETER = 5          // queryParam of a parameter the request does not have
+    TOO_MANY_REDIRECTS = 3,   // more redirects than maxRedirects
+    NO_HEADER = 4,            // header() of a header the message does not have
+    NO_PARAMETER = 5,         // queryParam() of a parameter the request does not have
+    TOO_LARGE = 6,            // more headers, or a longer body, than the limit
+    BAD_HEADER = 7,           // a method or a header that cannot be sent: a line break in it, no name
+    UNSAFE_REDIRECT = 8       // a redirect from https to http
 }
 ```
 
-### Parsing a request
+`https` needs a TLS backend: always there on Windows, with
+[`--tls`](@/docs/Fly-CLI.md) on Linux and macOS. Without one an `https` URL fails
+with `TlsError.NOT_AVAILABLE`, and nothing is sent in the clear instead.
 
-#### `method` · `target` · `version` · `path` · `query`
-```fly
-public string method(const string raw)
-public string target(const string raw)
-public string version(const string raw)
-public string path(const string raw)
-public string query(const string raw)
-```
-Request-line fields. They do not fail: each is `""` when the request line
-cannot be read, and `query` is `""` when the target has none. `target` includes
-the query, `path` is the part before `?`.
-
-#### `header` · `findHeader` · `contentLength`
-```fly
-public string header(const string raw, const string name)
-public bool, string findHeader(const string raw, const string name)
-public int contentLength(const string raw)
-```
-Case-insensitive header lookup, value trimmed of surrounding spaces. They work
-on a response too.
-
-- `header` returns the value. It fails with `HttpError.NO_HEADER` when the
-  message does not have the header (up to 0.20.0 it returned `""`).
-- `findHeader` (from 0.21.0) says whether the message has the header, and its
-  value; `false` and `""` when it has not. It never fails. A header with an
-  empty value is `true` and `""`.
-- `contentLength` returns the value of `Content-Length`. It fails with
-  `HttpError.NO_HEADER` when the header is absent, and with `BAD_RESPONSE` when
-  the value is not a number or is beyond an `int` (up to 0.20.0 it returned `-1`).
+### Request and Response
 
 ```fly
-bool found = false
-string kind = ""
-found, kind = http.findHeader(raw, "Content-Type")
-if found == false {
-    kind = "application/octet-stream"
+public struct Request {
+    string method = "GET"
+    string url                    // the whole URL; in a Server what followed the method, "/pkg?x=1"
+    string path                   // the two parts of `url` around the '?', filled in a Server
+    string query
+    string headers                // one "Name: value" a line
+    string body
+    int timeoutMs = 30000         // the longest wait to connect, and for each receive and send
+    int maxBody = 67108864        // the longest body of the response; download() has no limit
+    int maxRedirects = 10         // redirects followed; 0 gives back the redirect itself
+}
+
+public struct Response {
+    int status = 200
+    string headers                // one "Name: value" a line
+    string body
+    string url                    // the URL that answered, after the redirects
 }
 ```
 
-#### `headerEnd` · `body` · `isComplete`
+#### `header` · `findHeader` · `setHeader`
 ```fly
-public int headerEnd(const string raw)
-public string body(const string raw)
-public bool isComplete(const string raw)
+public string header(const Request q, const string name)
+public string header(const Response r, const string name)
+public bool, string findHeader(const Request q, const string name)
+public bool, string findHeader(const Response r, const string name)
+public void setHeader(const Request q, const string name, const string value)
+public void setHeader(const Response r, const string name, const string value)
 ```
-Index of the first byte after the `CRLFCRLF`, the body, and whether the whole
-message has arrived — `isComplete` is the receive loop's stop condition. They
-answer for a message that is still arriving, so they do not fail: `headerEnd`
-is `-1` and `body` is `""` while the header block is incomplete.
-
-#### `isChunked` · `dechunk` · `bodyDecoded`
-```fly
-public bool isChunked(const string raw)
-public string dechunk(const string body)
-public string bodyDecoded(const string raw)
-```
-Chunked transfer coding. `bodyDecoded` is the one to reach for: it returns the
-body with the transfer coding already removed. `dechunk` does not fail: it
-returns `""` for a body that is malformed or incomplete, so pair it with
-`isComplete`.
+The case of a name does not matter. `header` fails with `HttpError.NO_HEADER`
+when the header is not there, `findHeader` tells. `setHeader` replaces the value
+it had; a line break in a name or a value fails with `HttpError.BAD_HEADER`: it
+would add another header. `Content-Length`, `Connection` and `Transfer-Encoding`
+are written by the client and the server, whatever the message says.
 
 #### `queryParam` · `findQueryParam`
 ```fly
-public string queryParam(const string raw, const string key)
-public bool, string findQueryParam(const string raw, const string key)
+public string queryParam(const Request q, const string key)
+public bool, string findQueryParam(const Request q, const string key)
 ```
-The value of `key` in the query string, as it is written: there is no
-percent-decoding.
+A parameter of the query, as it was sent: `codec.percentDecode` decodes it.
+`queryParam` fails with `HttpError.NO_PARAMETER` when it is not there.
 
-- `queryParam` fails with `HttpError.NO_PARAMETER` when the request does not
-  have the parameter (up to 0.20.0 it returned `""`).
-- `findQueryParam` (from 0.21.0) says whether the query string has `key`, and
-  its value; `false` and `""` when it has not. It never fails.
-
+#### `reply` · `statusText` · `basicAuth`
 ```fly
-bool found = false
-string page = ""
-found, page = http.findQueryParam(raw, "page")
-int n = 1
-if found {
-    n = str.toInt(page)       // fails with a StrError when it is not a number
-}
-```
-
----
-
-### Building a response
-
-#### `statusText`
-```fly
+public Response reply(const int status, const string contentType, const string body)
 public string statusText(const int status)
-```
-The reason phrase for a status code; `"Unknown"` for anything unrecognised.
-
-#### `response` · `responseWith` · `responseConn`
-```fly
-public string response(const int status, const string contentType, const string bodyStr)
-public string responseWith(const int status, const string contentType, const string extraHeaders, const string bodyStr)
-public string responseConn(const int status, const string contentType, const string extraHeaders, const bool keepAlive, const string bodyStr)
-```
-A complete HTTP/1.1 response. The first two send `Connection: close`;
-`responseConn` chooses the disposition.
-
-#### `joinHeaders`
-```fly
-public string joinHeaders(const string a, const string b)
-```
-Combines two header lines into one `extraHeaders` argument.
-
----
-
-### Building a request
-
-#### `buildRequest` · `buildRequestConn`
-```fly
-public string buildRequest(const string method, const string targetPath, const string host, const string extraHeaders, const string bodyStr)
-public string buildRequestConn(const string method, const string targetPath, const string host, const string extraHeaders, const string bodyStr, const bool keepAlive)
-```
-A complete request; `buildRequest` sends `Connection: close`, i.e. one exchange
-per connection.
-
-#### `basicAuth`
-```fly
 public string basicAuth(const string user, const string password)
 ```
-The value for an `Authorization` header: `"Basic "` followed by the base64 of
-`user:password`.
+`reply(404, "text/plain", "not here")` makes a response. `statusText(404)` is
+`"Not Found"`, `"Unknown"` for a status it does not know. `basicAuth` is the
+value of an `Authorization` header: it hides nothing, use it over `https` only.
 
----
+### Asking
 
-### Reading a response
-
-#### `respStatus` · `respHeader` · `findRespHeader` · `respBody`
+#### `get` · `send`
 ```fly
-public int respStatus(const string raw)
-public string respHeader(const string raw, const string name)
-public bool, string findRespHeader(const string raw, const string name)
-public string respBody(const string raw)
+public Response get(const string url)
+public Response send(const Request q)
 ```
-Status code, case-insensitive header lookup, and body.
+`get` is `send` of a request with only the URL.
 
-- `respStatus` fails with `HttpError.BAD_RESPONSE` when `raw` is not an HTTP
-  response: no status line, or a status that is not a number of an `int` (up to
-  0.20.0 it returned `-1`).
-- `respHeader` fails with `HttpError.NO_HEADER` when the response does not have
-  the header (up to 0.20.0 it returned `""`).
-- `findRespHeader` (from 0.21.0) says whether the response has the header, and
-  its value; `false` and `""` when it has not. It never fails.
-- `respBody` does not fail: it is `""` while the header block is incomplete.
+```fly
+Request q = {method = "POST", url = "https://example.org/new", body = "\{\"a\":1\}", timeoutMs = 5000}
+http.setHeader(q, "Content-Type", "application/json")
+Response r = http.send(q)
+```
 
----
+**Redirects** are followed, at most `maxRedirects`; one more fails with
+`HttpError.TOO_MANY_REDIRECTS`.
+- After 303, and after 301 and 302 of a `POST`, the next request is a `GET` with
+  no body; 307 and 308 repeat the request as it was.
+- `Authorization` and `Cookie` are not sent to another host, scheme or port.
+- From `https` to `http` it fails with `HttpError.UNSAFE_REDIRECT`.
 
-### URLs and redirects
+#### `download`
+```fly
+public Response download(const string url, const string file)
+public Response download(const Request q, const string file)
+```
+Writes the body to `file` as it comes, however long it is. Only a 2xx response is
+written: for any other the file is left alone and the body is in the response. The
+bytes go to `<file>.part`, which takes the place of `file` when the whole body is
+there: a download that fails leaves the old file.
 
-#### `urlScheme` · `urlHost` · `urlPort` · `urlPath`
+#### `Client`
+```fly
+public class Client
+
+public Client()
+public Response send(const Request q)
+```
+Keeps its connections open, one for each server, and uses them again: several
+requests to one server cost one connection, and one TLS session. `delete` closes
+them. One thread at a time uses a `Client`.
+
+#### `Multipart`
+```fly
+public class Multipart
+
+public Multipart()
+public void addField(const string name, const string value)
+public void addFile(const string name, const string filename, const string contentType, const string content)
+public string contentType()
+public string finish()
+```
+The body of a form with files. The boundary between the parts is random.
+
+```fly
+Multipart m = new Multipart()
+m.addField("name", "fly")
+m.addFile("pkg", "fly.tgz", "application/gzip", fs.readBytes("fly.tgz"))
+Request q = {method = "POST", url = "https://example.org/upload", body = m.finish()}
+http.setHeader(q, "Content-Type", m.contentType())
+delete m
+Response r = http.send(q)
+```
+
+### URLs
+
+#### `urlScheme` · `urlHost` · `urlPort` · `urlPath` · `resolveUrl`
 ```fly
 public string urlScheme(const string url)
 public string urlHost(const string url)
 public int urlPort(const string url)
 public string urlPath(const string url)
+public string resolveUrl(const string base, const string location)
 ```
-`urlPort` is the explicit port, else 80 for `http` and 443 for `https` (80 when
-there is no scheme). It fails with `HttpError.BAD_URL` when the port is present
-but is not a number, or is beyond an `int` (up to 0.20.0 it returned `-1`). The
-others do not fail: `urlScheme` is `""` when the URL has no scheme, `urlHost` is
-`""` for a malformed URL, and `urlPath` is `"/"` when the URL has none.
+- `urlPort` is 443 for `https` and 80 for the rest when the URL names none; a
+  port that is not a number up to 65535 fails with `HttpError.BAD_URL`.
+- `urlHost` gives an IPv6 address without its brackets.
+- `urlPath` is the path and the query, `/` when there is none. The part after `#`
+  is never sent.
+- `resolveUrl` gives the URL a link of the page `base` stands for:
+  `resolveUrl("http://a.b/dir/page", "../x")` is `http://a.b/x`. `""` when
+  `location` is empty or `base` has no host.
 
-#### `isRedirect` · `resolveUrl` · `redirectTarget`
-```fly
-public bool isRedirect(const int status)
-public string resolveUrl(const string baseUrl, const string location)
-public string redirectTarget(const string resp, const string baseUrl)
-```
-`isRedirect` is a 3xx carrying a `Location` worth following (304 is not).
-`resolveUrl` makes an absolute URL from a `Location` value and the URL it came
-from; `""` when `location` is empty or the base URL has no host.
-`redirectTarget` is the absolute URL a 3xx response points at, or `""` when the
-response is not a redirect or has no `Location`. They do not fail.
-
----
-
-### Multipart bodies
-
-#### `mpNew` · `mpContentType` · `mpAddField` · `mpAddFile` · `mpFinish` · `mpFree`
-```fly
-public pointer mpNew(const string boundary)
-public string mpContentType(const pointer h)
-public void mpAddField(const pointer h, const string name, const string value)
-public void mpAddFile(const pointer h, const string name, const string filename, const string contentType, const string content)
-public string mpFinish(const pointer h)
-public void mpFree(const pointer h)
-```
-A `multipart/form-data` builder. `boundary` must not occur in any part's
-content. `mpContentType` gives the value for the request's `Content-Type`
-header; `mpFinish` appends the closing delimiter and returns the body.
-
----
-
-### Client
-
-#### `exchange`
-```fly
-public string exchange(const string host, const int port, const string rawRequest)
-```
-Connect, send one request, read the whole response, close. Fails with a
-`NetError` when the connection cannot be made or breaks (`NO_HOST`, `REFUSED`,
-`TIMED_OUT`, `CLOSED`…), and with `HttpError.BAD_RESPONSE` when the server
-answers nothing (up to 0.20.0 it returned `""`).
-
-#### `get` · `getFollow` · `getStatus`
-```fly
-public string get(const string url)
-public string getFollow(const string url, const int maxHops)
-public int getStatus(const string url)
-```
-GET a URL and return the **body** with the transfer coding removed, optionally
-following up to `maxHops` redirects; or just the status code.
-
-**A status is not a failure.** `get` and `getFollow` return `""` when the
-(final) status is not 2xx: read the status with `getStatus`. `get` does not
-follow a 3xx.
-
-**No valid response is a failure** (from 0.21.0; up to 0.20.0 it was `""`, or
-`-1` for `getStatus`). All three fail:
-
-- with a `NetError` when the connection cannot be made or breaks;
-- with `HttpError.BAD_RESPONSE` when what comes back is not HTTP, or the
-  connection closes before the end of the response;
-- with `HttpError.BAD_URL` when the URL has no host, or its port is not a number;
-- with `TlsError.NOT_AVAILABLE` for an `https` URL in a program with no HTTPS
-  backend, and with another `TlsError` when the session cannot be made.
-
-`getFollow` also fails with `HttpError.TOO_MANY_REDIRECTS` when it has followed
-`maxHops` redirects and the response is one more (this is what stops a redirect
-loop), with `BAD_RESPONSE` for a redirect that names no target, and with
-`BAD_URL` for an `https` URL, given or reached by a redirect: it follows plain
-`http` only.
+### Server
 
 ```fly
-string body = ""
-handle {
-    body = http.get("http://example.com/v1/pkg")
-}
-if error {
-    io.printErrLn("no answer: {error.message}")
-    return
-}
-if str.isEmpty(body) {
-    int status = http.getStatus("http://example.com/v1/pkg")   // 404, 500…
-}
+public class Server
+
+public int maxHeaders = 65536       // the longest head of a request, 431 past it
+public int maxBody = 10485760       // the longest body of a request, 413 past it
+public int timeoutMs = 30000        // the time to send a request, 408 past it, and to take the response
+
+public Server(const (Response)(const Request) answer)
+public Server(const (Response)(const Request) answer, const int threads)
+public void run(const Address address, const int port)
+public void listen(const Address address, const int port)
+public void run()
+public int port()
+public void stop()
 ```
 
-#### `download` · `postFile`
-```fly
-public bool download(const string url, const string destPath)
-public bool postFile(const string url, const string filePath, const string token)
-```
-GET a URL into a file (written in binary mode), and POST a file's contents as
-`application/octet-stream` with an optional bearer token. A chunked response is
-decoded before it is written, so the file holds the body and nothing else.
-
-The result is about the status alone: `true` when it is 2xx (and, for
-`download`, the file is written), `false` for any other status; `destPath` is
-then left untouched. A request that gets no valid response fails as `get` does;
-a file that cannot be read (`postFile`) or written (`download`) fails with an
-`FsError`. Up to 0.20.0 `false` covered all of these.
-
----
-
-### Keep-alive connections
-
-#### `connOpen` · `connExchange` · `connIsClosing` · `connClose`
-```fly
-public long connOpen(const string host, const int port, const int timeoutMs)
-public string connExchange(const long s, const string rawRequest)
-public bool connIsClosing(const string resp)
-public void connClose(const long s)
-```
-A connection intended for several exchanges. Check `connIsClosing` on each
-response: it is `true` when the server will not accept another request.
-
-- `connOpen` returns the socket. It fails with a `NetError` when the connection
-  cannot be made (up to 0.20.0 it returned `-1`). A `timeoutMs` above `0` bounds
-  every later read.
-- `connExchange` sends one request and reads exactly one response. It fails
-  with a `NetError` when the send fails or the receive runs out of time
-  (`NetError.TIMED_OUT`), and with `HttpError.BAD_RESPONSE` when the peer closes
-  before the end of the response (up to 0.20.0 it returned `""`).
-
----
-
-### HTTPS
-
-#### `httpsAvailable` · `httpsSupported`
-```fly
-public bool httpsAvailable()
-public bool httpsSupported()
-```
-`httpsAvailable` is the whole-client backend (WinHTTP on Windows);
-`httpsSupported` is `true` when an `https` URL can be served **at all**, by
-either that or `fly.net.tls`.
-
-#### `getSecure` · `getSecureStatus` · `downloadSecure` · `postFileSecure`
-```fly
-public string getSecure(const string url)
-public int getSecureStatus(const string url)
-public bool downloadSecure(const string url, const string destPath)
-public bool postFileSecure(const string url, const string filePath, const string token)
-```
-The `https` counterparts. The plain `get`/`getStatus`/`download`/`postFile`
-above dispatch to these automatically for an `https` URL. They return and fail
-as those do: `getSecure` is `""` for a status that is not 2xx, `downloadSecure`
-and `postFileSecure` are `false` for one, and a request that gets no response
-fails (up to 0.20.0: `""`, `-1` and `false`).
-
-When no backend is available an `https` URL **fails** with
-`TlsError.NOT_AVAILABLE` rather than silently downgrading to plaintext, and
-nothing falls back to an external tool.
+A server is a function from a request to a response.
 
 ```fly
+import fly.net
 import fly.net.http
+import fly.net.http.Request
+import fly.net.http.Response
+import fly.net.http.Server
 
 void main() {
-    string body = http.get("http://example.com/v1/pkg")       // fails when there is no response
-    int code = http.getStatus("http://example.com/v1/pkg")   // 200
+    Server s = new Server((const Request q) {
+        if q.path == "/hello" {
+            return http.reply(200, "text/plain", "hello")
+        }
+        return http.reply(404, "text/plain", "not here")
+    })
+    s.run(net.loopback(), 8080)
+    delete s
 }
 ```
+
+- **One loop talks to all the clients**: one that sends nothing, or takes its
+  response slowly, holds nobody.
+- The function runs on the same thread, one request at a time: what it uses needs
+  no `Mutex`. With `threads` it runs on that many, and what it shares is yours to
+  protect. A function that takes long holds the others unless there are threads.
+- **A function that fails** gives a 500 that says nothing of the reason, which
+  goes to [`fly.log`](#fly-log), and the server goes on.
+- Connections are kept open between requests; `Expect: 100-continue`, chunked
+  requests and `HEAD` are handled. A request that is not well formed gets a 400.
+- `run(address, port)` is `listen` and `run()`. After `listen` the port is taken:
+  a client may connect, and waits for `run()`. Port `0` asks for a free one, which
+  `port()` tells. `listen` fails with a `NetError` when it cannot.
+- `stop`, from another thread or from the function, ends `run()`: no new request
+  is taken, and those being answered are finished first. The server can then run
+  again.
+- There is no `https` on this side: put a proxy such as nginx or Caddy in front.
 
 ---
 
@@ -5194,7 +4823,7 @@ The library raises two of these itself (from 0.21.0): `INDEX` for an index out o
 
 Every error enum of the library (from 0.21.0), with the number of each constant and when it is raised. A module fails with the constants of its own enum; where it calls another module, the failure of that module goes on unchanged (`fly.net.http` lets a `NetError` through, `fly.json` a `StrError`).
 
-An index out of range in a container or a string is `RuntimeError.INDEX`, as in an array: `List.get`, `str.substring`, `str.charAt`, `JsonValue.at`, `net.pollSet`. The same constant is raised for an empty range or a negative count (`math.randInt`, `crypto.randomLong`, `crypto.randomBytes`).
+An index out of range in a container or a string is `RuntimeError.INDEX`, as in an array: `List.get`, `str.substring`, `str.charAt`, `JsonValue.at`. The same constant is raised for an empty range or a negative count (`math.randInt`, `crypto.randomLong`, `crypto.randomBytes`).
 
 Import an enum by name to compare `error.code` with its constants:
 
@@ -5342,6 +4971,8 @@ The failures of `fly.net` (`import fly.net.NetError`).
 | `WOULD_BLOCK` | `5` | a non-blocking socket has nothing to give, or no room, right now |
 | `CLOSED` | `6` | the connection is gone: reset, closed by the peer, never made |
 | `OTHER` | `7` | any other reason: the message has the system's code |
+| `BAD_ADDRESS` | `8` | `parseAddress` of a text that is no address |
+| `NOT_WATCHED` | `9` | a socket that is not in the poll set |
 
 ### `TlsError`
 
@@ -5372,11 +5003,14 @@ The failures of `fly.net.http` (`import fly.net.http.HttpError`).
 
 | Constant | Number | Raised when |
 |---|---|---|
-| `BAD_URL` | `1` | a URL without a host, or with a port that is not a number |
+| `BAD_URL` | `1` | a URL without a host, not `http` or `https`, with a wrong port, or with a user in it |
 | `BAD_RESPONSE` | `2` | no response, or one that is not HTTP: cut short, no status line |
-| `TOO_MANY_REDIRECTS` | `3` | more redirects than `getFollow` was allowed to follow |
-| `NO_HEADER` | `4` | `header`, `respHeader` or `contentLength` of a header the message does not have |
+| `TOO_MANY_REDIRECTS` | `3` | more redirects than `maxRedirects` |
+| `NO_HEADER` | `4` | `header` of a header the message does not have |
 | `NO_PARAMETER` | `5` | `queryParam` of a parameter the request does not have |
+| `TOO_LARGE` | `6` | more headers, or a longer body, than the limit |
+| `BAD_HEADER` | `7` | a method or a header that cannot be sent: a line break in it, no name |
+| `UNSAFE_REDIRECT` | `8` | a redirect from `https` to `http` |
 
 ### `SyncError`
 
@@ -5527,31 +5161,46 @@ Where a signature changed (a parameter removed, a `bool` result that became noth
 
 ### `fly.net`
 
+Sockets are objects, addresses are `Address` (fly-lang/fly#481). Each function became a constructor or a method, and `delete` closes.
+
 | 0.20.0 | 0.21.0 |
 |---|---|
-| `long s = net.socket()`, `socketUdp`, `accept`, `listenOn`, `connectTo`, `localPort`: `< 0` on failure | fail with a `NetError` |
-| `net.resolve(h)`, `resolveAll(h)`: `0` for an unknown host | **`*`** fail with `NetError.NO_HOST` |
-| `bool ok = net.bind(...)`, `listen`, `connect`, `sendAll`, `sendStr`, `sendStrTo`, `shutdownWrite`, `shutdownBoth`, `reuseAddr`, `set*` | return nothing, fail with a `NetError` |
-| `send`, `sendTo`, `recv`, `recvFrom` `< 0`; `recvStr`, `recvUpTo`, `recvAll`, `recvStrFrom` `""` on an error | **`*`** fail with a `NetError` (`TIMED_OUT`, `WOULD_BLOCK`, `CLOSED`...); the end of the data is still `0` / `""` |
-| `bool ok = net.pollSet(ps, i, ev)`, `pollRemove(ps, i)`; `pollWait` `-1` | return nothing, fail with `RuntimeError.INDEX`; `pollWait` fails with a `NetError` |
+| `long c = net.connectTo(h, p)`, `< 0` on failure | `Connection c = new Connection(h, p)`, fails with a `NetError` |
+| `long l = net.listenOn(ip, p, n)`; `net.accept(l)` | `Listener l = new Listener(address, p, n)`; `Connection c = l.accept()` |
+| `long u = net.socketUdp()`, `bind` | `UdpSocket u = new UdpSocket(address, p)` |
+| `net.close(s)` | `delete s` |
+| `net.sendStr(s, x)`, `recvStr(s, n)`, `recvAll(s)`, `setRecvTimeout(s, ms)`, `localPort(s)` and the rest | the methods `s.sendStr(x)`, `s.recvStr(n)`…; on an error they fail with a `NetError` (`TIMED_OUT`, `WOULD_BLOCK`, `CLOSED`…), the end of the data is still `0` / `""` |
+| `int ip = net.resolve(h)`, `resolveAll(h)`: `0` for an unknown host | `List<Address> all = net.resolve(h)`, fails with `NetError.NO_HOST` |
+| `net.parseIp(s)` (`0`), `net.formatIp(ip)` | `net.parseAddress(s)`, fails with `NetError.BAD_ADDRESS`; `net.formatAddress(a)` |
+| `pointer ps = net.pollNew()`, `pollAdd`, `pollSet`, `pollWait`, `pollFree` | `PollSet ps = new PollSet()`, `ps.add(socket, events)`, `ps.set`, `ps.wait`, `delete ps` |
 
 ### `fly.net.tls`
 
 | 0.20.0 | 0.21.0 |
 |---|---|
-| `pointer c = tls.tlsConnect(h, p)` (`tlsConnectOpts`, `tlsWrap`): `0` on failure | fail with a `TlsError` (or a `NetError`) |
-| `tlsSend`, `tlsRecv` `< 0`, `tlsRecvStr`, `tlsRecvAll` `""` on an error, `bool tlsSendStr` | **`*`** fail with `TlsError.OTHER`; `tlsSendStr` returns nothing |
-| `tls.tlsLastError(c)` | removed |
+| `tls.tlsAvailable()` | `tls.available()`; always `true` on Windows |
+| `pointer c = tls.tlsConnect(h, p)` (`tlsConnectOpts`): `0` on failure | `TlsConnection c = new TlsConnection(h, p)`, fails with a `TlsError` or a `NetError` |
+| `tls.tlsWrap(sock, h, verify)` | `new TlsConnection(connection, h, verify)` |
+| `tlsSend`, `tlsRecvStr`, `tlsRecvAll`…, `tlsClose` | the methods of `Connection`, `delete` |
+| `tls.tlsLastError(c)` | removed: the failure says why |
 
 ### `fly.net.http`
 
+Requests and responses are structs (fly-lang/fly#482), the server is a class (fly-lang/fly#483).
+
 | 0.20.0 | 0.21.0 |
 |---|---|
-| `http.header(raw, n)`, `respHeader(raw, n)` `""` when missing | **`*`** fail with `HttpError.NO_HEADER`; `found, v = http.findHeader(raw, n)`, `findRespHeader` |
-| `http.queryParam(raw, k)` `""` when missing | **`*`** fails with `HttpError.NO_PARAMETER`; `found, v = http.findQueryParam(raw, k)` |
-| `contentLength(raw)`, `urlPort(url)`, `respStatus(raw)`: `-1` | **`*`** fail with `NO_HEADER` / `BAD_RESPONSE`, `BAD_URL`, `BAD_RESPONSE` |
-| `exchange`, `connExchange`, `get`, `getFollow`, `getSecure` `""`, `getStatus`, `getSecureStatus`, `connOpen` `-1` when there is no response | **`*`** fail (`NetError`, `TlsError`, `HttpError.BAD_RESPONSE`, `BAD_URL`, `TOO_MANY_REDIRECTS`); a status that is not 2xx is still `""` for `get` |
-| `download`, `postFile` (and `*Secure`) `false` when there is no response | **`*`** fail; `false` now means only "the status was not 2xx" |
+| `string body = http.get(url)`, `""` for any other status or no response | `Response r = http.get(url)`: `r.status`, `r.body`; fails when there is no response |
+| `http.getStatus(url)`, `getFollow(url, n)`, `getSecure…` | `http.get(url).status`; `maxRedirects` of the `Request`; `get` takes `https` too |
+| `http.request(…)`, `exchange(…)`, `postFile(url, file, token)` | a `Request` and `http.send(q)` |
+| `bool ok = http.download(url, file)` | `Response r = http.download(url, file)` |
+| `connOpen`, `connExchange`, `connClose` | `Client` |
+| `http.method(raw)`, `path(raw)`, `query(raw)`, `body(raw)`, `respStatus(raw)`, `respBody(raw)` | the fields of `Request` and `Response` |
+| `http.header(raw, n)`, `respHeader(raw, n)` `""` when missing | `http.header(message, n)`, fails with `HttpError.NO_HEADER`; `found, v = http.findHeader(message, n)` |
+| `http.queryParam(raw, k)` `""` when missing | `http.queryParam(request, k)`, fails with `HttpError.NO_PARAMETER`; `findQueryParam` |
+| `http.response(…)`, `responseConn(…)`, an accept loop | `http.reply(…)` and `Server` |
+| `http.httpsSupported()`, `httpsAvailable()` | `tls.available()` |
+| the `multipart*` functions | `Multipart` |
 
 ### `fly.sync`
 

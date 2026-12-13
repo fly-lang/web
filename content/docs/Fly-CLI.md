@@ -253,7 +253,7 @@ shipped artifact.
 | `--link-lib <name>` | link a native library (`-lname`) |
 | `--keep-object` | keep the object of a linked build (`<output>.o`) next to the output instead of deleting it |
 | `--rpath <dir>` | a run-time library search path of the executable, repeatable; `$ORIGIN` is the executable's directory (`@loader_path` on macOS), and is searched without asking when a dynamic library is linked. Windows has none: a DLL is found next to the executable |
-| `--tls` | link the **real** TLS backend (OpenSSL on Linux, Schannel on Windows) instead of the no-op stub |
+| `--tls` | `https` and `fly.net.tls` on Linux and macOS, with OpenSSL. Windows has them always, with its own Schannel (from 0.21.0; up to 0.20.0 it needed `--tls` too) |
 
 ### Dynamic libraries
 
@@ -321,8 +321,9 @@ write 'out/missing/app.o'`.
 
 `--tls` is opt-in for a reason: linking the real backend makes the program
 depend on the platform's TLS library, so a build without it still links on a
-machine that has none. Without the flag,
-[`fly.net.tls.tlsAvailable()`](@/docs/Fly-API.md) returns `false` and every
+machine that has none. On Windows the library is part of the system, and from
+0.21.0 it is always linked. Elsewhere, without the flag,
+[`fly.net.tls.available()`](@/docs/Fly-API.md) returns `false` and every
 connect attempt fails cleanly instead of pretending otherwise.
 
 On Linux the encryption and the signatures of [`fly.crypto`](@/docs/Fly-API.md) (from 0.21.0) come from

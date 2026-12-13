@@ -579,7 +579,7 @@ From 0.21.0 the library reports failure in one way (fly-lang/fly#211; see the
 | Case | What happens |
 |---|---|
 | An operation that does not succeed | it **fails**, with a constant of its module's error enum and a message: `FsError.NOT_FOUND`, `NetError.REFUSED`, `JsonError.BAD_NUMBER`… |
-| A question "is it there?" | a `find` form answers `bool, V` and never fails: `str.find`, `Map.find`, `Tree.find`, `JsonValue.find`, `env.find`, `http.findHeader`, `http.findRespHeader`, `http.findQueryParam` |
+| A question "is it there?" | a `find` form answers `bool, V` and never fails: `str.find`, `Map.find`, `Tree.find`, `JsonValue.find`, `env.find`, `http.findHeader`, `http.findQueryParam` |
 | An index out of range, in a string or a container | `RuntimeError.INDEX` (2989), as in an array |
 | The end of the data | not a failure: a read returns `0` bytes or `""`, a line read returns `bool, string` |
 | `print*`, `fly.log` | never fail |
@@ -608,10 +608,8 @@ Consequences worth keeping in mind:
   Up to 0.20.0 they returned `0`, `""` or `null`. Use `size()`, `isEmpty()`,
   `has()` or `find()` when the element may be missing.
 - A few functions still answer with a value that means "none", because the
-  answer is not a failure: `net.parseIp` (`0`), `net.peerPort` (`-1`),
-  `net.pollAdd` (`-1` for a null set), `proc.waitAny` (`-1` with nothing to wait
-  for), `hash.sha256File` (`""` for a missing file), `http.dechunk` (`""` for a
-  malformed body), and the host descriptions of `fly.os.env` (`""`).
+  answer is not a failure: `proc.waitAny` (`-1` with nothing to wait
+  for), `hash.sha256File` (`""` for a missing file), and the host descriptions of `fly.os.env` (`""`).
 - `fly.data.Tree` is an AVL tree from 0.16.0: O(log n) whatever order the keys
   arrive in. Up to 0.15.x it did not balance itself, and keys inserted in sorted
   order made every operation linear.
@@ -630,11 +628,16 @@ Consequences worth keeping in mind:
   bytes; `equalsConstantTime` compares secrets in a time that does not depend on
   their content. `fly.hash` has SHA-256, SHA-512 and HMAC over both. Up to 0.16.0
   the library had no CSPRNG, no SHA-512, no HMAC and no constant-time comparison.
-- `fly.net` addresses are IPv4 only.
+- `fly.net` takes IPv6 and IPv4 from 0.21.0, and tries the addresses of a name in
+  turn. Up to 0.20.0 it had IPv4 only.
+- `fly.net.http` bounds what a peer can do: a client waits 30 s and keeps at most
+  64 MiB of a body, a server 30 s, 64 KB of headers and 10 MiB of a body. The
+  limits are fields. Neither sends a header with a line break in it, and a client
+  sends `Authorization` and `Cookie` to no other server than the one asked.
 - `fly.sync` threads are detached; there is no `join`. Containers are not
   thread-safe.
 - `fly.net.tls` verifies certificates and host names **by default**; only
-  `tlsConnectOpts` / `tlsWrap` with `verify = false` turn that off.
+  a `TlsConnection` made with `verify = false` turns that off.
 - `fly.targz` rejects absolute paths and `..` components when extracting.
 - `fly.targz` stops at 256 MiB of decompressed output with `TarGzError.TOO_LARGE`
   (`inflateMax`, `gunzipMax`, `extractTarGzMax` take another limit). Up to 0.15.x

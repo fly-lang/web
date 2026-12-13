@@ -408,8 +408,7 @@ These are properties of the bootstrap today, tracked in the
 
 - **Platforms.** CI builds Linux x86_64, Windows x64 and, from 0.14.9, macOS
   arm64 (Apple Silicon), each through stage 3. Linux aarch64 (ARM 64-bit Linux)
-  is a later platform. On
-  macOS TLS has no backend yet (`tlsAvailable()` is `false`).
+  is a later platform.
 - **Debug information without class fields.** From 0.14.8 the self-host emits
   DWARF with `--debug-symbols`: functions, files, source lines, parameters and
   locals, enough for breakpoints, backtraces, stepping and `frame variable`. The

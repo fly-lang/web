@@ -7,23 +7,39 @@ weight = 4
 
 The Fly standard library is organised in namespaces. Import a namespace with `import`, then call its functions through the namespace's last segment (`import fly.str` → `str.len(...)`). `const` parameters are read-only inputs; the return value is assigned directly at the call site.
 
-This reference documents the library shipped with Fly **0.16.0**. Every public function of `std/lib` is listed with the signature it has in the source.
+This reference documents the library shipped with Fly **0.21.0**. Every public function of `std/lib` is listed with the signature it has in the source.
 
 ## Conventions and guarantees
 
 **Calling style.** Import the namespace and use the short prefix. Classes, structs and enums are imported by name (`import fly.data.List`). A fully qualified call such as `fly.str.len(...)` is not the convention.
 
-**Reporting failure.** The library does not yet report failure in one uniform way. Each function documents its own, and it is one of these:
+**Reporting failure.** From 0.21.0 the whole library reports failure in one way:
 
-| Convention | Meaning | Modules |
-|---|---|---|
-| Sentinel result | a value that cannot be a success: `fd < 0`, `0`, `""`, an empty buffer, a null handle | `fly.os.fs`, `fly.os.io`, `fly.os.env`, `fly.net`, `fly.net.tls` |
-| `bool` result | `true` on success | socket options, HTTP downloads, archive extraction |
-| `int errOut` parameter | set to `0` on success, otherwise a documented code | `fly.codec`, `fly.json`, `fly.targz` |
-| Zero value | a missing element reads as `0` / `""` / `null` | `fly.data` |
-| `fail` | the language's own error model | `fly.assert`, `fly.os.path.rel` |
+- An operation that does not succeed **fails**, with a constant of its module's error enum and a message: `fail FsError.NOT_FOUND, "cannot open 'conf' (os error 2)"`. There is no `errOut` parameter, no result that means "it did not work" (`-1`, `""`, `0`, a null handle) and no `bool` result that means "it worked".
+- A question "is it there?" has a `find` form that answers `bool, V`: `found, at = str.find(s, ":")`, `found, v = m.find(key)`, `set, v = env.find("HOME")`. The `get` form of the same question fails when the answer is no.
+- The end of the data is not a failure. A read returns `0` bytes or `""` at the end; a line read returns `bool, string`, and the `bool` is `false` at the end.
+- `print*` and `fly.log` never fail.
 
-A function never aborts the process on an ordinary failure; always test the result before using it.
+Each module has one error enum, with written numbers; they are listed in [Error codes](#error-codes). An index out of range, in a string or a container, is `RuntimeError.INDEX`, as in an array. After a `handle`, `error.code` compared with a constant tells which failure it was. The comparison matches the enum and the number, so the `1` of one module is never taken for the `1` of another (see [Handle Statement](@/docs/Fly-Language-Reference.md#9-7-4-handle-statement)):
+
+```fly
+handle {
+    text = fs.readStr("conf")
+}
+if error {
+    if error.code == FsError.NOT_FOUND {
+        text = "defaults"
+    } else {
+        fail error
+    }
+}
+```
+
+The message says what went wrong. Files, network and processes name the operation, the path or the host and port, and the system's own code: `cannot write 'out/report.txt' (os error 3)`. Conversions and containers use a fixed text, without the value: `not a number`.
+
+A failure that nobody handles ends the program with its code, its enum constant, its message and its trace.
+
+Code written for 0.20.0 is brought over with the table in [From 0.20 to 0.21](#from-0-20-to-0-21).
 
 **Ownership.** A returned `string` is yours and is released automatically. A returned struct is a value. A returned class instance, or an opaque `pointer` handle, must be released with the matching `free`/`close` function named in its section.
 
@@ -43,6 +59,17 @@ String utilities. Transform functions return a heap-allocated string — the cal
 
 ```fly
 import fly.str
+```
+
+The error enum of the module is `StrError`: the conversions from text fail with
+`NOT_A_NUMBER` or `OUT_OF_RANGE`. An index out of range fails with
+`RuntimeError.INDEX`, as in an array (see [Error codes](#error-codes)).
+
+```fly
+public enum StrError {
+    NOT_A_NUMBER = 1,   // the text does not spell a number
+    OUT_OF_RANGE = 2    // the number, or the length of the result, does not fit its type
+}
 ```
 
 ### Conversion
@@ -130,19 +157,27 @@ public bool endsWith(const string src, const string suffix)
 ```
 Returns `true` if `src` ends with `suffix`.
 
-#### `indexOf`
+#### `find`
 ```fly
-public int indexOf(const string src, const string sub)
+public bool, int find(const string src, const string sub)
 ```
-Returns the index of the first occurrence of `sub` in `src`, or `-1` if not found.
+Says whether `sub` is in `src`, and the byte index of its first occurrence. When
+`sub` is not there the answer is `false` and the index is `0`. The empty string is
+found at `0`. It never fails. (From 0.21.0; it replaces `indexOf`, which returned `-1`.)
 
-#### `lastIndexOf`
 ```fly
-public int lastIndexOf(const string src, const string sub)
+bool found = false
+int at = 0
+found, at = str.find("key=value", "=")   // true, 3
+found, at = str.find("key", "=")         // false, 0
 ```
-Returns the index of the last occurrence of `sub` in `src`, or `-1` if not found.
-An empty `sub` is found at the end: `lastIndexOf(s, "")` is `len(s)`, as
-`indexOf(s, "")` is `0` (before 0.16.0 it was `-1`).
+
+#### `findLast`
+```fly
+public bool, int findLast(const string src, const string sub)
+```
+As `find`, for the last occurrence of `sub`. The empty string is found at the
+end: the index is `len(src)`. (From 0.21.0; it replaces `lastIndexOf`.)
 
 #### `count`
 ```fly
@@ -172,8 +207,8 @@ void main() {
 public byte byteAt(const string s, const int i)
 ```
 The `i`-th byte of `s`. The public way to read string bytes without calling `fly.llvm` directly.
-An index outside `0 <= i < len(s)` fails with code 2989, like an array index (0.16; before, it
-read outside the string).
+An index outside `0 <= i < len(s)` fails with `RuntimeError.INDEX` (code 2989), like an array
+index (0.16; before, it read outside the string).
 
 ```fly
 byte b = str.byteAt("abc", 1)   // b = 98 ('b')
@@ -197,7 +232,7 @@ mem.free(buf, n)
 ### Characters
 
 Fly has no character type: a character is a **string of one character**. A
-string is a sequence of bytes (`len`, `byteAt`, `substring`, `indexOf` count
+string is a sequence of bytes (`len`, `byteAt`, `substring`, `find` count
 bytes); its text is UTF-8, and these functions count **characters** — Unicode
 code points, 1 to 4 bytes each — from 0.15.0. A byte that does not start a valid
 UTF-8 sequence (a stray continuation byte, an overlong form, a surrogate, a value
@@ -205,9 +240,9 @@ past `10FFFF`, a truncated sequence) is one character of one byte, read as U+FFF
 
 ```fly
 public int          charCount(const string s)             // number of characters
-public string       charAt(const string s, const int i)   // character i as a string ("" past the end)
+public string       charAt(const string s, const int i)   // character i as a string
 public List<string> chars(const string s)                 // every character, in order
-public int          charCode(const string s, const int i) // code point of character i (-1 past the end)
+public int          charCode(const string s, const int i) // code point of character i
 public string       fromCharCode(const int cp)            // the character with that code point
 public bool         isUtf8(const string s)                // every byte part of a valid sequence?
 public string       reverse(const string s)               // characters in reverse order
@@ -215,7 +250,9 @@ public string       padLeft(const string s, const int width, const string fill)
 public string       padRight(const string s, const int width, const string fill)
 ```
 
-`charAt` and `charCode` scan the string from the start (UTF-8 has no fixed
+`charAt` and `charCode` fail with `RuntimeError.INDEX` when `s` has no character
+`i` (`i < 0` or `i >= charCount(s)`); up to 0.20.0 they returned `""` and `-1`.
+They scan the string from the start (UTF-8 has no fixed
 width): to visit every character, iterate over `chars(s)`. `padLeft` and
 `padRight` count characters: `str.padLeft("7", 3, "0")` is `"007"`; a fill of
 several characters is repeated and cut to the width; an empty fill changes
@@ -225,10 +262,8 @@ interpolated value is shorter and makes no temporary string: `"{n:08}"`,
 
 ```fly
 List<string> cs = str.chars("caf\u{E9}")   // "c", "a", "f", "é"
-int i = 0
-while i < (int)cs.size() {
-    string c = cs.get(i)
-    i = i + 1
+for string c in cs {
+    print(c)
 }
 ```
 
@@ -238,7 +273,7 @@ while i < (int)cs.size() {
 public List<string> split(const string s, const string sep)
 public string       join(const List<string> parts, const string sep)
 public int          compare(const string a, const string b)
-public int          indexOfFrom(const string src, const string sub, const int from)
+public bool, int    findFrom(const string src, const string sub, const int from)
 public string       replaceFirst(const string src, const string from, const string to)
 ```
 
@@ -247,41 +282,48 @@ public string       replaceFirst(const string src, const string from, const stri
 - `join` puts `sep` between each two parts.
 - `compare` returns `-1`, `0` or `1`, byte by byte — for UTF-8 text, the order of
   the code points; a prefix sorts first.
-- `indexOfFrom` is `indexOf` starting at byte `from`.
+- `findFrom` is `find` for the first occurrence at or after byte `from`; a
+  negative `from` counts as `0`. An empty `sub` is found at `from`, when that is
+  inside the string or at its end. (From 0.21.0; it replaces `indexOfFrom`.)
 - `replaceFirst` replaces only the first occurrence (`replace` replaces all).
 
 ### Parsing
 
 ```fly
-public long toLong(const string s, int errOut)
-public int  toInt(const string s, int errOut)
+public long toLong(const string s)
+public int  toInt(const string s)
 ```
 
 The decimal integer `s` spells: an optional sign, then digits, nothing else (no
-blanks). `errOut`: `0` ok, `1` not a number, `2` out of the range of the type;
-on an error the result is `0`.
+blanks). Fails with `StrError.NOT_A_NUMBER` when `s` is anything else, and with
+`StrError.OUT_OF_RANGE` when the number is beyond the range of the type. (Up to
+0.20.0 these took an `int errOut` parameter.)
 
 ```fly
-int e = 0
-int port = str.toInt("8080", e)       // 8080, e = 0
-int bad = str.toInt("80a", e)         // 0, e = 1
+int port = str.toInt("8080")          // 8080
+handle {
+    port = str.toInt("80a")
+}
+if error {
+    port = 80                         // error.code == StrError.NOT_A_NUMBER
+}
 ```
 
 ```fly
-public double toDouble(const string s, int errOut)
+public double toDouble(const string s)
 ```
 
 The decimal number `s` spells: an optional sign, digits with an optional
 fraction (`1.5`, `.5`, `5.`) and an optional exponent (`1e-3`, `2E+8`), nothing
 else (no blanks, no `inf` or `nan`). The result is the nearest `double`,
-correctly rounded. `errOut`: `0` ok, `1` not a number, `2` beyond the range of a
-`double` (about `1.8e308`); on an error the result is `0.0`. A value nearer to
-zero than the smallest `double` reads as `0.0`.
+correctly rounded. Fails with `StrError.NOT_A_NUMBER` when `s` is anything else,
+and with `StrError.OUT_OF_RANGE` when the number is beyond the range of a
+`double` (about `1.8e308`). A value nearer to zero than the smallest `double`
+reads as `0.0`.
 
 ```fly
-int e = 0
-double d = str.toDouble("2.5e-1", e)  // 0.25, e = 0
-d = str.toDouble("1e999", e)          // 0.0, e = 2
+double d = str.toDouble("2.5e-1")     // 0.25
+d = str.toDouble("1e999")             // fails with StrError.OUT_OF_RANGE
 ```
 
 ---
@@ -324,7 +366,14 @@ Returns a copy of `src` with trailing whitespace removed.
 ```fly
 public string substring(const string src, const int start, const int end)
 ```
-Returns the substring of `src` from index `start` (inclusive) to `end` (exclusive).
+Returns the bytes of `src` from index `start` (inclusive) to `end` (exclusive).
+Fails with `RuntimeError.INDEX` when the range is not inside the string:
+`start < 0`, `end > len(src)` or `start > end`. (Up to 0.20.0 the range was cut
+to the string.)
+
+```fly
+string s = str.substring("hello", 1, 3)   // "el"
+```
 
 #### `replace`
 ```fly
@@ -336,7 +385,8 @@ Returns a copy of `src` with all occurrences of `from` replaced by `to`.
 ```fly
 public string repeat(const string src, const int count)
 ```
-Returns `src` repeated `count` times.
+Returns `src` repeated `count` times; `""` when `count` is `0` or less. Fails
+with `StrError.OUT_OF_RANGE` when the result is too long for a string.
 
 #### `concat`
 ```fly
@@ -591,9 +641,10 @@ Returns a uniformly distributed `double` in `[0, 1)`.
 
 #### `randInt`
 ```fly
-public long randInt(fly_rng rng, const long a, const long b)
+public long randInt(const fly_rng rng, const long a, const long b)
 ```
-Returns an integer in `[a, b]`; `a` when `a > b`. Any range works, up to every `long`
+Returns an integer in `[a, b]`, both included. Fails with `RuntimeError.INDEX` when the range
+is empty (`a > b`); up to 0.20.0 it returned `a`. Any range works, up to every `long`
 (`randInt(rng, LONG_MIN, LONG_MAX)`): from 0.16 the span is counted in `ulong`, where it used to
 overflow.
 
@@ -755,7 +806,18 @@ Process environment, command-line arguments, working directory, and process cont
 import fly.os.env
 ```
 
+The error enum of the module is `EnvError`. The functions that only describe the
+host (`hostname`, `arch`, `kernel`, `kernelVersion`, `exePath`) do not fail: they
+return an empty string when the system gives no answer.
+
 ### Types
+
+```fly
+public enum EnvError {
+    NOT_SET = 1,   // get of a variable that is not set
+    OTHER = 2      // the system refused: the message has its code
+}
+```
 
 ```fly
 public struct StringArray {
@@ -773,19 +835,38 @@ A heap-allocated array of Fly strings returned by functions that produce variabl
 ```fly
 public string get(const string key)
 ```
-Returns the value of environment variable `key`, or an empty string if not set.
+Returns the value of environment variable `key`. Fails with `EnvError.NOT_SET`
+when the variable is not set (up to 0.20.0 it returned an empty string). Use
+`find` when the variable may be missing.
+
+#### `find`
+```fly
+public bool, string find(const string key)
+```
+Says whether environment variable `key` is set, and its value; `false` and `""`
+when it is not. It never fails. (From 0.21.0.)
+
+```fly
+bool set = false
+string home = ""
+set, home = env.find("HOME")
+if set == false {
+    home = "/tmp"
+}
+```
 
 #### `set`
 ```fly
 public void set(const string key, const string value)
 ```
-Sets `key` to `value`, overwriting any existing value.
+Sets `key` to `value`, overwriting any existing value. Fails with
+`EnvError.OTHER` when the system refuses (an empty name, for instance).
 
 #### `del`
 ```fly
 public void del(const string key)
 ```
-Removes `key` from the environment. No-op if not present. Named `del` from 0.15.0
+Removes `key` from the environment. No-op if not present: it does not fail. Named `del` from 0.15.0
 (it was `delete`, a keyword from 0.15.0).
 
 #### `all`
@@ -796,7 +877,7 @@ Returns all environment variables as `"KEY=VALUE"` strings.
 
 #### `stringArrayFree`
 ```fly
-public void stringArrayFree(StringArray a)
+public void stringArrayFree(const StringArray a)
 ```
 Releases every string of `a` and the slot array itself, then empties it, so a second call is harmless. Use it on what `all`, `argsGet`, `path.glob`, `path.comp` and `io.readLines` return.
 
@@ -820,13 +901,16 @@ Replaces `$VAR` and `${VAR}` references in `s` with their values. Unknown variab
 ```fly
 public string cwdGet()
 ```
-Returns the current working directory path.
+Returns the current working directory path. Fails with `EnvError.OTHER` when the
+system cannot give it (the directory was removed, for instance).
 
 #### `cwdSet`
 ```fly
 public void cwdSet(const string path)
 ```
-Changes the current working directory to `path`.
+Changes the current working directory to `path`. Fails with `EnvError.OTHER`
+when the system refuses: `path` does not exist, is not a directory, or cannot
+be entered. The message has the path and the system's code.
 
 ---
 
@@ -907,7 +991,42 @@ File system operations.
 import fly.os.fs
 ```
 
+The error enum of the module is `FsError`, the same on every system: a missing
+file is `NOT_FOUND` on Windows, Linux and macOS. An operation that cannot do its
+work fails with the constant for the system's reason, and a message that names
+the operation, the path and the system's own code:
+`cannot write 'out/report.txt' (os error 3)`. Each entry below names the
+constants a caller usually tells apart; any operation on a path can also fail
+with `ACCESS_DENIED`, with `NOT_A_DIRECTORY` when a part of the path is a file,
+and with `OTHER`. The questions `exists`, `isFile` and `isDir` answer a `bool`
+and never fail.
+
+```fly
+handle {
+    fs.dirCreate("out", 493)
+}
+if error {
+    if error.code != FsError.ALREADY_EXISTS {
+        fail error
+    }
+}
+```
+
 ### Types
+
+```fly
+public enum FsError {
+    NOT_FOUND = 1,         // no file or directory with that name, or one of its directories is missing
+    ACCESS_DENIED = 2,     // the system does not allow it: permissions, a read-only file, a file in use
+    ALREADY_EXISTS = 3,    // the name is already taken
+    NOT_A_DIRECTORY = 4,   // a file where a directory is needed
+    IS_A_DIRECTORY = 5,    // a directory where a file is needed
+    NOT_EMPTY = 6,         // a directory that still has entries
+    DISK_FULL = 7,         // no room left on the device
+    OTHER = 8              // any other reason: the message has the system's code
+}
+```
+`fly.os.io` fails with the same enum.
 
 ```fly
 public struct File {
@@ -955,31 +1074,45 @@ A heap-allocated array of `DirEntry` values.
 ```fly
 public File open(const string path)
 ```
-Opens `path` for reading (`O_RDONLY`). Check `.fd >= 0` on the returned `File` for success.
+Opens `path` for reading (`O_RDONLY`). Fails with `FsError.NOT_FOUND` when there
+is no such file, with `ACCESS_DENIED` when the system does not allow it. The
+returned `File` is always open: up to 0.20.0 the caller tested `.fd < 0`.
+
+```fly
+File f = fs.open("data.bin")
+// … read from f.fd …
+fs.close(f)
+```
 
 #### `create`
 ```fly
 public File create(const string path)
 ```
 Creates or truncates `path` for writing (`O_WRONLY|O_CREAT|O_TRUNC`, mode 0644).
+Fails with `FsError.NOT_FOUND` when a directory of the path is missing, with
+`ACCESS_DENIED` when the file cannot be written, with `IS_A_DIRECTORY` when
+`path` is a directory.
 
 #### `openOpts`
 ```fly
 public File openOpts(const string path, const int flags, const int perm)
 ```
 Opens `path` with explicit `flags` and permission bits (follow `open(2)` conventions).
+Fails with an `FsError` as `open` and `create` do; with `ALREADY_EXISTS` when
+the flags ask for a new file and the name is taken.
 
 #### `close`
 ```fly
-public void close(File f)
+public void close(const File f)
 ```
-Closes the file descriptor of `f`.
+Closes the file descriptor of `f`. It does not fail.
 
 #### `sync`
 ```fly
-public void sync(File f)
+public void sync(const File f)
 ```
-Calls `fsync` on `f`, flushing OS buffers to persistent storage.
+Calls `fsync` on `f`, flushing OS buffers to persistent storage. Fails with
+`FsError.OTHER` when the system cannot flush the file.
 
 ---
 
@@ -989,37 +1122,62 @@ Calls `fsync` on `f`, flushing OS buffers to persistent storage.
 ```fly
 public fly.os.io.Buf read(const string path)
 ```
-Reads the entire file at `path` into a heap-allocated `Buf`. The returned `Buf` has `size == 0` if the file is empty or missing.
+Reads the entire file at `path` into a heap-allocated `Buf`, which the caller
+frees with `io.bufFree`. An empty file gives a `Buf` of size 0. Fails with
+`FsError.NOT_FOUND` when the file is missing (up to 0.20.0 a missing file gave an
+empty `Buf`), with `ACCESS_DENIED` when it cannot be read.
 
 #### `readStr`
 ```fly
 public string readStr(const string path)
 ```
-Reads the entire file at `path` and returns its contents as a string.
+Reads the entire file at `path` and returns its contents as a string; `""` for
+an empty file. Fails with `FsError.NOT_FOUND` when the file is missing (up to
+0.20.0 it returned `""`), with `IS_A_DIRECTORY` when `path` is a directory, with
+`ACCESS_DENIED` when it cannot be read.
+
+```fly
+string text = ""
+handle {
+    text = fs.readStr("conf")
+}
+if error {
+    if error.code == FsError.NOT_FOUND {
+        text = "defaults"
+    } else {
+        fail error
+    }
+}
+```
 
 #### `write`
 ```fly
-public void write(const string path, fly.os.io.Buf data, const int perm)
+public void write(const string path, const fly.os.io.Buf data, const int perm)
 ```
-Writes `data` to `path`, creating or truncating the file.
+Writes `data` to `path`, creating or truncating the file. Every byte is written,
+or the call fails: with `FsError.NOT_FOUND` when a directory of the path is
+missing, with `ACCESS_DENIED` when the file cannot be written, with `DISK_FULL`
+when there is no room left. Up to 0.20.0 a refused or short write was silent.
 
 #### `writeStr`
 ```fly
 public void writeStr(const string path, const string content, const int perm)
 ```
-Writes string `content` to `path`, creating or truncating the file.
+Writes string `content` to `path`, creating or truncating the file. Fails as
+`write` does.
 
 #### `append`
 ```fly
-public void append(const string path, fly.os.io.Buf data, const int perm)
+public void append(const string path, const fly.os.io.Buf data, const int perm)
 ```
-Appends `data` to `path`, creating the file if needed.
+Appends `data` to `path`, creating the file if needed. Fails as `write` does.
 
 #### `appendStr`
 ```fly
 public void appendStr(const string path, const string content, const int perm)
 ```
-Appends string `content` to `path`, creating the file if needed.
+Appends string `content` to `path`, creating the file if needed. Fails as
+`write` does.
 
 ---
 
@@ -1037,14 +1195,15 @@ moves, and are ordinary text I/O on POSIX, where nothing is translated.
 public string readBytes(const string path)
 ```
 Reads the whole file **verbatim** — no newline translation, no early stop at
-`0x1A`. Empty when the file is empty or missing.
+`0x1A`. Empty when the file is empty. Fails with `FsError.NOT_FOUND` when the
+file is missing (up to 0.20.0 it returned `""`).
 
 #### `writeBytes`
 ```fly
 public void writeBytes(const string path, const string content, const int perm)
 ```
 Writes `content` verbatim, with no newline translation. Use this for any
-payload that is not source text.
+payload that is not source text. Fails as `write` does.
 
 ---
 
@@ -1052,13 +1211,15 @@ payload that is not source text.
 
 #### `seekTo`
 ```fly
-public long seekTo(File f, const long offset, const int whence)
+public long seekTo(const File f, const long offset, const int whence)
 ```
 Moves the file offset. `whence`: `0`=`SEEK_SET`, `1`=`SEEK_CUR`, `2`=`SEEK_END`. Returns the new offset.
+Fails with `FsError.OTHER` when the system cannot move in the file (a closed
+descriptor, a pipe, an offset before the start).
 
 #### `seekPos`
 ```fly
-public long seekPos(File f)
+public long seekPos(const File f)
 ```
 Returns the current file offset (`SEEK_CUR` with offset 0).
 
@@ -1071,25 +1232,30 @@ Returns the current file offset (`SEEK_CUR` with offset 0).
 public Stat stat(const string path)
 public Stat lstat(const string path)
 ```
-`stat` follows symlinks; `lstat` reports the symlink itself.
+`stat` follows symlinks; `lstat` reports the symlink itself. Both fail with
+`FsError.NOT_FOUND` when `path` does not exist (up to 0.20.0 they returned a
+`Stat` of zeros). To ask whether a path exists, use `exists`, `isFile` or `isDir`.
 
 #### `size`
 ```fly
 public ulong size(const string path)
 ```
-Returns the byte size of the file. Returns `0` if the file does not exist.
+Returns the byte size of the file. Fails with `FsError.NOT_FOUND` when the file
+does not exist (up to 0.20.0 it returned `0`).
 
 #### `exists`
 ```fly
 public bool exists(const string path)
 ```
-Returns `true` if `path` exists (any file type).
+Returns `true` if `path` exists (any file type). It never fails.
 
 #### `isFile` / `isDir`
 ```fly
 public bool isFile(const string path)
 public bool isDir(const string path)
 ```
+`true` if `path` exists and is a regular file, or a directory (symlinks are
+followed). They never fail: a path that does not exist is `false`.
 
 ---
 
@@ -1100,32 +1266,48 @@ public bool isDir(const string path)
 public void truncate(const string path, const long size)
 ```
 Truncates the file to exactly `size` bytes (extends with null bytes if shorter).
+Fails with `FsError.NOT_FOUND` when the file is missing, with `ACCESS_DENIED`
+when it cannot be written.
 
 #### `chmod`
 ```fly
 public void chmod(const string path, const int mode)
 ```
-Changes the permission bits of `path` (e.g. `0644` = `420`).
+Changes the permission bits of `path` (e.g. `0644` = `420`). Fails with
+`FsError.NOT_FOUND` when `path` does not exist, with `ACCESS_DENIED` when the
+system does not allow the change.
 
 #### `del`
 ```fly
 public void del(const string path)
 ```
-Removes the file or empty directory at `path`. Named `del` from 0.15.0 (it was
-`delete`, a keyword from 0.15.0).
+Removes the file at `path`. Fails with `FsError.NOT_FOUND` when the file is
+missing (up to 0.20.0 that was silent), with `IS_A_DIRECTORY` when `path` is a
+directory (`dirDelete` removes one), with `ACCESS_DENIED` when the system does
+not allow it. Named `del` from 0.15.0 (it was `delete`, a keyword from 0.15.0).
+
+```fly
+if fs.exists("build.lock") {
+    fs.del("build.lock")
+}
+```
 
 #### `copy`
 ```fly
 public void copy(const string src, const string dst)
 ```
-Copies the file at `src` to `dst` (creates or truncates `dst`, mode 0644).
+Copies the file at `src` to `dst` verbatim (creates or truncates `dst`, mode
+0644). Fails with `FsError.NOT_FOUND` when `src` is missing or a directory of
+`dst` is, and as `write` does for `dst`.
 
 #### `move` / `rename`
 ```fly
 public void move(const string src, const string dst)
 public void rename(const string src, const string dst)
 ```
-Renames `src` to `dst` (aliases for `rename(2)`).
+Renames `src` to `dst` (aliases for `rename(2)`). Fail with `FsError.NOT_FOUND`
+when `src` is missing or a directory of `dst` is, with `ACCESS_DENIED` when the
+system does not allow it. The message names `src`.
 
 ---
 
@@ -1135,35 +1317,44 @@ Renames `src` to `dst` (aliases for `rename(2)`).
 ```fly
 public void dirCreate(const string path, const int perm)
 ```
-Creates a single directory. Fails if any parent is missing.
+Creates a single directory. Fails with `FsError.ALREADY_EXISTS` when the
+directory is there already (up to 0.20.0 that was silent), with `NOT_FOUND` when
+a parent is missing. `dirCreateAll` accepts the first and creates the second.
 
 #### `dirCreateAll`
 ```fly
 public void dirCreateAll(const string path, const int perm)
 ```
-Creates `path` and all missing parent directories (`mkdir -p`).
+Creates `path` and all missing parent directories (`mkdir -p`). A directory
+that exists is accepted. Fails with an `FsError` when `path` is not a directory
+at the end: `NOT_A_DIRECTORY` or `ALREADY_EXISTS` when a file has one of the
+names, `ACCESS_DENIED` when a directory cannot be created.
 
 #### `dirDelete`
 ```fly
 public void dirDelete(const string path)
 ```
-Removes an empty directory.
+Removes an empty directory. Fails with `FsError.NOT_EMPTY` when the directory
+still has entries, with `NOT_FOUND` when it is missing.
 
 #### `dirDeleteAll`
 ```fly
 public void dirDeleteAll(const string path)
 ```
-Removes `path` and all its contents recursively (`rm -rf`).
+Removes `path` and all its contents recursively (`rm -rf`). A path that does
+not exist is accepted: there is nothing to remove. Fails with an `FsError`
+(usually `ACCESS_DENIED`) at the first entry that cannot be removed; what was
+removed before it stays removed.
 
 #### `dirRead`
 ```fly
 public DirEntries dirRead(const string path)
 ```
-Returns all entries in the directory at `path`, without `.` and `..`, sorted by name byte by byte (`B.txt` before `a`, `a` before `a.txt`): the same directory comes back in the same order on every operating system. Up to 0.15.x the order was the one the operating system gave, which is not promised and could change from one run to the next.
+Returns all entries in the directory at `path`, without `.` and `..`, sorted by name byte by byte (`B.txt` before `a`, `a` before `a.txt`): the same directory comes back in the same order on every operating system. Up to 0.15.x the order was the one the operating system gave, which is not promised and could change from one run to the next. Fails with `FsError.NOT_FOUND` when `path` is missing (up to 0.20.0 it returned no entry), with `NOT_A_DIRECTORY` when it is a file.
 
 #### `dirEntriesFree`
 ```fly
-public void dirEntriesFree(DirEntries d)
+public void dirEntriesFree(const DirEntries d)
 ```
 Releases every entry name and the entry array of what `dirRead` returned, then empties `d`, so a second call is harmless.
 
@@ -1175,25 +1366,42 @@ Releases every entry name and the entry array of what `dirRead` returned, then e
 ```fly
 public void symlinkCreate(const string target, const string link)
 ```
-Creates a symbolic link `link` pointing to `target`.
+Creates a symbolic link `link` pointing to `target`. Fails with
+`FsError.ALREADY_EXISTS` when the name `link` is taken, with `NOT_FOUND` when a
+directory of `link` is missing, with `ACCESS_DENIED` when the system does not
+allow links.
 
 #### `symlinkRead`
 ```fly
 public string symlinkRead(const string path)
 ```
-Returns the target of the symbolic link at `path`.
+Returns the target of the symbolic link at `path`. Fails with
+`FsError.NOT_FOUND` when `path` does not exist, and with an `FsError` when it is
+not a link.
 
 #### `tempFile`
 ```fly
 public string, File tempFile(const string dir, const string pattern)
 ```
-Creates a temporary file in `dir` using `pattern` as a name template. Returns the path and an open `File`.
+Creates a temporary file in `dir` whose name begins with `pattern`. Returns the
+path and an open `File`. It tries up to 10 000 names. Fails with
+`FsError.ALREADY_EXISTS` when every one is taken, and at once with the system's
+reason when the file cannot be created: `NOT_FOUND` for a missing directory,
+`ACCESS_DENIED` without the permission. (Up to 0.20.0 it returned `""`.)
+
+```fly
+string name = ""
+File f
+name, f = fs.tempFile("/tmp", "report-")
+fs.close(f)
+```
 
 #### `tempDir`
 ```fly
 public string tempDir(const string dir, const string pattern)
 ```
-Creates a temporary directory. Returns its path.
+Creates a temporary directory in `dir` whose name begins with `pattern`.
+Returns its path. Fails as `tempFile` does.
 
 ---
 
@@ -1204,6 +1412,13 @@ Byte-stream I/O interfaces and utilities.
 ```fly
 import fly.os.io
 ```
+
+The module has no enum of its own: it fails with the `FsError` of `fly.os.fs`
+(`import fly.os.fs.FsError`). A read or a write that the system refuses fails,
+usually with `ACCESS_DENIED`, `DISK_FULL` or `OTHER`; the message has the
+operation and the system's code, `cannot read (os error 5)`, and no path, since
+a `Reader` or a `Writer` has none. The end of the data is not a failure: a read
+returns `0`, and a line read returns `false`. The `print*` functions never fail.
 
 ### Types
 
@@ -1222,7 +1437,7 @@ public interface Reader {
     void close()
 }
 ```
-Sequential byte-stream source. `read` fills `buf` with up to `n` bytes and returns the count read; returns `0` at EOF.
+Sequential byte-stream source. `read` fills `buf` with up to `n` bytes and returns the count read; returns `0` at the end of the data. A read that the system refuses fails with an `FsError` (up to 0.20.0 it returned a negative count).
 
 ```fly
 public interface Writer {
@@ -1231,7 +1446,7 @@ public interface Writer {
     void close()
 }
 ```
-Sequential byte-stream sink. `write` sends up to `n` bytes from `buf` and returns the count written.
+Sequential byte-stream sink. `write` sends the `n` bytes of `buf` and returns `n`. A write that the system refuses fails with an `FsError`; a `FileWriter` loops over short writes, and fails with `FsError.DISK_FULL` when a write makes no progress (up to 0.20.0 it returned `-1`).
 
 ```fly
 public class FileReader : Reader { int fd }
@@ -1258,15 +1473,15 @@ Wraps a raw OS file descriptor as a `Writer`.
 
 #### `readerNew`
 ```fly
-public BufReader readerNew(Reader inner, const ulong cap)
+public BufReader readerNew(const Reader inner, const ulong cap)
 ```
-Wraps `inner` in a `BufReader` with a `cap`-byte internal buffer.
+Wraps `inner` in a `BufReader` with a `cap`-byte internal buffer (a `cap` of `0` is 4 KiB).
 
 #### `writerNew`
 ```fly
-public BufWriter writerNew(Writer inner, const ulong cap)
+public BufWriter writerNew(const Writer inner, const ulong cap)
 ```
-Wraps `inner` in a `BufWriter` with a `cap`-byte internal buffer.
+Wraps `inner` in a `BufWriter` with a `cap`-byte internal buffer (a `cap` of `0` is 4 KiB).
 
 ---
 
@@ -1278,61 +1493,71 @@ A `BufReader` / `BufWriter` is driven through the **free functions** below.
 
 #### `bufRead`
 ```fly
-public long bufRead(BufReader r, Buf buf, const ulong n)
+public long bufRead(const BufReader r, Buf buf, const ulong n)
 ```
-Reads up to `n` bytes from `r` into `buf`. Returns the number of bytes read, `0` at end of input.
+Reads up to `n` bytes from `r` into `buf`. Returns the number of bytes read, `0` at end of input. Fails with an `FsError` when the inner reader fails.
 
 #### `bufReadLine`
 ```fly
-public string bufReadLine(BufReader r)
+public bool, string bufReadLine(const BufReader r)
 ```
-Reads one line and returns it **without** the trailing LF; a trailing CR is dropped too, so CRLF input works. Returns `""` at end of input. A line may be longer than the buffer.
+Reads one line: `true` and the line **without** the trailing LF; a trailing CR is dropped too, so CRLF input works. `false` and `""` when there is no more line. An empty line is `true` and `""`, so the two are told apart (up to 0.20.0 the result was a `string`, `""` at the end). A line may be longer than the buffer. Fails with an `FsError` when a read fails.
+
+```fly
+bool more = false
+string line = ""
+more, line = io.bufReadLine(r)
+while more {
+    io.printLn(line)
+    more, line = io.bufReadLine(r)
+}
+```
 
 #### `peek`
 ```fly
-public Buf peek(BufReader r, const ulong n)
+public Buf peek(const BufReader r, const ulong n)
 ```
 Returns up to `n` buffered bytes **without consuming them**. The returned `Buf` borrows the reader's storage: it is valid only until the next read, `fill` or close, and must not be freed. A short result is normal; size `0` means end of input.
 
 #### `fill`
 ```fly
-public void fill(BufReader r)
+public void fill(const BufReader r)
 ```
 Refills the internal buffer from the inner reader once every buffered byte has been consumed. Does nothing while data is still pending.
 
 #### `bufAvailable`
 ```fly
-public ulong bufAvailable(BufReader r)
+public ulong bufAvailable(const BufReader r)
 ```
 Returns the number of bytes buffered and not yet consumed.
 
 #### `bufClose`
 ```fly
-public void bufClose(BufReader r)
+public void bufClose(const BufReader r)
 ```
 Releases the read-ahead buffer and closes the inner reader.
 
 #### `bufWrite`
 ```fly
-public void bufWrite(BufWriter w, Buf buf)
+public void bufWrite(const BufWriter w, Buf buf)
 ```
-Writes the valid bytes of `buf` into `w`, flushing to the inner writer as the internal buffer fills.
+Writes the valid bytes of `buf` into `w`, flushing to the inner writer as the internal buffer fills. Fails with an `FsError` when the inner writer fails.
 
 #### `bufFlush`
 ```fly
-public void bufFlush(BufWriter w)
+public void bufFlush(const BufWriter w)
 ```
-Drains the internal buffer into the inner writer.
+Drains the internal buffer into the inner writer. Fails with an `FsError` when the inner writer fails.
 
 #### `bufWriterClose`
 ```fly
-public void bufWriterClose(BufWriter w)
+public void bufWriterClose(const BufWriter w)
 ```
-Flushes anything pending, releases the buffer and closes the inner writer. From 0.16.0 a `BufWriter` that is deleted — or released at the end of `main` because nobody deleted it — still holding bytes does the same (its destructor closes it); up to 0.15.x those bytes were lost.
+Flushes anything pending, releases the buffer and closes the inner writer. When the pending bytes cannot be written it fails with an `FsError`; the buffer is released and the inner writer closed all the same. From 0.16.0 a `BufWriter` that is deleted — or released at the end of `main` because nobody deleted it — still holding bytes does the same (its destructor closes it); up to 0.15.x those bytes were lost.
 
 #### `writeNL`
 ```fly
-public void writeNL(Writer w)
+public void writeNL(const Writer w)
 ```
 Writes a single newline byte (`0x0A`) to `w`. From 0.15.0 a string literal can hold it too (`"\n"`); up to 0.14.x literals were raw and this function was the only way.
 
@@ -1342,13 +1567,13 @@ Writes a single newline byte (`0x0A`) to `w`. From 0.15.0 a string literal can h
 
 #### `readAll`
 ```fly
-public Buf readAll(Reader r)
+public Buf readAll(const Reader r)
 ```
-Reads from `r` until EOF and returns all data in a freshly allocated `Buf`. A read that reports an error (a negative count) ends the loop like EOF does.
+Reads from `r` until EOF and returns all data in a freshly allocated `Buf`. A read that fails fails `readAll` with the same `FsError`, and there is nothing left to free (up to 0.20.0 a failed read ended the loop like EOF did).
 
 #### `bufFree`
 ```fly
-public void bufFree(Buf b)
+public void bufFree(const Buf b)
 ```
 Releases a `Buf`'s memory and empties it, so a second call is harmless. Every `Buf` returned by `readAll`, `readExact`, `peek` or `fs.read` owns its bytes.
 
@@ -1356,26 +1581,40 @@ Releases a `Buf`'s memory and empties it, so a second call is harmless. Every `B
 
 #### `readLine`
 ```fly
-public string readLine(Reader r)
+public bool, string readLine(const Reader r)
 ```
-Reads bytes until `'\n'` or EOF and returns the line content (without the trailing newline).
+Reads bytes until `'\n'` or the end of the data: `true` and the line (without
+the trailing newline), or `false` and `""` when there is no more line. An empty
+line is `true` and `""`; a last line without a newline is `true` and its text.
+Up to 0.20.0 the result was a `string`, and `""` meant both an empty line and
+the end. Fails with an `FsError` when a read fails.
+
+```fly
+bool more = false
+string line = ""
+more, line = io.readLine(r)
+```
 
 #### `readExact`
 ```fly
-public Buf readExact(Reader r, const ulong n)
+public Buf readExact(const Reader r, const ulong n)
 ```
 Reads **exactly** `n` bytes, looping over short reads.
 
 Neither `readAll` nor a bare read can frame a length-delimited message on a
 stream that never ends: `readAll` waits for EOF, and a read is allowed to return
-fewer bytes than asked for. The returned `Buf`'s `size` is the only sentinel — a
-size below `n` means EOF (or an error) arrived first.
+fewer bytes than asked for. The returned `Buf`'s `size` tells whether the data
+ended first: a size below `n` means the end arrived before `n` bytes, and a size
+of `0` with `n > 0` means the stream was already finished. A read that fails
+fails `readExact` with the same `FsError`, and there is nothing left to free.
 
 #### `readLines`
 ```fly
-public fly.os.env.StringArray readLines(Reader r)
+public fly.os.env.StringArray readLines(const Reader r)
 ```
-Reads all lines from `r` until EOF and returns them as a `StringArray`.
+Reads all lines from `r` until EOF and returns them as a `StringArray`, without
+the trailing newlines. A read that fails fails `readLines` with the same
+`FsError`, and there is nothing left to free.
 
 ---
 
@@ -1383,10 +1622,11 @@ Reads all lines from `r` until EOF and returns them as a `StringArray`.
 
 #### `setBinaryMode`
 ```fly
-public bool setBinaryMode(const int fd)
+public void setBinaryMode(const int fd)
 ```
 Stops the platform CRT from translating this descriptor's bytes; a **no-op on
-POSIX**, where nothing is translated. Returns `false` on error.
+POSIX**, where nothing is translated. Fails with `FsError.OTHER` when the system
+refuses (up to 0.20.0 it returned a `bool`).
 
 On Windows the UCRT opens descriptors in text mode: reads collapse `\r\n` into
 `\n` and stop at a `0x1A` byte, writes expand every `\n` into `\r\n`. Any
@@ -1400,15 +1640,17 @@ use `fs.readBytes` / `fs.writeBytes`, which do this themselves.
 
 #### `writeAll`
 ```fly
-public bool writeAll(Writer w, Buf buf)
+public void writeAll(const Writer w, Buf buf)
 ```
-Writes all bytes of `buf` to `w`. Returns `true` on success. A `FileWriter` loops over short writes and reports a failed write as `-1`, so a write that did not go through comes back as `false` here.
+Writes all bytes of `buf` to `w`. A write that fails fails `writeAll` with the
+same `FsError` (up to 0.20.0 it returned a `bool`).
 
 #### `writeString`
 ```fly
-public bool writeString(Writer w, const string s)
+public void writeString(const Writer w, const string s)
 ```
-Writes the bytes of string `s` to `w`. Returns `true` on success.
+Writes the bytes of string `s` to `w`. A write that fails fails `writeString`
+with the same `FsError` (up to 0.20.0 it returned a `bool`).
 
 ---
 
@@ -1416,19 +1658,22 @@ Writes the bytes of string `s` to `w`. Returns `true` on success.
 
 #### `copy`
 ```fly
-public long copy(Reader src, Writer dst)
+public long copy(const Reader src, const Writer dst)
 ```
 Copies all bytes from `src` to `dst` until EOF. Returns the total byte count.
+A read or a write that fails fails `copy` with the same `FsError` (up to 0.20.0
+the copy stopped there and returned the count so far).
 
 #### `copyN`
 ```fly
-public long copyN(Reader src, Writer dst, const ulong n)
+public long copyN(const Reader src, const Writer dst, const ulong n)
 ```
-Copies at most `n` bytes from `src` to `dst`. Returns the actual count.
+Copies at most `n` bytes from `src` to `dst`. Returns the actual count. Fails as
+`copy` does.
 
 #### `pipe`
 ```fly
-public long pipe(Reader pipe_r, Writer pipe_w)
+public long pipe(const Reader pipe_r, const Writer pipe_w)
 ```
 Alias for `copy`.
 
@@ -1441,14 +1686,15 @@ Alias for `copy`.
 public void print(const string s)
 public void printLn(const string s)
 ```
-Write `s` to stdout. `printLn` appends a newline.
+Write `s` to stdout. `printLn` appends a newline. They never fail: a closed or
+full stdout is ignored.
 
 #### `printErr` / `printErrLn`
 ```fly
 public void printErr(const string s)
 public void printErrLn(const string s)
 ```
-Write `s` to stderr. `printErrLn` appends a newline.
+Write `s` to stderr. `printErrLn` appends a newline. They never fail.
 
 **Example:**
 
@@ -1457,11 +1703,17 @@ import fly.os.fs
 import fly.os.io
 
 void main() {
-    fly.os.fs.File f = fs.open("notes.txt")
+    fly.os.fs.File f = fs.open("notes.txt")   // fails with FsError.NOT_FOUND when missing
     Reader r = io.fileReader(f.fd)
-    string line = io.readLine(r)
-    io.printLn(line)
+    bool more = false
+    string line = ""
+    more, line = io.readLine(r)
+    while more {
+        io.printLn(line)
+        more, line = io.readLine(r)
+    }
     r.close()
+    delete r
 }
 ```
 
@@ -1492,6 +1744,15 @@ is one file name. Windows accepts `/` in every path.
 
 Before 0.16.0 only `dirname` and `isAbsolute` read `\`, and the other functions
 took a whole `C:\proj\app` as one component.
+
+The error enum of the module is `PathError`. Only `rel` fails with it; the other
+functions work on the strings and do not fail.
+
+```fly
+public enum PathError {
+    NO_RELATIVE_PATH = 1   // rel of two paths with no relative path between them
+}
+```
 
 ### Composition
 
@@ -1533,12 +1794,27 @@ public string rel(const string base, const string target)
 ```
 Returns the relative path from `base` to `target`. Both are normalized first, and `"."` counts as the empty relative path, so `rel(".", "a")` is `"a"`.
 
-Where the strings alone cannot give the answer, `rel` **fails** (code `1`): the
+Where the strings alone cannot give the answer, `rel` fails with
+`PathError.NO_RELATIVE_PATH` (up to 0.20.0 the code was a bare `1`): the
 two paths have different roots (an absolute and a relative path, or two Windows
 drives: `rel("C:/a", "D:/b")`), or reaching `target` climbs out of a `..` of
 `base` (`rel("../a", "b")` would need the name of the directory `..` is). A `..`
 both share is fine: `rel("../a", "../b")` is `"../b"`. Before 0.16.0 these gave
 `"../../D:/b"` and `"../../b"`.
+
+```fly
+string r = ""
+handle {
+    r = path.rel(base, target)
+}
+if error {
+    if error.code == PathError.NO_RELATIVE_PATH {
+        r = path.absolute(target)
+    } else {
+        fail error
+    }
+}
+```
 
 ---
 
@@ -1651,7 +1927,18 @@ does not exist on Windows — and no argument needs quoting.
 import fly.os.proc
 ```
 
+The error enum of the module is `ProcError`. A program that cannot be started is
+a failure, `ProcError.NOT_STARTED`; the exit code of a program that ran is a
+result, whatever it is.
+
 ### Types
+
+```fly
+public enum ProcError {
+    NOT_STARTED = 1,   // the program cannot be started: no such program, not a program, or the system refused
+    OTHER = 2          // any other reason
+}
+```
 
 An **ArgList** is an opaque `pointer` handle, not a class: a header-declared
 class carrying a generic does not survive the archive boundary intact. Build it
@@ -1688,14 +1975,20 @@ public int exec(const string path, const pointer h)
 ```
 Spawns `path` with `argv[0] = path` followed by the ArgList arguments (`h` may
 be `0`), inherits the environment and **waits**. Returns the child's exit code
-(0–255), `128 + signo` if it was killed by a signal, or `-1` if the spawn
-failed.
+(0–255), or `128 + signo` if it was killed by a signal.
+
+Fails with `ProcError.NOT_STARTED` when the program cannot be started: the name
+is empty, a bare name is in no directory of `PATH`, on Linux and macOS a name
+with a directory part is not a file that can be executed, or the system refuses
+to start it. The message names the program and the reason:
+`cannot start 'tool' (not found in PATH)`. Up to 0.20.0 these cases returned
+`-1` or `127`. On Linux and macOS a file that is there and executable, but that
+the system then refuses to run, still ends with `127`, from the child.
 
 On Windows the executable and the arguments make one command line, which the
 system limits to 32767 characters (the end of the line included): a longer one
-is a failed spawn, `-1` (from 0.16.0; up to 0.15.x a line longer than 8192
-bytes crashed the caller). On Windows a program that does not exist is `-1`
-too; on Linux and macOS it is `127`, from the child.
+cannot be started, and fails with `ProcError.NOT_STARTED` (up to 0.15.x a line
+longer than 8192 bytes crashed the caller).
 
 Each argument reaches the child as it is given, on every system: on Windows the
 command line quotes every argument with the Microsoft rules (spaces, tabs,
@@ -1711,7 +2004,7 @@ function below): a name with a directory part (`./tool`, `bin/tool`,
 
 ```fly
 proc.exec("git", args)     // the git that PATH holds
-proc.run("hello")          // a missing program, even with a hello in the current directory
+proc.run("hello")          // fails with ProcError.NOT_STARTED, even with a hello in the current directory
 proc.run("./hello")        // the hello of the current directory
 ```
 
@@ -1726,15 +2019,15 @@ with no search in `PATH`; Windows looked in the current directory first, then in
 ```fly
 public int run(const string path)
 ```
-Convenience: `exec` with no extra arguments.
+Convenience: `exec` with no extra arguments. Fails as `exec` does.
 
 #### `execCapture`
 ```fly
 public int execCapture(const string path, const pointer h, const string outPath)
 ```
 Like `exec`, but the child's **stdout is redirected to `outPath`** (created and
-truncated); the caller reads the file afterwards. Same return contract as
-`exec`.
+truncated); the caller reads the file afterwards. Same result as `exec`, and
+the same failure: `ProcError.NOT_STARTED` when the program cannot be started.
 
 **stderr is inherited, not discarded** — a failing command's diagnostics reach
 the user instead of vanishing.
@@ -1762,8 +2055,9 @@ public int execCaptureAll(const string path, const pointer h, const string outPa
 Like `execCapture`, with the child's **stderr captured too**: stdout goes to
 `outPath` and stderr to `errPath`, each created and truncated (from 0.16.0).
 For a caller that must tell the two streams apart, such as a compiler's
-diagnostics or a program's run-time errors. Same return contract as `exec`; on
-Windows a process that crashed returns its exception code.
+diagnostics or a program's run-time errors. Same result as `exec`, and the same
+failure, `ProcError.NOT_STARTED`; on Windows a process that crashed returns its
+exception code.
 
 #### `start`
 ```fly
@@ -1772,9 +2066,10 @@ public pointer start(const string path, const pointer h, const string logPath)
 Start `path` with the `ArgList` `h` and **do not wait** for it (from 0.19.0):
 its stdout and stderr both go to the file `logPath` (created and truncated), in
 the order it writes them; stdin and the environment are inherited. Returns the
-process handle for `waitAny`, or `0` when it cannot be started. On Linux and
-macOS a child whose program or log file cannot be opened starts, and ends with
-code 127. Wait for every handle.
+process handle for `waitAny`. Fails with `ProcError.NOT_STARTED` when the
+program cannot be started (up to 0.20.0 it returned `0`). On Linux and macOS a
+child whose log file cannot be opened starts, and ends with code 127. Wait for
+every handle.
 
 #### `waitAny`
 ```fly
@@ -1783,8 +2078,8 @@ public int waitAny(const pointer handles, const int n, const pointer code)
 Wait for the first of the `n` processes whose handles (from `start`) are in the
 8-byte slots at `handles` to end. Returns its index and writes its exit code
 into the `int` at `code`; its handle is spent, so take it out of the slots
-before the next call. `-1` when there is nothing to wait for; at most 64
-handles (from 0.19.0).
+before the next call. It returns `-1` when there is nothing to wait for: that is an
+answer, not a failure. At most 64 handles (from 0.19.0).
 
 ```fly
 import fly.mem
@@ -1845,6 +2140,13 @@ public struct Duration {
 }
 ```
 An elapsed time interval stored as a nanosecond count.
+
+```fly
+public enum TimeError {
+    BAD_FORMAT = 1   // parse of a text that does not match its pattern
+}
+```
+The error enum of the module. Only `parse` and `parseToSec` fail with it.
 
 ---
 
@@ -1969,13 +2271,26 @@ Formats a raw Unix timestamp (seconds) using the same pattern tokens.
 ```fly
 public Time parse(const string s, const string pattern)
 ```
-Parses a date/time string `s` according to `pattern`. Unrecognised bytes are skipped.
+Parses a date/time string `s` according to `pattern` (the tokens of `format`).
+A field of the pattern that is absent keeps its default: year 1970, month 1,
+day 1, hour, minute and second 0.
+
+Fails with `TimeError.BAD_FORMAT` unless `s` is what `pattern` describes: digits
+where the pattern has a token, the pattern's own character everywhere else, and
+nothing after it. Up to 0.20.0 a text that did not match gave 1970 or a
+meaningless time.
+
+```fly
+Time t = time.parse("2026-03-09 14:05:00", "2006-01-02 15:04:05")
+t = time.parse("09/03/2026", "2006-01-02")   // fails with TimeError.BAD_FORMAT
+```
 
 #### `parseToSec`
 ```fly
 public long parseToSec(const string s, const string pattern)
 ```
-Same as `parse`, but returns the result as a Unix timestamp in seconds.
+Same as `parse`, but returns the result as a Unix timestamp in seconds. Fails
+with `TimeError.BAD_FORMAT` as `parse` does.
 
 ---
 
@@ -2012,6 +2327,18 @@ Threads and what they share: `spawn` and `Thread`, `Group`, `Mutex`, `RWMutex`, 
 import fly.sync
 ```
 
+The error enum of the module is `SyncError` (from 0.21.0; up to 0.20.0 these failures had the bare code `1`). The failure of a thread's body is not a `SyncError`: `join` and `wait` fail with the body's own failure.
+
+```fly
+public enum SyncError {
+    NOT_STARTED = 1,     // the system could not start a thread
+    CLOSED = 2,          // send on a closed channel
+    BAD_ARGUMENT = 3,    // a value that cannot be: a negative capacity, a negative count
+    THREAD_FAILED = 4,   // the body of a thread failed, and its own failure could not be carried over
+    NOT_SUPPORTED = 5    // the system does not have what was asked for
+}
+```
+
 **What a thread may touch.** Anything can be passed to a thread, by capturing it in the body. Strings, arrays and closures are safe to share: their reference counts become atomic when the program starts its first thread, and stay plain before, so a program with one thread pays nothing. Everything else is the program's to protect: two threads that write the same object, array element or container without a lock are a data race, and the language does not check it. **No std type locks itself** (`List`, `Map`, `Deque`, readers and writers, a `string` variable that two threads assign): share them under a `Mutex` or an `RWMutex`, or pass values through a `Channel`. The types of this module are the exception: every method of `Mutex`, `RWMutex`, `Channel`, `Once`, `Semaphore`, `Condition`, `AtomicInt` and `AtomicLong` may be called by any thread at any time. A `Thread` and a `Group` belong to the thread that uses them.
 
 ### spawn and Thread
@@ -2025,7 +2352,7 @@ public class Thread {
 }
 ```
 
-`spawn` starts `body` in a new thread and returns at once. The thread's stack reserves 8 MiB, the main thread's stack on every platform, or `stack` bytes rounded up to a multiple of 64 KiB; the memory is taken as the thread uses it. `spawn` fails when the system cannot start a thread.
+`spawn` starts `body` in a new thread and returns at once. The thread's stack reserves 8 MiB, the main thread's stack on every platform, or `stack` bytes rounded up to a multiple of 64 KiB; the memory is taken as the thread uses it. `spawn` fails with `SyncError.NOT_STARTED` when the system cannot start a thread.
 
 ```fly
 sync.Thread t = sync.spawn(() {
@@ -2035,7 +2362,7 @@ t.join()
 delete t
 ```
 
-- **`join()`** waits until the body has returned. A failure of the body becomes the failure of `join`: its code, its message and what was attached to it. A second `join` returns at once.
+- **`join()`** waits until the body has returned. A failure of the body becomes the failure of `join`: its code, its message and what was attached to it. Only when that failure cannot be carried over does `join` fail with `SyncError.THREAD_FAILED`. A second `join` returns at once.
 - **A `Thread` deleted without `join`** leaves its thread running. If that thread's body then fails, the program stops with the failure, as a failure nobody handles stops `main`: a failure is never lost.
 - **The end of `main`** waits for every thread still running, then releases the objects. A function marked [`wait`](@/docs/Fly-Language-Reference.md#functions-that-wait-for-their-threads-wait) does the same for the threads started during one call.
 - A thread started inside a `wipe` call does not belong to it (see the Language Reference).
@@ -2053,7 +2380,7 @@ public class Group {
 }
 ```
 
-Threads started together and waited for together. `wait()` returns when every thread of the group has ended; when bodies failed it fails with the first failure, in the order the threads were started, and the others are attached to it (`  also: error …` when `main` reports them). After `wait` the group is empty and can start threads again. A group deleted with threads nobody waited for leaves them running, as a `Thread` deleted without `join`.
+Threads started together and waited for together. `wait()` returns when every thread of the group has ended; when bodies failed it fails with the first failure, in the order the threads were started, and the others are attached to it (`  also: error …` when `main` reports them). `Group.spawn` fails with `SyncError.NOT_STARTED` as `spawn` does. After `wait` the group is empty and can start threads again. A group deleted with threads nobody waited for leaves them running, as a `Thread` deleted without `join`.
 
 ```fly
 sync.Group g = new sync.Group()
@@ -2120,10 +2447,10 @@ public class Channel<T> : Iterable<T> {
 }
 ```
 
-A queue between threads, of any `T`. The capacity is always given: `send` waits while the channel holds `capacity` values, `receive` waits while it is empty. Capacity 0 is a rendezvous: `send` returns when a receiver has taken the value. There is no channel without a limit.
+A queue between threads, of any `T`. The capacity is always given: `send` waits while the channel holds `capacity` values, `receive` waits while it is empty. Capacity 0 is a rendezvous: `send` returns when a receiver has taken the value. There is no channel without a limit. A negative capacity fails with `SyncError.BAD_ARGUMENT`.
 
-- `send` fails on a closed channel.
-- `receive` gives `true` and the oldest value, or `false` and the zero value of `T` once the channel is closed and empty.
+- `send` fails with `SyncError.CLOSED` on a closed channel.
+- `receive` gives `true` and the oldest value, or `false` and the zero value of `T` once the channel is closed and empty. The end of a channel is not a failure.
 - `close` lets the values still inside be received and wakes every waiting thread.
 - `for v in ch` receives until the channel is closed and empty.
 
@@ -2168,7 +2495,7 @@ public class Semaphore {
 }
 ```
 
-A count of permits. `acquire` takes one, waiting while there is none; `release` gives one back; `tryAcquire` is false when there is none. `with` holds a permit around `body` and gives it back when the body fails too. A negative count fails.
+A count of permits. `acquire` takes one, waiting while there is none; `release` gives one back; `tryAcquire` is false when there is none. `with` holds a permit around `body` and gives it back when the body fails too. A negative count of permits fails with `SyncError.BAD_ARGUMENT`.
 
 ---
 
@@ -2225,6 +2552,17 @@ import fly.data.Map
 import fly.data.*        // … or all of them
 ```
 
+The error enum of the module is `DataError` (`import fly.data.DataError`). An
+index out of range is `RuntimeError.INDEX`, as in an array, and a container
+changed while it is walked is `RuntimeError.CONTAINER_CHANGED`.
+
+```fly
+public enum DataError {
+    NO_KEY = 1,   // get of a key that is not in a Map or a Tree
+    EMPTY = 2     // pop, dequeue or peek on an empty container
+}
+```
+
 | Class | Structure | Complexity |
 |---|---|---|
 | `List<T>` | growable contiguous array | append O(1) amortised, index O(1), insert/remove/has O(n), sort O(n log n) |
@@ -2251,12 +2589,26 @@ import fly.data.*        // … or all of them
 **Sizes and indices are `pointer`**, the pointer-width unsigned integer. A
 negative index cannot exist.
 
-**Missing elements return the zero value.** `get` with an out-of-range index or
-an absent key, and `pop`/`peek`/`dequeue` on an empty container, return the zero
-value of the element type (`0`, `""`, `null`) — they do not fail. Test with
-`size()`, `isEmpty()` or `has()` when a zero value is also a legitimate element;
-on a `Map` or a `Tree`, `find` answers both in one lookup.
-`set` and `remove` with an out-of-range index or absent key do nothing.
+**A missing element is a failure (from 0.21.0).** Up to 0.20.0 these cases
+returned the zero value of the element type, or did nothing.
+
+| Operation | Fails with | Message |
+|---|---|---|
+| `List.get`, `set`, `remove` with an index that is not below `size()`; `List.insert` with an index above `size()` | `RuntimeError.INDEX` | `index out of range` |
+| `Map.get`, `Tree.get` of a key that is not there | `DataError.NO_KEY` | `no such key` |
+| `Stack.pop`, `peek`; `Queue.dequeue`, `peek`; `Deque.popFront`, `popBack`, `peekFront`, `peekBack` on an empty container | `DataError.EMPTY` | `empty container` |
+
+Test with `size()`, `isEmpty()` or `has()` before the call when the element may
+be missing; on a `Map` or a `Tree`, `find` answers "is it there?" and gives the
+value in one lookup, and never fails. `remove` of a key that is not in a `Map`,
+a `Set` or a `Tree` does nothing. The messages are fixed: they do not hold the
+index or the key.
+
+```fly
+if stack.isEmpty() == false {
+    int top = stack.pop()
+}
+```
 
 **Keys.** The key of a `Map` and the element of a `Set` implement
 [`Hashable`](#equatable-comparable-hashable); the key of a `Tree` implements
@@ -2305,7 +2657,7 @@ for e in ages {                       // Map<string, int>
 structural changes — an element added or removed, `clear()`, `sort()` and `sort(cmp)`; not
 `List.set()`, nor a `put` or `add` of a key or element already there. An iterator
 keeps the count it was made with, and its `hasNext()` and `next()` **fail** with
-the code `2988`, `container changed during iteration`, when the count is another:
+`RuntimeError.CONTAINER_CHANGED` (code `2988`), `container changed during iteration`, when the count is another:
 a `handle` catches it, like an index out of range. A new loop after the change is
 fine. Up to 0.17.0 a `List` changed inside its `for … in` skipped or repeated
 elements silently.
@@ -2394,8 +2746,10 @@ public interface Iterable<T> {
 `for x in c` accepts a class that implements `Iterable<T>`: it takes
 `c.iterator()`, calls `hasNext()` and `next()`, and deletes the iterator when the
 loop ends, by a `break`, a `return` or a failure too. An iterator taken by hand
-(`Iterator<int> it = c.iterator()`) is deleted by whoever took it; its `next()`
-past the end gives the zero value of `T`. Every container of `fly.data`
+(`Iterator<int> it = c.iterator()`) is deleted by whoever took it. Call `next()`
+only after `hasNext()` answered `true`: past the end, the iterators of `List`,
+`Queue` and `Deque` fail with `RuntimeError.INDEX`, and those of `Stack`, `Set`,
+`Map` and `Tree` give the zero value. Every container of `fly.data`
 implements it (see [Iteration](#rules-common-to-all-containers)).
 
 ```fly
@@ -2459,10 +2813,15 @@ public class List<T> : Iterable<T> {
 `insert`, `has` and `sort()` are in 0.17.0 (fly-lang/fly#213), `sort(cmp)` in
 0.19.0 (fly-lang/fly#380):
 
+- `get(idx)` returns the element at `idx`, `set(idx, val)` replaces it, and
+  `remove(idx)` takes it out, the elements after it moving down by one. An
+  index that is not below `size()` **fails** with `RuntimeError.INDEX`
+  (`index out of range`), as an array index does; the list is unchanged. Up to
+  0.20.0 `get` returned the zero value and `set` and `remove` did nothing.
 - `insert(idx, val)` makes `val` the element at `idx`, and the elements from
   `idx` on move up by one. `insert(size(), val)` appends. An index past `size()`
-  **fails** with code 2989 (`index out of range`), as an array index does; the
-  list is unchanged.
+  **fails** with `RuntimeError.INDEX` (code 2989, `index out of range`), as an
+  array index does; the list is unchanged.
 - `has(val)` tells whether an element equal to `val` is in the list, in the
   natural order above: a string by its content, a struct member by member. It
   walks the list from the start: O(n).
@@ -2485,8 +2844,9 @@ public class List<T> : Iterable<T> {
   of the new list is given at the call when `f` is a lambda.
 - `filter(keep)` (from 0.19.0) returns a **new `List`**, the caller's, of the
   elements `keep` is `true` for, in order.
-- If `f` or `keep` fails, `map` or `filter` fails with the same failure; the
-  list built so far is not deleted yet (fly-lang/fly#428).
+- If `f` or `keep` fails, `map` or `filter` fails with the same failure, and
+  the list built so far is deleted: there is nothing for the caller to release
+  (from 0.21.0; up to 0.20.0 that list leaked).
 
 ```fly
 import fly.data.List
@@ -2501,7 +2861,7 @@ void main() {
         return b - a
     })                        // 30, 20, 10
     bool there = xs.has(20)   // true
-    xs.insert(9, 40)          // fails: error 2989: index out of range
+    xs.insert(9, 40)          // fails with RuntimeError.INDEX: index out of range
     delete xs
 }
 ```
@@ -2547,6 +2907,19 @@ public class Stack<T> : Iterable<T> {
 }
 ```
 
+`pop()` takes the top element off and returns it; `peek()` returns it and
+leaves it on. Both fail with `DataError.EMPTY` on an empty stack (up to 0.20.0
+they returned the zero value).
+
+```fly
+Stack<int> s = new Stack<int>()
+s.push(1)
+s.push(2)
+int top = s.pop()        // 2
+top = s.pop()            // 1
+top = s.pop()            // fails with DataError.EMPTY: empty container
+```
+
 ---
 
 ### Queue
@@ -2562,6 +2935,17 @@ public class Queue<T> : Iterable<T> {
     public pointer size()
     public void clear()
     delete()
+}
+```
+
+`dequeue()` takes the front element out and returns it; `peek()` returns it and
+leaves it in. Both fail with `DataError.EMPTY` on an empty queue (up to 0.20.0
+they returned the zero value).
+
+```fly
+while jobs.isEmpty() == false {
+    Job j = jobs.dequeue()
+    run(j)
 }
 ```
 
@@ -2588,6 +2972,10 @@ public class Deque<T> : Iterable<T> {
     delete()
 }
 ```
+
+`popFront()` and `popBack()` take the element at that end out and return it;
+`peekFront()` and `peekBack()` return it and leave it in. All four fail with
+`DataError.EMPTY` on an empty deque (up to 0.20.0 they returned the zero value).
 
 `has(val)` (since 0.17.0, fly-lang/fly#213) tells whether an element equal
 to `val` is in the deque, in the natural order above; it walks from the front.
@@ -2643,10 +3031,16 @@ public class Map<K : Hashable<K>, V> : Iterable<Entry<K, V>> {
 `put` on an existing key replaces its value. The table grows when it is three
 quarters full.
 
-**`find(key)`** (from 0.18.0, fly-lang/fly#388) is `has` and `get` in one lookup.
+**`get(key)`** returns the value of `key`. A key that is not in the map fails
+with `DataError.NO_KEY`, `no such key` (from 0.21.0; up to 0.20.0 it returned
+the zero value of `V`). Use `get` for a key that must be there, `find` for one
+that may be missing. `remove` of a key that is not there does nothing.
+
+**`find(key)`** (from 0.18.0, fly-lang/fly#388) answers "is it there?" and gives
+the value in one lookup; it never fails.
 It returns two values: `true` and the value when the key is present, `false` and
 the zero value of `V` when it is not. A stored zero comes back with `true`, so it
-is told apart from a missing key, which `get` alone cannot do, and the key is
+is told apart from a missing key, and the key is
 hashed and compared once where `has` followed by `get` does it twice. Fly has no
 `Option<T>`: "no value" is a `bool` next to the value. The receivers are
 variables declared before the call; `_` discards a value that is not needed.
@@ -2717,10 +3111,10 @@ void main() {
     if ages.has("ada") {
         int a = ages.get("ada")    // 37
     }
-    int missing = ages.get("bob")  // 0 — indistinguishable from a stored 0
     bool found = false
     int bob = 0
     found, bob = ages.find("bob")  // false, 0 — one lookup, and the bool tells
+    // ages.get("bob") fails with DataError.NO_KEY
 
     List<string> names = ages.keys()
     names.sort()                   // "ada", "alan"
@@ -2759,9 +3153,13 @@ public class Tree<K : Comparable<K>, V> : Iterable<Entry<K, V>> {
 order of their keys, each in a **new `List`** the caller deletes (since
 0.17.0, fly-lang/fly#213). Keys are ordered in the natural order above.
 
+**`get(key)`** returns the value of `key`, and fails with `DataError.NO_KEY`
+when the key is not in the tree (from 0.21.0; up to 0.20.0 it returned the zero
+value of `V`). `remove` of a key that is not there does nothing.
+
 **`find(key)`** (from 0.18.0, fly-lang/fly#388) is `has` and `get` in one walk
 down the tree, as on [`Map`](#map): `true` and the value when the key is present,
-`false` and the zero value of `V` when it is not.
+`false` and the zero value of `V` when it is not. It never fails.
 
 ```fly
 Tree<int, string> names = new Tree<int, string>()
@@ -2814,12 +3212,32 @@ for `sort`, `indexOf`, and slicing. See the [roadmap](@/docs/Fly-Roadmap.md).
 
 ## fly.codec
 
-Text encodings. Pure Fly, no FFI. Every decoder reports failure through an
-`errOut` parameter rather than by returning an empty string — decoding an empty
-input legitimately yields `""`.
+Text encodings. Pure Fly, no FFI. The encoders never fail. Every decoder fails
+with a constant of `CodecError`, the error enum of the module, when its input
+is not valid; decoding an empty input gives `""`. Up to 0.20.0 the decoders
+took an `int errOut` parameter.
 
 ```fly
 import fly.codec
+```
+
+```fly
+public enum CodecError {
+    BAD_CHARACTER = 1,      // a character outside the alphabet
+    BAD_LENGTH = 2,         // a length that cannot be valid
+    BAD_PADDING = 3,        // bad padding (Base64 only)
+    TRUNCATED_ESCAPE = 4    // a percent escape cut by the end of the text
+}
+```
+
+```fly
+string raw = ""
+handle {
+    raw = codec.base64Decode(text)
+}
+if error {
+    io.printErrLn("not Base64: {error.message}")
+}
 ```
 
 ### Base64
@@ -2832,13 +3250,20 @@ RFC 4648 §4: the `+/` alphabet, `=` padded. Returns `""` only for empty input.
 
 #### `base64Decode`
 ```fly
-public string base64Decode(const string s, int errOut)
+public string base64Decode(const string s)
 ```
-Accepts **either** alphabet and optional padding. `errOut`: `0` ok, `1` bad
-character (whitespace included), `2` impossible length, `3` bad padding or
-non-zero leftover bits. Padding, when present, completes the last group of four
-characters and nothing more: `Zg==` and `Zm8=` decode, `Zg=`, `Zg====`, `====`
-and `=` are `3` (before 0.16.0 they decoded).
+Accepts **either** alphabet and optional padding. Fails with
+`CodecError.BAD_CHARACTER` for a character outside the alphabet (whitespace
+included), with `BAD_LENGTH` for a length no Base64 text has, and with
+`BAD_PADDING` for bad padding or non-zero leftover bits. Padding, when present,
+completes the last group of four characters and nothing more: `Zg==` and `Zm8=`
+decode, `Zg=`, `Zg====`, `====` and `=` are `BAD_PADDING` (before 0.16.0 they
+decoded).
+
+```fly
+string s = codec.base64Decode("Zm9v")   // "foo"
+s = codec.base64Decode("Zm 9v")         // fails with CodecError.BAD_CHARACTER
+```
 
 #### `base64UrlEncode`
 ```fly
@@ -2849,9 +3274,10 @@ value or a JWT segment.
 
 #### `base64UrlDecode`
 ```fly
-public string base64UrlDecode(const string s, int errOut)
+public string base64UrlDecode(const string s)
 ```
-The inverse; identical to `base64Decode`, which already accepts both alphabets.
+The inverse; identical to `base64Decode`, which already accepts both alphabets,
+and fails with the same constants.
 
 ---
 
@@ -2875,11 +3301,11 @@ inside one must not be read as structure. Never fails.
 
 #### `percentDecode`
 ```fly
-public string percentDecode(const string s, int errOut)
+public string percentDecode(const string s)
 ```
-The inverse of both encoders, accepting hex escapes in either case. `errOut`:
-`0` ok, `2` a truncated escape at the end of the input, `4` a `%` not followed
-by two hex digits.
+The inverse of both encoders, accepting hex escapes in either case. Fails with
+`CodecError.TRUNCATED_ESCAPE` for an escape cut by the end of the text (`"a%4"`),
+and with `BAD_CHARACTER` for a `%` not followed by two hex digits (`"%zz"`).
 
 A `+` is left **alone** rather than turned into a space: that substitution
 belongs to `application/x-www-form-urlencoded`, not to percent-encoding, and
@@ -2897,10 +3323,11 @@ Two **lowercase** hex characters per byte. Never fails.
 
 #### `hexDecode`
 ```fly
-public string hexDecode(const string s, int errOut)
+public string hexDecode(const string s)
 ```
-The inverse, accepting either case. `errOut`: `0` ok, `1` a non-hex character,
-`2` an odd length.
+The inverse, accepting either case. Fails with `CodecError.BAD_LENGTH` for an
+odd length, and with `BAD_CHARACTER` for a character that is not a hexadecimal
+digit.
 
 ---
 
@@ -3024,14 +3451,16 @@ program never goes on with weaker bytes.
 ```fly
 public string randomBytes(const int n)
 ```
-`n` random bytes, as a string of length `n`; `""` when `n <= 0`.
+`n` random bytes, as a string of length `n`; `""` when `n` is `0`. Fails with
+`RuntimeError.INDEX` when `n` is negative (up to 0.20.0 it returned `""`).
 
 #### `randomLong`
 ```fly
 public long randomLong(const long a, const long b)
 ```
-A random value in `[a, b]`, both included, every value equally likely; `a` when
-`a > b`. Any range works, `randomLong(-9223372036854775807 - 1, 9223372036854775807)`
+A random value in `[a, b]`, both included, every value equally likely. Fails
+with `RuntimeError.INDEX` when the range is empty (`a > b`); up to 0.20.0 it
+returned `a`. Any range works, `randomLong(-9223372036854775807 - 1, 9223372036854775807)`
 included.
 
 #### `equalsConstantTime`
@@ -3066,24 +3495,45 @@ A value is an **opaque handle** (`pointer`), not a class. Ownership is a tree:
 `freeValue` releases a value and everything below it, and a value handed to
 `add`/`put` is **adopted** by its parent — never free it yourself afterwards.
 
-`parse` reports failure through `errOut`, using codes `301`–`314` (`301` bad
-literal, `302` unexpected byte, `303` unterminated string, `304` bad escape,
-`305` bad array element, `306` missing object key, `307` missing `:`, `308` bad
-object member, `309` malformed `\u`, `310` unpaired surrogate, `311` content
-after the value, `312` malformed number, `313` unescaped control byte in a
-string, `314` arrays/objects nested deeper than the limit). The returned handle is never `0`: on error it is a partially-built
-tree the caller must still free.
+The error enum of the module is `JsonError`. `parse` fails with one of the
+constants `301`–`314` when the text is not JSON; the functions that read or
+change a value fail with `WRONG_KIND` when the value is not of the kind they
+need, and `get` with `NO_MEMBER` when the object has no such member. An index
+out of range, in `at` and `keyAt`, is `RuntimeError.INDEX`. Up to 0.20.0 `parse`
+took an `int errOut` parameter and returned a partially-built tree to free, and
+the readers returned `false`, `""` or `0`.
+
+```fly
+public enum JsonError {
+    BAD_LITERAL = 301,            // a word that is not true, false or null
+    UNEXPECTED_CHARACTER = 302,   // a byte that starts no value
+    UNTERMINATED_STRING = 303,    // a string without its closing quote
+    BAD_ESCAPE = 304,             // a backslash followed by none of the escapes
+    BAD_ARRAY = 305,              // an array element followed by neither ',' nor ']'
+    MISSING_KEY = 306,            // an object member that does not start with a string
+    MISSING_COLON = 307,          // a key without its ':'
+    BAD_OBJECT = 308,             // an object member followed by neither ',' nor '}'
+    BAD_UNICODE_ESCAPE = 309,     // a \u escape without four hexadecimal digits
+    UNPAIRED_SURROGATE = 310,     // half of a surrogate pair
+    EXTRA_TEXT = 311,             // more text after the value
+    BAD_NUMBER = 312,             // a number that JSON does not write that way
+    CONTROL_CHARACTER = 313,      // a control byte that is not escaped, inside a string
+    TOO_DEEP = 314,               // arrays and objects nested past the limit
+    WRONG_KIND = 315,             // the value is not of the kind that was asked for
+    NO_MEMBER = 316               // the object has no member with that name
+}
+```
 
 `parse` reads RFC 8259 strictly (from 0.16.0): only whitespace may follow the
-root value (`[1] x`, `1 2`, `truex` are `311`); a number is an optional `-`,
+root value (`[1] x`, `1 2`, `truex` are `EXTRA_TEXT`); a number is an optional `-`,
 then `0` or a digit `1`–`9` and more digits, then optionally `.` and digits,
-then optionally `e`/`E`, a sign and digits (`-`, `01`, `1.`, `1e` are `312`); a
-byte below `0x20` inside a string must be escaped (`313`).
+then optionally `e`/`E`, a sign and digits (`-`, `01`, `1.`, `1e` are `BAD_NUMBER`); a
+byte below `0x20` inside a string must be escaped (`CONTROL_CHARACTER`).
 
 **Nesting limit** (from 0.16.0). The reader recurses once per nested array or
 object, so a hostile document of a few hundred bytes of `[` used to exhaust the
 stack and kill the process. `parse` accepts **512** levels of arrays and objects
-(the root counts as one); deeper is `314`, reported before the stack grows.
+(the root counts as one); deeper is `TOO_DEEP`, reported before the stack grows.
 `parseDepth` takes another limit.
 
 > Numbers keep their **raw source text**: `asNumber` converts it to a `double`
@@ -3093,17 +3543,33 @@ stack and kill the process. `parse` accepts **512** levels of arrays and objects
 
 #### `parse`
 ```fly
-public pointer parse(const string src, int errOut)
+public pointer parse(const string src)
 ```
-JSON text → the root value. Arrays and objects nest at most 512 levels deep
-(`314` beyond).
+JSON text → the root value, which the caller releases with `freeValue`. A text
+that is not JSON fails with a `JsonError` (`BAD_LITERAL` to `CONTROL_CHARACTER`,
+see the enum) and leaves nothing to release. Arrays and objects nest at most 512
+levels deep; deeper fails with `JsonError.TOO_DEEP`.
+
+```fly
+pointer doc = 0
+handle {
+    doc = json.parse(text)
+}
+if error {
+    io.printErrLn("bad configuration: {error.message}")
+    return
+}
+// … use doc …
+json.freeValue(doc)
+```
 
 #### `parseDepth`
 ```fly
-public pointer parseDepth(const string src, const int maxDepth, int errOut)
+public pointer parseDepth(const string src, const int maxDepth)
 ```
 `parse` with another nesting limit: `maxDepth` arrays/objects may enclose one
-another, deeper is `314`. A `maxDepth` below `1` accepts no array or object.
+another (the root counts as one), deeper fails with `JsonError.TOO_DEEP`. A
+`maxDepth` below `1` accepts no array or object.
 Raise it only as far as the stack of the parsing thread allows — every level
 costs a few hundred bytes of stack.
 
@@ -3134,27 +3600,59 @@ public double asNumber(const pointer v)
 ```
 `asString` also returns a **number's raw literal text**. `asInt` takes the
 integral part of that literal (a leading `-` is honoured, a fraction or exponent
-ignored); an integral part outside the range of an `int` gives `0` (0.16; before, it stopped
-the program). `asNumber` is the literal's value as the nearest `double` (from 0.15.1;
-before, always `0.0`). Each returns the zero value for any other kind.
+ignored). `asNumber` is the literal's value as the nearest `double` (from 0.15.1;
+before, always `0.0`).
+
+Each fails with `JsonError.WRONG_KIND` when the value is of another kind:
+`asBool` of anything but a boolean, `asString` of anything but a string or a
+number, `asInt` and `asNumber` of anything but a number. `asInt` fails with
+`StrError.OUT_OF_RANGE` when the integral part is outside the range of an `int`,
+`asNumber` when the literal is beyond the range of a `double`. Up to 0.20.0 all
+these cases returned the zero value. Ask the kind first (`isString`, `kind`)
+when the document may hold another.
 
 #### `size` · `at`
 ```fly
 public int size(const pointer v)
 public pointer at(const pointer v, const int i)
 ```
-Array length, and element `i` — `0` when `v` is not an array or `i` is out of
-range.
+Array length, and element `i`. `size` is `0` for a value that is not an array.
+`at` fails with `JsonError.WRONG_KIND` when `v` is not an array, and with
+`RuntimeError.INDEX` when `i` is out of range (up to 0.20.0 it returned `0`).
+The array keeps the element.
 
-#### `keyCount` · `keyAt` · `has` · `get`
+#### `keyCount` · `keyAt` · `has` · `get` · `find`
 ```fly
 public int keyCount(const pointer v)
 public string keyAt(const pointer v, const int i)
 public bool has(const pointer v, const string key)
 public pointer get(const pointer v, const string key)
+public bool, pointer find(const pointer v, const string key)
 ```
-Object members, in **insertion order**. `get` returns `0` when the key is absent
-or `v` is not an object.
+Object members, in **insertion order**. `keyCount` is `0` and `has` is `false`
+for a value that is not an object.
+
+- `keyAt` fails with `JsonError.WRONG_KIND` when `v` is not an object, and with
+  `RuntimeError.INDEX` when `i` is out of range (up to 0.20.0 it returned `""`).
+- `get` returns the value stored under `key`. It fails with
+  `JsonError.WRONG_KIND` when `v` is not an object, and with
+  `JsonError.NO_MEMBER` when the object has no such member (up to 0.20.0 it
+  returned `0`).
+- `find` (from 0.21.0) says whether there is a value under `key`, and gives it:
+  `false` and `0` when there is none, or when `v` is not an object. It never
+  fails. Use it for a member that may be missing.
+
+The object keeps the value that `get` and `find` return: do not free it.
+
+```fly
+bool found = false
+pointer port = 0
+found, port = json.find(doc, "port")
+int n = 8080
+if found {
+    n = json.asInt(port)
+}
+```
 
 #### `freeValue`
 ```fly
@@ -3187,7 +3685,8 @@ time.
 public void add(const pointer arr, const pointer child)
 ```
 Appends `child` to an array, which **adopts** it. When `arr` is not an array
-nothing is added and `child` is released: `add` always takes the child.
+`child` is released and `add` fails with `JsonError.WRONG_KIND`: `add` always
+takes the child (up to 0.20.0 this case was silent).
 
 #### `put`
 ```fly
@@ -3195,7 +3694,8 @@ public void put(const pointer obj, const string key, const pointer child)
 ```
 Sets `key` on an object, which **adopts** the value. Replacing an existing key
 keeps its original position and frees the old value. When `obj` is not an
-object nothing is set and `child` is released.
+object `child` is released and `put` fails with `JsonError.WRONG_KIND` (up to
+0.20.0 this case was silent).
 
 ---
 
@@ -3217,11 +3717,12 @@ exactly like `write`.
 #### `escape` · `unescape`
 ```fly
 public string escape(const string s)
-public string unescape(const string s, int errOut)
+public string unescape(const string s)
 ```
 The JSON-escaped **body** of a string, without the surrounding quotes, and its
-inverse. `unescape` decodes the full escape set including `\uXXXX` and surrogate
-pairs (UTF-8 encoded); `errOut` is `0`, `304`, `309` or `310`.
+inverse. `escape` never fails. `unescape` decodes the full escape set including
+`\uXXXX` and surrogate pairs (UTF-8 encoded); it fails with
+`JsonError.BAD_ESCAPE`, `BAD_UNICODE_ESCAPE` or `UNPAIRED_SURROGATE`.
 
 ```fly
 import fly.json
@@ -3238,8 +3739,7 @@ void main() {
     string text = json.write(root)        // {"name":"fly","tags":["lang"]}
     io.printLn(text)
 
-    int err = 0
-    pointer back = json.parse(text, err)
+    pointer back = json.parse(text)       // fails with a JsonError on bad text
     io.printLn(json.asString(json.get(back, "name")))   // fly
 
     json.freeValue(back)
@@ -3265,11 +3765,43 @@ This module declares **no classes and no structs**: every parameter and return
 is a plain `long`/`int`/`pointer`/`string`, so the generated header is a flat
 list of function signatures.
 
-**Errors are sentinels, not `fail`/`handle`.** A socket is a `long` and
-**negative means invalid**: every function that yields a socket returns `< 0` on
-failure, and every function that takes one treats a negative handle as an
-immediate failure — an unchecked handle propagates harmlessly instead of
-faulting.
+**An operation that does not succeed fails with a `NetError`** (from 0.21.0),
+the same constant on Windows, Linux and macOS. A socket is a `long` and is
+never negative: the functions that make one fail when they cannot. Up to 0.20.0
+they returned `< 0`, and the others returned a `bool` or a negative count. The
+end of the data is not a failure: a receive returns `0`, or `""`. The message
+has the operation, the host or address and the port where there is one, and the
+system's code, `cannot connect to 'example.org' port 80 (os error 111)`; it
+never holds what was sent. `WOULD_BLOCK` has a fixed message.
+
+```fly
+public enum NetError {
+    NO_HOST = 1,          // no address for the host name
+    REFUSED = 2,          // nobody listens on that port
+    ADDRESS_IN_USE = 3,   // the port is taken
+    TIMED_OUT = 4,        // the time given to the operation ran out (setRecvTimeout, setSendTimeout)
+    WOULD_BLOCK = 5,      // a non-blocking socket has nothing to give, or no room, right now
+    CLOSED = 6,           // the connection is gone: reset, closed by the peer, never made
+    OTHER = 7             // any other reason: the message has the system's code
+}
+```
+
+Any function that takes a socket can fail with `NetError.CLOSED` or `OTHER` when
+the socket is not usable; the entries below name the other constants.
+
+```fly
+long c = 0
+handle {
+    c = net.connectTo("example.org", 80)
+}
+if error {
+    if error.code == NetError.REFUSED {
+        io.printErrLn("nobody listens there")
+        return
+    }
+    fail error
+}
+```
 
 **Addresses are packed host-order ints**: `a<<24 | b<<16 | c<<8 | d`, so
 `127.0.0.1` is `2130706433`. There is no `htons` or `inet_addr` anywhere; the
@@ -3304,7 +3836,9 @@ public string ipToStr(const int addr)
 ```fly
 public int parseIp(const string s)
 ```
-Dotted-quad text → packed address; `0` when `s` is not one.
+Dotted-quad text → packed address; `0` when `s` is not one. It does not fail:
+`0` is the answer "not an address" (and also `0.0.0.0`; spell the wildcard as
+`anyAddr()`).
 
 ---
 
@@ -3317,7 +3851,8 @@ public int resolve(const string host)
 Host name or dotted-quad → packed IPv4; a literal address is parsed without a
 lookup. Names go through the system resolver (`getaddrinfo`, IPv4 addresses
 only); each lookup gets an answer of its own, so threads may resolve at the same
-time. `0` when the name does not resolve.
+time. Fails with `NetError.NO_HOST` when the name is empty or does not resolve
+(up to 0.20.0 it returned `0`).
 
 #### `resolveAll` · `addrCount` · `addrAt` · `addrFree`
 ```fly
@@ -3326,8 +3861,10 @@ public int addrCount(const pointer h)
 public int addrAt(const pointer h, const int i)
 public void addrFree(const pointer h)
 ```
-Every IPv4 address for `host` as an opaque list; `resolveAll` returns `0` when
-the name does not resolve. `addrFree` is safe on a null handle.
+Every IPv4 address for `host` as an opaque list, released with `addrFree`.
+`resolveAll` fails with `NetError.NO_HOST` when the name is empty or does not
+resolve (up to 0.20.0 it returned `0`). `addrAt` is `0` when `i` is out of
+range. `addrFree` is safe on a null handle.
 
 #### `reverseDns`
 ```fly
@@ -3343,7 +3880,8 @@ at the same time.
 public int peerAddr(const long s)
 public int peerPort(const long s)
 ```
-The other end of a connected socket; `0` / `-1` when not connected.
+The other end of a connected socket. They do not fail: a socket that is not
+connected answers `0` / `-1`.
 
 ---
 
@@ -3353,65 +3891,76 @@ The other end of a connected socket; `0` / `-1` when not connected.
 ```fly
 public long socket()
 ```
-A blocking IPv4 TCP socket; `< 0` on failure.
+A blocking IPv4 TCP socket. Fails with `NetError.OTHER` when the system cannot
+create one (up to 0.20.0 it returned `< 0`).
 
 #### `close`
 ```fly
 public void close(const long s)
 ```
-Releases a socket. A negative handle is ignored.
+Releases a socket. It does not fail; a negative handle is ignored.
 
 #### `shutdownWrite` · `shutdownBoth`
 ```fly
-public bool shutdownWrite(const long s)
-public bool shutdownBoth(const long s)
+public void shutdownWrite(const long s)
+public void shutdownBoth(const long s)
 ```
 Half-close the sending side so the peer sees EOF while this side can still
-read, or stop both directions.
+read, or stop both directions. They fail with a `NetError` when the system
+refuses (a socket that is not connected, for instance); up to 0.20.0 they
+returned a `bool`.
 
 ---
 
 ### Socket options
 
+Every function of this section returns nothing and fails with a `NetError`
+(usually `OTHER`, with the message `cannot set a socket option (os error N)`)
+when the system refuses the option. Up to 0.20.0 they returned a `bool`.
+
 #### `reuseAddr`
 ```fly
-public bool reuseAddr(const long s)
+public void reuseAddr(const long s)
 ```
-Allows rebinding a port still in `TIME_WAIT`. POSIX only.
+Allows rebinding a port still in `TIME_WAIT`. POSIX only: on Windows it does
+nothing.
 
 #### `setRecvTimeout` · `setSendTimeout`
 ```fly
-public bool setRecvTimeout(const long s, const int ms)
-public bool setSendTimeout(const long s, const int ms)
+public void setRecvTimeout(const long s, const int ms)
+public void setSendTimeout(const long s, const int ms)
 ```
-Bound how long a blocking receive or send waits.
+Bound how long a blocking receive or send waits; `ms <= 0` waits without a
+limit again. A receive or a send that runs out of time fails with
+`NetError.TIMED_OUT`.
 
 #### `setNonBlocking`
 ```fly
-public bool setNonBlocking(const long s, const bool on)
+public void setNonBlocking(const long s, const bool on)
 ```
-When on, an operation that would block fails instead.
+When on, an operation that would block fails with `NetError.WOULD_BLOCK`
+instead.
 
 #### `setNoDelay` · `setKeepAlive` · `setBroadcast`
 ```fly
-public bool setNoDelay(const long s, const bool on)
-public bool setKeepAlive(const long s, const bool on)
-public bool setBroadcast(const long s, const bool on)
+public void setNoDelay(const long s, const bool on)
+public void setKeepAlive(const long s, const bool on)
+public void setBroadcast(const long s, const bool on)
 ```
 `TCP_NODELAY`, `SO_KEEPALIVE`, and `SO_BROADCAST` (required before a datagram
 socket may send to a broadcast address).
 
 #### `setLinger`
 ```fly
-public bool setLinger(const long s, const bool on, const int sec)
+public void setLinger(const long s, const bool on, const int sec)
 ```
 `SO_LINGER`: with `on`, `close` blocks for up to `sec` seconds while unsent data
 drains.
 
 #### `setRecvBuf` · `setSendBuf`
 ```fly
-public bool setRecvBuf(const long s, const int bytes)
-public bool setSendBuf(const long s, const int bytes)
+public void setRecvBuf(const long s, const int bytes)
+public void setSendBuf(const long s, const int bytes)
 ```
 Kernel buffer sizes; the OS may round the value.
 
@@ -3419,7 +3968,9 @@ Kernel buffer sizes; the OS may round the value.
 ```fly
 public int sockError(const long s)
 ```
-The socket's pending error code, **cleared by reading it**. `0` means none.
+The socket's pending error code, **cleared by reading it**. `0` means none. The
+value is the system's raw code, not a `NetError`. It does not fail: `-1` means
+the socket could not be asked.
 
 ---
 
@@ -3427,24 +3978,37 @@ The socket's pending error code, **cleared by reading it**. `0` means none.
 
 #### `bind` · `listen` · `accept`
 ```fly
-public bool bind(const long s, const int addr, const int port)
-public bool listen(const long s, const int backlog)
+public void bind(const long s, const int addr, const int port)
+public void listen(const long s, const int backlog)
 public long accept(const long s)
 ```
 `port` `0` requests an ephemeral port — read it back with `localPort`. `accept`
-blocks and returns the new socket, `< 0` on error.
+blocks and returns the new socket.
+
+- `bind` fails with `NetError.ADDRESS_IN_USE` when the port is taken, and with
+  `OTHER` for another refusal (a port that needs a privilege). The message has
+  the port: `cannot bind port 8080 (os error 98)`.
+- `listen` fails with a `NetError` when the socket cannot listen.
+- `accept` fails with `NetError.TIMED_OUT` when the time of `setRecvTimeout`
+  ran out, with `WOULD_BLOCK` on a non-blocking socket with no pending
+  connection, and with `CLOSED` or `OTHER` otherwise.
+
+Up to 0.20.0 `bind` and `listen` returned a `bool` and `accept` returned `< 0`.
 
 #### `localPort`
 ```fly
 public int localPort(const long s)
 ```
-The port the socket is actually bound to, in host order; `-1` on error.
+The port the socket is actually bound to, in host order. Fails with a
+`NetError` when the socket has none to give (up to 0.20.0 it returned `-1`).
 
 #### `listenOn`
 ```fly
 public long listenOn(const int addr, const int port, const int backlog)
 ```
-`socket` + `reuseAddr` + `bind` + `listen` in one call.
+`socket` + `reuseAddr` + `bind` + `listen` in one call. Returns the listening
+socket. It fails as those do, `NetError.ADDRESS_IN_USE` when the port is taken;
+the socket it opened is closed first.
 
 ---
 
@@ -3452,10 +4016,17 @@ public long listenOn(const int addr, const int port, const int backlog)
 
 #### `connect` · `connectTo`
 ```fly
-public bool connect(const long s, const int addr, const int port)
+public void connect(const long s, const int addr, const int port)
 public long connectTo(const string host, const int port)
 ```
-`connectTo` resolves, creates the socket and connects; `< 0` on any failure.
+`connect` is a blocking connect to `addr:port`. `connectTo` resolves, creates
+the socket and connects, and returns the connected socket; when it fails, the
+socket it opened is closed first.
+
+Both fail with `NetError.REFUSED` when nobody listens on the port, with
+`TIMED_OUT` when the host does not answer in time, and with `OTHER` when the
+host cannot be reached; `connectTo` also fails with `NO_HOST` when the name does
+not resolve. Up to 0.20.0 `connect` returned a `bool` and `connectTo` `< 0`.
 
 ---
 
@@ -3464,20 +4035,31 @@ public long connectTo(const string host, const int port)
 #### `send` · `sendAll` · `sendStr`
 ```fly
 public long send(const long s, const pointer buf, const int n)
-public bool sendAll(const long s, const pointer buf, const int n)
-public bool sendStr(const long s, const string data)
+public void sendAll(const long s, const pointer buf, const int n)
+public void sendStr(const long s, const string data)
 ```
-`send` is **one** attempt and may write fewer bytes than asked; `sendAll` loops
-until everything is out. Sending an empty string succeeds without touching the
-socket.
+`send` is **one** attempt and may write fewer bytes than asked; it returns the
+count. `sendAll` loops until everything is out. Sending an empty string
+succeeds without touching the socket.
+
+All three fail with `NetError.CLOSED` when the peer went away, with `TIMED_OUT`
+when the time of `setSendTimeout` ran out, and with `WOULD_BLOCK` on a
+non-blocking socket with no room. Up to 0.20.0 `send` returned `< 0`, and
+`sendAll` and `sendStr` a `bool`.
 
 #### `recv` · `recvExact`
 ```fly
 public long recv(const long s, const pointer buf, const int n)
 public long recvExact(const long s, const pointer buf, const int n)
 ```
-`recv` is one blocking receive — `0` at EOF, `< 0` on error. `recvExact` loops
-over short reads; a result below `n` means EOF or an error arrived first.
+`recv` is one blocking receive of up to `n` bytes: it returns the count, `0` at
+EOF (the peer shut down cleanly). `recvExact` loops over short reads; a result
+below `n` means EOF arrived first.
+
+Both fail with `NetError.TIMED_OUT` when the time of `setRecvTimeout` ran out,
+with `WOULD_BLOCK` on a non-blocking socket with nothing to read, and with
+`CLOSED` when the connection broke. Up to 0.20.0 `recv` returned `< 0`, and
+`recvExact` a short count.
 
 #### `recvStr` · `recvUpTo` · `recvAll`
 ```fly
@@ -3486,6 +4068,24 @@ public string recvUpTo(const long s, const int limit)
 public string recvAll(const long s)
 ```
 One receive into a fresh string; read until EOF or `limit` bytes; read until EOF.
+Each returns `""` when the peer sent nothing before the end: that is not a
+failure. An error fails as `recv` does, and what `recvUpTo` or `recvAll` read
+before it is dropped. Up to 0.20.0 an error returned `""` too.
+
+```fly
+net.setRecvTimeout(c, 2000)
+string reply = ""
+handle {
+    reply = net.recvStr(c, 4096)
+}
+if error {
+    if error.code == NetError.TIMED_OUT {
+        io.printErrLn("no answer in two seconds")
+    } else {
+        fail error
+    }
+}
+```
 
 ---
 
@@ -3495,7 +4095,8 @@ One receive into a fresh string; read until EOF or `limit` bytes; read until EOF
 ```fly
 public long socketUdp()
 ```
-A blocking IPv4 UDP socket; bind it with `bind`.
+A blocking IPv4 UDP socket; bind it with `bind`. Fails with `NetError.OTHER`
+when the system cannot create one (up to 0.20.0 it returned `< 0`).
 
 #### `fromNew` · `fromAddr` · `fromPort` · `fromFree`
 ```fly
@@ -3509,16 +4110,22 @@ The 8-byte scratch that `recvFrom` fills with the sender's address and port.
 #### `sendTo` · `sendStrTo`
 ```fly
 public long sendTo(const long s, const pointer buf, const int n, const int addr, const int port)
-public bool sendStrTo(const long s, const string data, const int addr, const int port)
+public void sendStrTo(const long s, const string data, const int addr, const int port)
 ```
-One datagram to `addr:port`.
+One datagram to `addr:port`; `sendTo` returns the bytes accepted. An empty
+string sends an empty datagram. Both fail with a `NetError` when the datagram
+cannot be sent; the message has the address and the port. Up to 0.20.0 `sendTo`
+returned `< 0` and `sendStrTo` a `bool`.
 
 #### `recvFrom` · `recvStrFrom`
 ```fly
 public long recvFrom(const long s, const pointer buf, const int n, const pointer from)
 public string recvStrFrom(const long s, const int max, const pointer from)
 ```
-One datagram, with the sender written into `from`.
+One datagram, with the sender written into `from`. A count of `0`, or `""`, is
+an empty datagram. Both fail with `NetError.TIMED_OUT` when the time of
+`setRecvTimeout` ran out, with `WOULD_BLOCK` on a non-blocking socket with
+nothing to read, and with `OTHER` otherwise (up to 0.20.0: `< 0` and `""`).
 
 ---
 
@@ -3548,18 +4155,21 @@ public int pollCount(const pointer ps)
 #### `pollAdd` · `pollSet` · `pollRemove`
 ```fly
 public int pollAdd(const pointer ps, const long s, const int events)
-public bool pollSet(const pointer ps, const int i, const int events)
-public bool pollRemove(const pointer ps, const int i)
+public void pollSet(const pointer ps, const int i, const int events)
+public void pollRemove(const pointer ps, const int i)
 ```
 `pollAdd` returns the new entry's index. **`pollRemove` moves the last entry
-into the hole**, so indices after a removal are not stable.
+into the hole**, so indices after a removal are not stable. `pollSet` and
+`pollRemove` fail with `RuntimeError.INDEX` when `i` is not an entry of the set
+(up to 0.20.0 they returned a `bool`).
 
 #### `pollSocketAt` · `pollEventsAt`
 ```fly
 public long pollSocketAt(const pointer ps, const int i)
 public int pollEventsAt(const pointer ps, const int i)
 ```
-What is registered at entry `i`.
+What is registered at entry `i`. They do not fail: an index out of range
+answers `-1` and `0`.
 
 #### `pollWait` · `pollRevents` · `pollIsReady`
 ```fly
@@ -3568,13 +4178,15 @@ public int pollRevents(const pointer ps, const int i)
 public bool pollIsReady(const pointer ps, const int i, const int mask)
 ```
 `pollWait` blocks until at least one socket is ready and returns how many are,
-`0` on timeout, `-1` on error; then read each entry's `pollRevents`.
+`0` on timeout; then read each entry's `pollRevents`. A timeout is an answer,
+not a failure. `pollWait` fails with a `NetError` when the system's poll itself
+fails (up to 0.20.0 it returned `-1`).
 
 ```fly
 import fly.net
 
 void main() {
-    long srv = net.listenOn(net.loopback(), 0, 8)
+    long srv = net.listenOn(net.loopback(), 0, 8)   // fails with a NetError, never < 0
     int port = net.localPort(srv)
 
     long c = net.connectTo("127.0.0.1", port)
@@ -3612,14 +4224,27 @@ failing mysteriously at handshake time.
 | Windows | Schannel |
 | macOS | none — `tlsAvailable()` is `false` |
 
-A connection is an opaque `pointer`, `0` = invalid.
+A connection is an opaque `pointer`. The functions that make one fail when they
+cannot (from 0.21.0; up to 0.20.0 they returned `0`).
+
+The error enum of the module is `TlsError`. What goes wrong below TLS, in the
+resolution or the connection, fails with a `NetError`.
+
+```fly
+public enum TlsError {
+    NOT_AVAILABLE = 1,     // no TLS backend is linked into this program
+    BAD_CERTIFICATE = 2,   // the server's certificate was refused: not trusted, expired, another name
+    HANDSHAKE = 3,         // the two sides did not agree on a session
+    OTHER = 4              // a read or a write on the session failed
+}
+```
 
 A block the backend cannot allocate for itself (Schannel's buffers, the
 connection handle) stops the program with `fatal error: out of memory` and exit
 code 134, like every allocation (Language Reference §6.6,
 [Out of memory](@/docs/Fly-Language-Reference.md#out-of-memory);
 fly-lang/fly#363). Memory OpenSSL fails to get for itself during the handshake
-is a failed connection: `0`.
+is a failed connection: `TlsError.HANDSHAKE`.
 
 **Verification is on by default** and is a per-connection parameter — there is
 no global switch. Turning it off accepts *any* certificate and defeats the point
@@ -3638,8 +4263,34 @@ public pointer tlsConnect(const string host, const int port)
 public pointer tlsConnectOpts(const string host, const int port, const bool verify, const int timeoutMs)
 ```
 Resolve, connect and handshake in one call. `tlsConnect` is `tlsConnectOpts`
-with verification **on** and no timeout. Both return `0` on any failure, having
-closed the socket they opened.
+with verification **on** and no timeout; a `timeoutMs` above `0` bounds every
+later read.
+
+Both fail, having closed the socket they opened:
+
+- with `TlsError.NOT_AVAILABLE` when no backend is linked into the program;
+- with a `NetError` when the connection cannot be made (`NO_HOST`, `REFUSED`,
+  `TIMED_OUT`…, as `net.connectTo`);
+- with `TlsError.BAD_CERTIFICATE` when the server's certificate is refused;
+- with `TlsError.HANDSHAKE` when the session cannot be made for another reason.
+
+```fly
+pointer c = 0
+handle {
+    c = tls.tlsConnect("example.org", 443)
+}
+if error {
+    if error.code == TlsError.BAD_CERTIFICATE {
+        io.printErrLn("the certificate of example.org is not trusted")
+        return
+    }
+    fail error
+}
+```
+
+A comparison of `error.code` with an enum constant matches the enum and the
+number: `TlsError.BAD_CERTIFICATE` and `NetError.REFUSED` are both `2`, and are
+never taken for one another.
 
 #### `tlsWrap`
 ```fly
@@ -3647,7 +4298,9 @@ public pointer tlsWrap(const long sock, const string sniHost, const bool verify)
 ```
 Puts an already-connected socket into a TLS session. `sniHost` is sent as the
 SNI server name and, when `verify`, checked against the certificate. The socket
-becomes **owned** by the connection.
+becomes **owned** by the connection. Fails with `TlsError.NOT_AVAILABLE` when no
+backend is linked, with `BAD_CERTIFICATE` when the certificate is refused, and
+with `HANDSHAKE` for any other reason; the socket is then still the caller's.
 
 #### `tlsSocket`
 ```fly
@@ -3659,10 +4312,12 @@ writing it directly would bypass the encryption.
 #### `tlsSend` · `tlsSendStr`
 ```fly
 public long tlsSend(const pointer c, const pointer buf, const int n)
-public bool tlsSendStr(const pointer c, const string data)
+public void tlsSendStr(const pointer c, const string data)
 ```
-One write. Unlike a raw socket this is either all of `n` or an error — the
-record layer does not do short writes.
+One write. Unlike a raw socket this is all of `n` — the record layer does not
+do short writes. An empty string succeeds without touching the connection. Both
+fail with `TlsError.OTHER` when the write fails or `c` is a null handle (up to
+0.20.0 `tlsSend` returned `< 0` and `tlsSendStr` a `bool`).
 
 #### `tlsRecv` · `tlsRecvStr` · `tlsRecvAll`
 ```fly
@@ -3670,15 +4325,13 @@ public long tlsRecv(const pointer c, const pointer buf, const int n)
 public string tlsRecvStr(const pointer c, const int max)
 public string tlsRecvAll(const pointer c)
 ```
-One blocking read (`0` at a clean end of session, `< 0` on error or timeout),
-one read into a fresh string, or everything until the session ends.
+One blocking read (`0` at a clean end of session), one read into a fresh string
+(`""` at the end of the session), or everything until the session ends. The end
+of the session is not a failure. An error or a timeout fails with
+`TlsError.OTHER`, and what `tlsRecvAll` read before it is dropped (up to 0.20.0:
+`< 0` and `""`).
 
-#### `tlsLastError`
-```fly
-public int tlsLastError(const pointer c)
-```
-The backend's raw error code for the last failed operation, `0` when none. Not
-translated.
+`tlsLastError` is removed from 0.21.0: the failure says what went wrong.
 
 #### `tlsClose` · `tlsFree`
 ```fly
@@ -3707,6 +4360,20 @@ string-out — testable without a socket.
 > HTTP lines end in CRLF (`"\r\n"`), not a bare LF. The functions here write the
 > terminators for you, so build message text with them rather than by hand.
 
+The error enum of the module is `HttpError`. A status such as 404 is a
+response, not a failure: read it with `respStatus` or `getStatus`. What goes
+wrong below HTTP fails with a `NetError` or a `TlsError`.
+
+```fly
+public enum HttpError {
+    BAD_URL = 1,              // a URL without a host, or with a port that is not a number
+    BAD_RESPONSE = 2,         // no response, or one that is not HTTP: cut short, no status line
+    TOO_MANY_REDIRECTS = 3,   // more redirects than getFollow was allowed to follow
+    NO_HEADER = 4,            // header, respHeader or contentLength of a header the message does not have
+    NO_PARAMETER = 5          // queryParam of a parameter the request does not have
+}
+```
+
 ### Parsing a request
 
 #### `method` · `target` · `version` · `path` · `query`
@@ -3717,16 +4384,36 @@ public string version(const string raw)
 public string path(const string raw)
 public string query(const string raw)
 ```
-Request-line fields; `""` when it is unparseable. `target` includes the query,
-`path` is the part before `?`.
+Request-line fields. They do not fail: each is `""` when the request line
+cannot be read, and `query` is `""` when the target has none. `target` includes
+the query, `path` is the part before `?`.
 
-#### `header` · `contentLength`
+#### `header` · `findHeader` · `contentLength`
 ```fly
 public string header(const string raw, const string name)
+public bool, string findHeader(const string raw, const string name)
 public int contentLength(const string raw)
 ```
-Case-insensitive header lookup, value trimmed. `contentLength` is `-1` when the
-header is absent, not a number or beyond an `int`.
+Case-insensitive header lookup, value trimmed of surrounding spaces. They work
+on a response too.
+
+- `header` returns the value. It fails with `HttpError.NO_HEADER` when the
+  message does not have the header (up to 0.20.0 it returned `""`).
+- `findHeader` (from 0.21.0) says whether the message has the header, and its
+  value; `false` and `""` when it has not. It never fails. A header with an
+  empty value is `true` and `""`.
+- `contentLength` returns the value of `Content-Length`. It fails with
+  `HttpError.NO_HEADER` when the header is absent, and with `BAD_RESPONSE` when
+  the value is not a number or is beyond an `int` (up to 0.20.0 it returned `-1`).
+
+```fly
+bool found = false
+string kind = ""
+found, kind = http.findHeader(raw, "Content-Type")
+if found == false {
+    kind = "application/octet-stream"
+}
+```
 
 #### `headerEnd` · `body` · `isComplete`
 ```fly
@@ -3735,7 +4422,9 @@ public string body(const string raw)
 public bool isComplete(const string raw)
 ```
 Index of the first byte after the `CRLFCRLF`, the body, and whether the whole
-message has arrived — `isComplete` is the receive loop's stop condition.
+message has arrived — `isComplete` is the receive loop's stop condition. They
+answer for a message that is still arriving, so they do not fail: `headerEnd`
+is `-1` and `body` is `""` while the header block is incomplete.
 
 #### `isChunked` · `dechunk` · `bodyDecoded`
 ```fly
@@ -3744,13 +4433,32 @@ public string dechunk(const string body)
 public string bodyDecoded(const string raw)
 ```
 Chunked transfer coding. `bodyDecoded` is the one to reach for: it returns the
-body with the transfer coding already removed.
+body with the transfer coding already removed. `dechunk` does not fail: it
+returns `""` for a body that is malformed or incomplete, so pair it with
+`isComplete`.
 
-#### `queryParam`
+#### `queryParam` · `findQueryParam`
 ```fly
 public string queryParam(const string raw, const string key)
+public bool, string findQueryParam(const string raw, const string key)
 ```
-The value of `key` in the query string; `""` when absent.
+The value of `key` in the query string, as it is written: there is no
+percent-decoding.
+
+- `queryParam` fails with `HttpError.NO_PARAMETER` when the request does not
+  have the parameter (up to 0.20.0 it returned `""`).
+- `findQueryParam` (from 0.21.0) says whether the query string has `key`, and
+  its value; `false` and `""` when it has not. It never fails.
+
+```fly
+bool found = false
+string page = ""
+found, page = http.findQueryParam(raw, "page")
+int n = 1
+if found {
+    n = str.toInt(page)       // fails with a StrError when it is not a number
+}
+```
 
 ---
 
@@ -3800,13 +4508,23 @@ The value for an `Authorization` header: `"Basic "` followed by the base64 of
 
 ### Reading a response
 
-#### `respStatus` · `respHeader` · `respBody`
+#### `respStatus` · `respHeader` · `findRespHeader` · `respBody`
 ```fly
 public int respStatus(const string raw)
 public string respHeader(const string raw, const string name)
+public bool, string findRespHeader(const string raw, const string name)
 public string respBody(const string raw)
 ```
-Status code (`-1` when unparseable or beyond an `int`), case-insensitive header lookup, and body.
+Status code, case-insensitive header lookup, and body.
+
+- `respStatus` fails with `HttpError.BAD_RESPONSE` when `raw` is not an HTTP
+  response: no status line, or a status that is not a number of an `int` (up to
+  0.20.0 it returned `-1`).
+- `respHeader` fails with `HttpError.NO_HEADER` when the response does not have
+  the header (up to 0.20.0 it returned `""`).
+- `findRespHeader` (from 0.21.0) says whether the response has the header, and
+  its value; `false` and `""` when it has not. It never fails.
+- `respBody` does not fail: it is `""` while the header block is incomplete.
 
 ---
 
@@ -3819,8 +4537,11 @@ public string urlHost(const string url)
 public int urlPort(const string url)
 public string urlPath(const string url)
 ```
-`urlPort` falls back to 80 for `http` and 443 for `https` (`-1` when the port is not a number or
-beyond an `int`); `urlPath` is `"/"` when the URL has none.
+`urlPort` is the explicit port, else 80 for `http` and 443 for `https` (80 when
+there is no scheme). It fails with `HttpError.BAD_URL` when the port is present
+but is not a number, or is beyond an `int` (up to 0.20.0 it returned `-1`). The
+others do not fail: `urlScheme` is `""` when the URL has no scheme, `urlHost` is
+`""` for a malformed URL, and `urlPath` is `"/"` when the URL has none.
 
 #### `isRedirect` · `resolveUrl` · `redirectTarget`
 ```fly
@@ -3830,7 +4551,9 @@ public string redirectTarget(const string resp, const string baseUrl)
 ```
 `isRedirect` is a 3xx carrying a `Location` worth following (304 is not).
 `resolveUrl` makes an absolute URL from a `Location` value and the URL it came
-from.
+from; `""` when `location` is empty or the base URL has no host.
+`redirectTarget` is the absolute URL a 3xx response points at, or `""` when the
+response is not a redirect or has no `Location`. They do not fail.
 
 ---
 
@@ -3857,7 +4580,10 @@ header; `mpFinish` appends the closing delimiter and returns the body.
 ```fly
 public string exchange(const string host, const int port, const string rawRequest)
 ```
-Connect, send one request, read the whole response, close.
+Connect, send one request, read the whole response, close. Fails with a
+`NetError` when the connection cannot be made or breaks (`NO_HOST`, `REFUSED`,
+`TIMED_OUT`, `CLOSED`…), and with `HttpError.BAD_RESPONSE` when the server
+answers nothing (up to 0.20.0 it returned `""`).
 
 #### `get` · `getFollow` · `getStatus`
 ```fly
@@ -3866,7 +4592,41 @@ public string getFollow(const string url, const int maxHops)
 public int getStatus(const string url)
 ```
 GET a URL and return the **body** with the transfer coding removed, optionally
-following up to `maxHops` redirects; or just the status code (`-1` on failure).
+following up to `maxHops` redirects; or just the status code.
+
+**A status is not a failure.** `get` and `getFollow` return `""` when the
+(final) status is not 2xx: read the status with `getStatus`. `get` does not
+follow a 3xx.
+
+**No valid response is a failure** (from 0.21.0; up to 0.20.0 it was `""`, or
+`-1` for `getStatus`). All three fail:
+
+- with a `NetError` when the connection cannot be made or breaks;
+- with `HttpError.BAD_RESPONSE` when what comes back is not HTTP, or the
+  connection closes before the end of the response;
+- with `HttpError.BAD_URL` when the URL has no host, or its port is not a number;
+- with `TlsError.NOT_AVAILABLE` for an `https` URL in a program with no HTTPS
+  backend, and with another `TlsError` when the session cannot be made.
+
+`getFollow` also fails with `HttpError.TOO_MANY_REDIRECTS` when it has followed
+`maxHops` redirects and the response is one more (this is what stops a redirect
+loop), with `BAD_RESPONSE` for a redirect that names no target, and with
+`BAD_URL` for an `https` URL, given or reached by a redirect: it follows plain
+`http` only.
+
+```fly
+string body = ""
+handle {
+    body = http.get("http://example.com/v1/pkg")
+}
+if error {
+    io.printErrLn("no answer: {error.message}")
+    return
+}
+if str.isEmpty(body) {
+    int status = http.getStatus("http://example.com/v1/pkg")   // 404, 500…
+}
+```
 
 #### `download` · `postFile`
 ```fly
@@ -3876,6 +4636,12 @@ public bool postFile(const string url, const string filePath, const string token
 GET a URL into a file (written in binary mode), and POST a file's contents as
 `application/octet-stream` with an optional bearer token. A chunked response is
 decoded before it is written, so the file holds the body and nothing else.
+
+The result is about the status alone: `true` when it is 2xx (and, for
+`download`, the file is written), `false` for any other status; `destPath` is
+then left untouched. A request that gets no valid response fails as `get` does;
+a file that cannot be read (`postFile`) or written (`download`) fails with an
+`FsError`. Up to 0.20.0 `false` covered all of these.
 
 ---
 
@@ -3890,6 +4656,14 @@ public void connClose(const long s)
 ```
 A connection intended for several exchanges. Check `connIsClosing` on each
 response: it is `true` when the server will not accept another request.
+
+- `connOpen` returns the socket. It fails with a `NetError` when the connection
+  cannot be made (up to 0.20.0 it returned `-1`). A `timeoutMs` above `0` bounds
+  every later read.
+- `connExchange` sends one request and reads exactly one response. It fails
+  with a `NetError` when the send fails or the receive runs out of time
+  (`NetError.TIMED_OUT`), and with `HttpError.BAD_RESPONSE` when the peer closes
+  before the end of the response (up to 0.20.0 it returned `""`).
 
 ---
 
@@ -3911,17 +4685,21 @@ public int getSecureStatus(const string url)
 public bool downloadSecure(const string url, const string destPath)
 public bool postFileSecure(const string url, const string filePath, const string token)
 ```
-The `https` counterparts. The plain `get`/`download`/`postFile` above dispatch
-to these automatically for an `https` URL.
+The `https` counterparts. The plain `get`/`getStatus`/`download`/`postFile`
+above dispatch to these automatically for an `https` URL. They return and fail
+as those do: `getSecure` is `""` for a status that is not 2xx, `downloadSecure`
+and `postFileSecure` are `false` for one, and a request that gets no response
+fails (up to 0.20.0: `""`, `-1` and `false`).
 
-When no backend is available an `https` URL **fails** rather than silently
-downgrading to plaintext, and nothing falls back to an external tool.
+When no backend is available an `https` URL **fails** with
+`TlsError.NOT_AVAILABLE` rather than silently downgrading to plaintext, and
+nothing falls back to an external tool.
 
 ```fly
 import fly.net.http
 
 void main() {
-    string body = http.get("http://example.com/v1/pkg")
+    string body = http.get("http://example.com/v1/pkg")       // fails when there is no response
     int code = http.getStatus("http://example.com/v1/pkg")   // 200
 }
 ```
@@ -3940,29 +4718,43 @@ import fly.targz
 Compression is deliberately **not** implemented: nothing in the toolchain
 produces archives, only consumes them.
 
-Every entry point takes an `errOut` and the caller checks it rather than the
-emptiness of the result — inflating an empty stream legitimately yields `""`.
+A stream or an archive that cannot be read fails with a constant of
+`TarGzError`, the error enum of the module (from 0.21.0; up to 0.20.0 every
+entry point took an `int errOut` with the same numbers). Inflating an empty
+stream gives `""`, which is not a failure.
 
-| Code | Meaning |
-|---|---|
-| 1 | truncated input — the stream ended mid-symbol |
-| 2 | not a gzip stream (bad magic) |
-| 3 | unsupported gzip method or reserved flag |
-| 4 | invalid DEFLATE block type |
-| 5 | invalid Huffman code |
-| 6 | a back-reference pointing before the start of the output |
-| 7 | CRC-32 mismatch — the payload is corrupt |
-| 8 | ISIZE mismatch — the payload is truncated |
-| 9 | bad tar header checksum — not an ustar archive, or corrupt |
-| 10 | an entry could not be written to disk |
-| 11 | an entry whose path escapes the destination directory |
-| 12 | a stored block whose NLEN is not the one's complement of its LEN |
-| 13 | the decompressed output would exceed the size limit |
+| Constant | Number | Meaning |
+|---|---|---|
+| `TRUNCATED` | 1 | truncated input — the input ends before its content does |
+| `NOT_GZIP` | 2 | not a gzip stream (bad magic) |
+| `UNSUPPORTED` | 3 | unsupported gzip method or reserved flag |
+| `BAD_BLOCK` | 4 | invalid DEFLATE block type |
+| `BAD_CODE` | 5 | invalid Huffman code |
+| `BAD_DISTANCE` | 6 | a back-reference pointing before the start of the output |
+| `BAD_CHECKSUM` | 7 | CRC-32 mismatch — the payload is corrupt |
+| `BAD_SIZE` | 8 | ISIZE mismatch — the payload is truncated |
+| `BAD_HEADER` | 9 | a tar header that is damaged, or not a tar header |
+| `NOT_WRITTEN` | 10 | an entry could not be written to disk |
+| `UNSAFE_PATH` | 11 | an entry whose path escapes the destination directory |
+| `BAD_LENGTH` | 12 | a stored block whose NLEN is not the one's complement of its LEN |
+| `TOO_LARGE` | 13 | the decompressed output would exceed the size limit |
+
+```fly
+handle {
+    targz.extractTarGz("pkg.tar.gz", "deps/pkg")
+}
+if error {
+    if error.code == TarGzError.UNSAFE_PATH {
+        io.printErrLn("the archive writes outside deps/pkg: refused")
+    }
+    fail error
+}
+```
 
 **Size limit** (from 0.16.0). DEFLATE expands up to about 1032:1, so a 1 MB
 "zip bomb" asks for 1 GB and a few MB more used to exhaust memory or overflow the
 output size. `inflate`, `gunzip` and `extractTarGz` stop at **256 MiB** of output
-with code `13`; `inflateMax`, `gunzipMax` and `extractTarGzMax` take another
+with `TarGzError.TOO_LARGE`; `inflateMax`, `gunzipMax` and `extractTarGzMax` take another
 limit, up to `2147483647` bytes. `gunzip` fails at once when the size its trailer
 declares is already past the limit. No expansion ratio is checked: DEFLATE bounds
 the ratio itself, and the size limit is what bounds memory.
@@ -3978,21 +4770,29 @@ Cheap enough to use as a dispatch test.
 
 #### `gunzip` · `gunzipMax`
 ```fly
-public string gunzip(const string data, int errOut)
-public string gunzipMax(const string data, const int maxBytes, int errOut)
+public string gunzip(const string data)
+public string gunzipMax(const string data, const int maxBytes)
 ```
 Decompresses a complete gzip member and **verifies** it: the CRC-32 catches
 corruption in transit and the ISIZE catches truncation, which a CRC alone would
-miss on a stream that happens to end at a block boundary. At most 256 MiB of
-output, or `maxBytes`; past it, code `13`.
+miss on a stream that happens to end at a block boundary. `""` is an empty
+file. At most 256 MiB of output, or `maxBytes`.
+
+Fails with `TarGzError.NOT_GZIP` when the data is not a gzip stream, with
+`UNSUPPORTED` for a method or a flag that is not supported, with `BAD_CHECKSUM`
+or `BAD_SIZE` when the content does not match its trailer, with `TOO_LARGE`
+past the limit, and with the constants of `inflate` for a damaged stream.
 
 #### `inflate` · `inflateMax`
 ```fly
-public string inflate(const string data, int errOut)
-public string inflateMax(const string data, const int maxBytes, int errOut)
+public string inflate(const string data)
+public string inflateMax(const string data, const int maxBytes)
 ```
 Decompresses a raw DEFLATE stream, with no gzip or zlib wrapper. At most 256 MiB
-of output, or `maxBytes`; past it, code `13`.
+of output, or `maxBytes`.
+
+Fails with the `TarGzError` that names the damage: `TRUNCATED`, `BAD_BLOCK`,
+`BAD_CODE`, `BAD_DISTANCE`, `BAD_LENGTH`; and with `TOO_LARGE` past the limit.
 
 ---
 
@@ -4004,10 +4804,25 @@ public pointer tarOpen(const string data)
 public bool tarNext(const pointer h)
 public void tarFree(const pointer h)
 ```
-A reader over the archive bytes, owning its own copy. `tarNext` advances to the
-next **real** entry — GNU long-name and pax extension records are consumed
-rather than reported — and returns `false` at the end of the archive *or* on
-error.
+A reader over the archive bytes, owning its own copy. `tarOpen` fails with
+`TarGzError.TRUNCATED` when the input is too short to hold one header (up to
+0.20.0 it returned `0`). `tarNext` advances to the next **real** entry — GNU
+long-name and pax extension records are consumed rather than reported — and
+returns `false` at the end of the archive, and only then. A damaged archive
+fails with `TarGzError.BAD_HEADER`: a header that fails its checksum, or one
+that claims more data than the archive holds (a hostile size such as 2^31 is
+`BAD_HEADER`, not an overflow).
+
+```fly
+pointer h = targz.tarOpen(data)
+while targz.tarNext(h) {
+    io.printLn(targz.tarName(h))
+}
+targz.tarFree(h)
+```
+
+`tarErr` is removed from 0.21.0: up to 0.20.0 `tarNext` returned `false` on a
+damaged archive too, and `tarErr` told the two apart.
 
 #### `tarName` · `tarSize` · `tarType` · `tarIsFile` · `tarIsDir` · `tarData`
 ```fly
@@ -4020,15 +4835,7 @@ public string tarData(const pointer h)
 ```
 The current entry. `tarType` is the raw typeflag (`48`/`0` regular, `53`
 directory, `50` symlink); the two predicates spare the caller the ASCII codes.
-
-#### `tarErr`
-```fly
-public int tarErr(const pointer h)
-```
-`0` while the archive reads cleanly, `9` once a header failed its checksum or
-claimed more data than the archive holds (0.16: a hostile size such as 2^31 is
-error 9, not an overflow) — `tarNext` returning `false` means "end of archive"
-only when this is `0`.
+These do not fail.
 
 ---
 
@@ -4046,15 +4853,26 @@ can write.
 
 #### `extractTar` · `extractTarGz` · `extractTarGzMax`
 ```fly
-public bool extractTar(const string data, const string destDir, int errOut)
-public bool extractTarGz(const string archivePath, const string destDir, int errOut)
-public bool extractTarGzMax(const string archivePath, const string destDir, const int maxBytes, int errOut)
+public void extractTar(const string data, const string destDir)
+public void extractTarGz(const string archivePath, const string destDir)
+public void extractTarGzMax(const string archivePath, const string destDir, const int maxBytes)
 ```
 Unpack an in-memory ustar archive, or read a `.tar.gz` from disk, verify it and
-unpack it — creating parent directories as needed and stopping at the first
-problem. `extractTarGz` is the whole of what `tar -xzf` was being spawned for.
-The uncompressed archive may be 256 MiB at most, or `maxBytes` for
-`extractTarGzMax` (code `13`, nothing extracted).
+unpack it — creating parent directories as needed. `extractTarGz` is the whole
+of what `tar -xzf` was being spawned for. The uncompressed archive may be
+256 MiB at most, or `maxBytes` for `extractTarGzMax`.
+
+They return nothing and fail at the first problem; the entries before it stay
+on disk. (Up to 0.20.0 they returned a `bool` and took an `errOut`.)
+
+- `TarGzError.UNSAFE_PATH`: an entry whose path leaves `destDir` (see `safeName`).
+- An entry or a directory that cannot be written fails with the `FsError` of
+  the write (`ACCESS_DENIED`, `DISK_FULL`…), or with `TarGzError.NOT_WRITTEN`
+  when the write reported nothing and the file is not there.
+- `TarGzError.TRUNCATED`, `BAD_HEADER`: the archive is too short or damaged.
+- `extractTarGz` and `extractTarGzMax` also fail as `gunzip` does (`NOT_GZIP`,
+  `BAD_CHECKSUM`, `TOO_LARGE`…, nothing extracted), and with
+  `FsError.NOT_FOUND` when `archivePath` does not exist.
 
 ---
 
@@ -4083,6 +4901,8 @@ into a tracer with nothing but `FLY_LOG_LEVEL=trace` in the environment.
 
 The call-depth indentation kept by the trace hooks is process-global and not
 thread-safe; tracing assumes a single-threaded program.
+
+Writing a line to stderr never fails: a line that cannot be written is dropped.
 
 ### Levels
 
@@ -4260,6 +5080,348 @@ int at(int[] xs, const int i) {
 ```
 
 An unhandled one is reported with its name: `error RuntimeError.INDEX (2989): index out of range at main.fly:4:9`. Compared with an integer, `error.code` is the number alone (`error.code == 2989`). A run-time error that stops the program (an integer overflow, a division by zero, memory that ran out) is not a failure and has no constant here.
+
+The library raises two of these itself (from 0.21.0): `INDEX` for an index out of range in a string or a container (`str.substring`, `List.get`, `json.at`…), and `CONTAINER_CHANGED` from the iterators of `fly.data`. Every other failure of the library has the enum of its module: see [Error codes](#error-codes).
+
+---
+
+## Error codes
+
+Every error enum of the library (from 0.21.0), with the number of each constant and when it is raised. A module fails with the constants of its own enum; where it calls another module, the failure of that module goes on unchanged (`fly.net.http` lets a `NetError` through, `fly.json` a `StrError`).
+
+An index out of range in a container or a string is `RuntimeError.INDEX`, as in an array: `List.get`, `str.substring`, `str.charAt`, `json.at`, `net.pollSet`. The same constant is raised for an empty range or a negative count (`math.randInt`, `crypto.randomLong`, `crypto.randomBytes`).
+
+Import an enum by name to compare `error.code` with its constants:
+
+```fly
+import fly.os.fs
+import fly.os.fs.FsError
+import fly.error.RuntimeError
+```
+
+The comparison matches the enum and the number, so two enums that both have a `1` are never taken for one another. An unhandled failure is reported with its enum constant, its number, its message and its trace.
+
+### `StrError`
+
+The failures of `fly.str` (`import fly.str.StrError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `NOT_A_NUMBER` | `1` | the text does not spell a number |
+| `OUT_OF_RANGE` | `2` | the number, or the length of the result, does not fit its type |
+
+### `CodecError`
+
+The failures of `fly.codec` (`import fly.codec.CodecError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `BAD_CHARACTER` | `1` | a character outside the alphabet |
+| `BAD_LENGTH` | `2` | a length that cannot be valid |
+| `BAD_PADDING` | `3` | bad padding (Base64 only) |
+| `TRUNCATED_ESCAPE` | `4` | a percent escape cut by the end of the text |
+
+### `JsonError`
+
+The failures of `fly.json` (`import fly.json.JsonError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `BAD_LITERAL` | `301` | a word that is not `true`, `false` or `null` |
+| `UNEXPECTED_CHARACTER` | `302` | a byte that starts no value |
+| `UNTERMINATED_STRING` | `303` | a string without its closing quote |
+| `BAD_ESCAPE` | `304` | a backslash followed by none of the escapes |
+| `BAD_ARRAY` | `305` | an array element followed by neither `,` nor `]` |
+| `MISSING_KEY` | `306` | an object member that does not start with a string |
+| `MISSING_COLON` | `307` | a key without its `:` |
+| `BAD_OBJECT` | `308` | an object member followed by neither `,` nor `}` |
+| `BAD_UNICODE_ESCAPE` | `309` | a `\u` escape without four hexadecimal digits |
+| `UNPAIRED_SURROGATE` | `310` | half of a surrogate pair |
+| `EXTRA_TEXT` | `311` | more text after the value |
+| `BAD_NUMBER` | `312` | a number that JSON does not write that way |
+| `CONTROL_CHARACTER` | `313` | a control byte that is not escaped, inside a string |
+| `TOO_DEEP` | `314` | arrays and objects nested past the limit (512 for `parse`, the `maxDepth` of `parseDepth`) |
+| `WRONG_KIND` | `315` | the value is not of the kind that was asked for |
+| `NO_MEMBER` | `316` | the object has no member with that name |
+
+### `TarGzError`
+
+The failures of `fly.targz` (`import fly.targz.TarGzError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `TRUNCATED` | `1` | the input ends before its content does |
+| `NOT_GZIP` | `2` | not a gzip stream |
+| `UNSUPPORTED` | `3` | a gzip compression method or flag that is not supported |
+| `BAD_BLOCK` | `4` | an invalid DEFLATE block type |
+| `BAD_CODE` | `5` | an invalid Huffman code |
+| `BAD_DISTANCE` | `6` | a back-reference before the start of the output |
+| `BAD_CHECKSUM` | `7` | the content does not match its CRC-32 |
+| `BAD_SIZE` | `8` | the content does not have the size the trailer declares |
+| `BAD_HEADER` | `9` | a tar header that is damaged, or not a tar header |
+| `NOT_WRITTEN` | `10` | an entry that could not be written to disk |
+| `UNSAFE_PATH` | `11` | an entry whose path leaves the destination directory (see `safeName`) |
+| `BAD_LENGTH` | `12` | a stored block whose two lengths disagree |
+| `TOO_LARGE` | `13` | more output than the limit (256 MiB, or the `maxBytes` of the `*Max` functions) |
+
+### `DataError`
+
+The failures of `fly.data` (`import fly.data.DataError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `NO_KEY` | `1` | `get` of a key that is not in a `Map` or a `Tree` |
+| `EMPTY` | `2` | `pop`, `dequeue` or `peek` on an empty container |
+
+### `FsError`
+
+The failures of `fly.os.fs` and `fly.os.io` (`import fly.os.fs.FsError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `NOT_FOUND` | `1` | no file or directory with that name, or one of its directories is missing |
+| `ACCESS_DENIED` | `2` | the system does not allow it: permissions, a read-only file, a file in use |
+| `ALREADY_EXISTS` | `3` | the name is already taken |
+| `NOT_A_DIRECTORY` | `4` | a file where a directory is needed |
+| `IS_A_DIRECTORY` | `5` | a directory where a file is needed |
+| `NOT_EMPTY` | `6` | a directory that still has entries |
+| `DISK_FULL` | `7` | no room left on the device |
+| `OTHER` | `8` | any other reason: the message has the system's code |
+
+### `EnvError`
+
+The failures of `fly.os.env` (`import fly.os.env.EnvError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `NOT_SET` | `1` | `get` of a variable that is not set |
+| `OTHER` | `2` | the system refused: the message has its code |
+
+### `ProcError`
+
+The failures of `fly.os.proc` (`import fly.os.proc.ProcError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `NOT_STARTED` | `1` | the program cannot be started: no such program, not a program, or the system refused |
+| `OTHER` | `2` | any other reason |
+
+### `TimeError`
+
+The failures of `fly.os.time` (`import fly.os.time.TimeError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `BAD_FORMAT` | `1` | `parse` of a text that does not match its pattern |
+
+### `PathError`
+
+The failures of `fly.os.path` (`import fly.os.path.PathError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `NO_RELATIVE_PATH` | `1` | `rel` of two paths with no relative path between them |
+
+### `NetError`
+
+The failures of `fly.net` (`import fly.net.NetError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `NO_HOST` | `1` | no address for the host name |
+| `REFUSED` | `2` | nobody listens on that port |
+| `ADDRESS_IN_USE` | `3` | the port is taken |
+| `TIMED_OUT` | `4` | the time given to the operation ran out (`setRecvTimeout`, `setSendTimeout`) |
+| `WOULD_BLOCK` | `5` | a non-blocking socket has nothing to give, or no room, right now |
+| `CLOSED` | `6` | the connection is gone: reset, closed by the peer, never made |
+| `OTHER` | `7` | any other reason: the message has the system's code |
+
+### `TlsError`
+
+The failures of `fly.net.tls` (`import fly.net.tls.TlsError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `NOT_AVAILABLE` | `1` | no TLS backend is linked into this program |
+| `BAD_CERTIFICATE` | `2` | the server's certificate was refused: not trusted, expired, another name |
+| `HANDSHAKE` | `3` | the two sides did not agree on a session |
+| `OTHER` | `4` | a read or a write on the session failed |
+
+### `HttpError`
+
+The failures of `fly.net.http` (`import fly.net.http.HttpError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `BAD_URL` | `1` | a URL without a host, or with a port that is not a number |
+| `BAD_RESPONSE` | `2` | no response, or one that is not HTTP: cut short, no status line |
+| `TOO_MANY_REDIRECTS` | `3` | more redirects than `getFollow` was allowed to follow |
+| `NO_HEADER` | `4` | `header`, `respHeader` or `contentLength` of a header the message does not have |
+| `NO_PARAMETER` | `5` | `queryParam` of a parameter the request does not have |
+
+### `SyncError`
+
+The failures of `fly.sync` (`import fly.sync.SyncError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `NOT_STARTED` | `1` | the system could not start a thread |
+| `CLOSED` | `2` | `send` on a closed channel |
+| `BAD_ARGUMENT` | `3` | a value that cannot be: a negative capacity, a negative count |
+| `THREAD_FAILED` | `4` | the body of a thread failed, and its own failure could not be carried over |
+| `NOT_SUPPORTED` | `5` | the system does not have what was asked for |
+
+### `RuntimeError`
+
+The failures the language raises by itself, and the library for an index out of range (`import fly.error.RuntimeError`); see [fly.error](#fly-error).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `CONTAINER_CHANGED` | `2988` | a container changed while a `for … in` walked it |
+| `INDEX` | `2989` | an index out of range, of an array, a container or a string |
+| `SHIFT` | `2990` | a shift count below 0 or past the width of the type |
+| `CONVERSION` | `2991` | a floating-point value that the integer type cannot hold |
+| `ARRAY_SIZE` | `2992` | an array declared with a negative size |
+| `NULL` | `2993` | a member of a null reference |
+
+---
+
+## From 0.20 to 0.21
+
+What changes in a program written for 0.20.0, module by module. The left column is the 0.20.0 form, the right one the 0.21.0 form.
+
+Where a signature changed (a parameter removed, a `bool` result that became nothing, a `string` that became `bool, string`), the compiler reports every call to fix. The rows marked **`*`** are the ones to look for by hand: the code **still compiles, but now fails at run time** where it used to get a value that meant "no".
+
+### `fly.str`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `int n = str.toInt(s, e)` (also `toLong`, `toDouble`) | `int n = str.toInt(s)`; fails with `StrError.NOT_A_NUMBER` / `OUT_OF_RANGE` |
+| `int at = str.indexOf(s, sub)` (`-1`) | `found, at = str.find(s, sub)` |
+| `str.lastIndexOf(s, sub)` | `found, at = str.findLast(s, sub)` |
+| `str.indexOfFrom(s, sub, from)` | `found, at = str.findFrom(s, sub, from)` |
+| `str.substring(s, a, b)` cut to the string | **`*`** out of range, or `a > b`: fails with `RuntimeError.INDEX` |
+| `str.charAt(s, i)` `""`, `str.charCode(s, i)` `-1` past the end | **`*`** fail with `RuntimeError.INDEX` |
+| `str.repeat(s, n)` `""` when too long | **`*`** fails with `StrError.OUT_OF_RANGE` |
+
+### `fly.codec`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `codec.base64Decode(s, e)` (also `base64UrlDecode`, `percentDecode`, `hexDecode`) | `codec.base64Decode(s)`; fails with a `CodecError` |
+
+### `fly.json`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `pointer v = json.parse(s, e)`, `parseDepth(s, d, e)`; a partial tree to free | `json.parse(s)`; fails with a `JsonError`, nothing to free |
+| `json.unescape(s, e)` | `json.unescape(s)`; fails with a `JsonError` |
+| `json.get(v, key)` `0` when missing | **`*`** fails with `JsonError.NO_MEMBER`; `found, m = json.find(v, key)` |
+| `json.at(v, i)` `0`, `json.keyAt(v, i)` `""` out of range | **`*`** fail with `RuntimeError.INDEX` |
+| `asBool`, `asString`, `asInt`, `asNumber`, `at`, `keyAt`, `add`, `put` on another kind: `false`, `""`, `0`, nothing | **`*`** fail with `JsonError.WRONG_KIND` |
+| `json.asInt` / `asNumber` out of range: `0` | **`*`** fail with `StrError.OUT_OF_RANGE` |
+
+### `fly.targz`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `targz.inflate(d, e)`, `inflateMax`, `gunzip`, `gunzipMax` | no `errOut`; fail with a `TarGzError` |
+| `bool ok = targz.extractTar(d, dir, e)` (also `extractTarGz`, `extractTarGzMax`) | `targz.extractTar(d, dir)` returns nothing; fails with a `TarGzError` |
+| `targz.tarOpen(d)` `0` when too short | fails with `TarGzError.TRUNCATED` |
+| `tarNext(h)` false + `tarErr(h)` | `tarNext(h)` false at the end, fails with `TarGzError.BAD_HEADER`; `tarErr` removed |
+
+### `fly.data`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `List.get(i)`, `set`, `remove` out of range: zero value / nothing | **`*`** fail with `RuntimeError.INDEX` |
+| `Map.get(k)`, `Tree.get(k)` of a missing key: zero value | **`*`** fail with `DataError.NO_KEY`; `found, v = m.find(k)` |
+| `pop`, `peek`, `dequeue`, `popFront`, `popBack`, `peekFront`, `peekBack` on empty: zero value | **`*`** fail with `DataError.EMPTY` |
+| `List.map` / `filter` with a function that fails: the partial list leaked | the list is deleted, the same failure goes on |
+
+### `fly.os.fs`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `File f = fs.open(p)` then `f.fd < 0` (also `create`, `openOpts`) | fail with an `FsError` |
+| `readStr`, `readBytes`, `read`, `size`, `stat`, `lstat`, `dirRead` of a missing path: `""`, `0`, zero `Stat`, no entry | **`*`** fail with `FsError.NOT_FOUND` |
+| `writeStr`, `writeBytes`, `write`, `append`, `appendStr`, `truncate`, `chmod`, `copy`, `move`, `rename`, `dirCreate`, `dirDelete`, `symlinkCreate`, `sync` did nothing when refused | **`*`** fail with an `FsError` (short writes included) |
+| `fs.del(p)` of a missing file: nothing | **`*`** fails with `FsError.NOT_FOUND` |
+| `dirCreate` of an existing directory: nothing | **`*`** fails with `ALREADY_EXISTS` (`dirCreateAll` accepts it) |
+| `tempFile` / `tempDir`: `""` when nothing could be created | fail with an `FsError` |
+
+### `fly.os.io`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `string l = io.readLine(r)`, `io.bufReadLine(r)` (`""` at the end) | `more, l = io.readLine(r)` |
+| `bool ok = io.writeAll(w, b)`, `io.writeString(w, s)`, `io.setBinaryMode(fd)` | return nothing, fail with an `FsError` |
+| `read` < 0, `write` -1, `copy` stopping on an error | fail with an `FsError`; `read` is 0 at the end |
+
+### `fly.os.env`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `env.get(k)` `""` when not set | **`*`** fails with `EnvError.NOT_SET`; `set, v = env.find(k)` |
+| `env.set`, `env.cwdSet`, `env.cwdGet` silent when refused | **`*`** fail with `EnvError.OTHER` |
+
+### `fly.os.proc`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `exec`, `run`, `execCapture`, `execCaptureAll`: `-1` or `127`, `start`: `0`, when the program cannot be started | **`*`** fail with `ProcError.NOT_STARTED` |
+
+### `fly.os.time`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `time.parse(s, p)`, `parseToSec(s, p)` of a text that does not match: 1970 or garbage | **`*`** fail with `TimeError.BAD_FORMAT` |
+
+### `fly.os.path`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `path.rel`: `fail 1` | `PathError.NO_RELATIVE_PATH` |
+
+### `fly.net`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `long s = net.socket()`, `socketUdp`, `accept`, `listenOn`, `connectTo`, `localPort`: `< 0` on failure | fail with a `NetError` |
+| `net.resolve(h)`, `resolveAll(h)`: `0` for an unknown host | **`*`** fail with `NetError.NO_HOST` |
+| `bool ok = net.bind(...)`, `listen`, `connect`, `sendAll`, `sendStr`, `sendStrTo`, `shutdownWrite`, `shutdownBoth`, `reuseAddr`, `set*` | return nothing, fail with a `NetError` |
+| `send`, `sendTo`, `recv`, `recvFrom` `< 0`; `recvStr`, `recvUpTo`, `recvAll`, `recvStrFrom` `""` on an error | **`*`** fail with a `NetError` (`TIMED_OUT`, `WOULD_BLOCK`, `CLOSED`...); the end of the data is still `0` / `""` |
+| `bool ok = net.pollSet(ps, i, ev)`, `pollRemove(ps, i)`; `pollWait` `-1` | return nothing, fail with `RuntimeError.INDEX`; `pollWait` fails with a `NetError` |
+
+### `fly.net.tls`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `pointer c = tls.tlsConnect(h, p)` (`tlsConnectOpts`, `tlsWrap`): `0` on failure | fail with a `TlsError` (or a `NetError`) |
+| `tlsSend`, `tlsRecv` `< 0`, `tlsRecvStr`, `tlsRecvAll` `""` on an error, `bool tlsSendStr` | **`*`** fail with `TlsError.OTHER`; `tlsSendStr` returns nothing |
+| `tls.tlsLastError(c)` | removed |
+
+### `fly.net.http`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `http.header(raw, n)`, `respHeader(raw, n)` `""` when missing | **`*`** fail with `HttpError.NO_HEADER`; `found, v = http.findHeader(raw, n)`, `findRespHeader` |
+| `http.queryParam(raw, k)` `""` when missing | **`*`** fails with `HttpError.NO_PARAMETER`; `found, v = http.findQueryParam(raw, k)` |
+| `contentLength(raw)`, `urlPort(url)`, `respStatus(raw)`: `-1` | **`*`** fail with `NO_HEADER` / `BAD_RESPONSE`, `BAD_URL`, `BAD_RESPONSE` |
+| `exchange`, `connExchange`, `get`, `getFollow`, `getSecure` `""`, `getStatus`, `getSecureStatus`, `connOpen` `-1` when there is no response | **`*`** fail (`NetError`, `TlsError`, `HttpError.BAD_RESPONSE`, `BAD_URL`, `TOO_MANY_REDIRECTS`); a status that is not 2xx is still `""` for `get` |
+| `download`, `postFile` (and `*Secure`) `false` when there is no response | **`*`** fail; `false` now means only "the status was not 2xx" |
+
+### `fly.sync`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `fail 1` (a closed channel, a negative capacity or count, a thread that cannot start) | `SyncError.CLOSED`, `BAD_ARGUMENT`, `NOT_STARTED`, `THREAD_FAILED` |
+
+### `fly.math` and `fly.crypto`
+
+| 0.20.0 | 0.21.0 |
+|---|---|
+| `math.randInt(rng, a, b)`, `crypto.randomLong(a, b)` with `a > b`: `a`; `crypto.randomBytes(n)` with `n < 0`: `""` | **`*`** fail with `RuntimeError.INDEX` |
 
 ---
 

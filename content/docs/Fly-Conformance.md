@@ -386,7 +386,7 @@ class).
 | A local array whose element type is a dotted name (`probe.left.P[2] all`, `left.P[] some = {}`), and an enum value or a static member written with a namespace prefix (`probe.left.Mode.ON`, `left.Mode.ON`, `left.P.count`) | **Resolved from 0.16.0**: the array is a declaration (the name after the brackets tells it from an index into a member), and the prefix reaches the values of a type as it reaches the type. Up to 0.15.x (and in the v0.15.2 seed) the declaration was read as an expression or did not parse, and the value was an error (`'probe' is a namespace, not a value`): the enum or the class had to be imported by name. |
 | A namespace prefix that names a namespace of the program in full and, through an import, another one (`util.twice(2)` with `import probe.util` and a namespace `util.extra`) | **An error from 0.16.0** (`'util' is a namespace and also the import of 'probe.util'`), in a call, a type, a `new` and an enum value; the full name says which. Up to 0.15.x (and in the v0.15.2 seed) the namespace written in full won without a word: the call was `no function or method named 'twice'`, and a library written with the short prefix broke in a program that had a namespace of that name (fly-lang/fly#248). |
 | On Windows, a file or directory whose path is longer than 260 characters (248 for a directory): `fly.os.fs` (`exists`, `stat`, `readStr`, `writeStr`, `dirRead`, `dirCreate`, `rename`, `del`…), and a source file of a build lying that deep | **Reached from 0.16.0**: the runtime calls the wide Win32 functions and gives a path that is long once made absolute the `\\?\` prefix, whatever the machine's long-path setting; shorter paths go as they are written, and a name is UTF-8 (fly-lang/fly#345, below). Up to 0.15.x (and in the v0.15.2 seed) the ANSI functions were called, which stop at `MAX_PATH`: the file looked absent, `fs` reported nothing, and a build went on without the source file — failing later for another reason (`cannot find 'a' in this scope`), or succeeding without it when nothing referred to it. Still bound by the system: the current directory (`env.cwdSet`) and the executable a process is started from. |
-| On Windows, starting a process (`proc.exec`, `proc.execCapture`) whose command line — the executable and every argument — is longer than 8192 bytes | **Started from 0.16.0**, up to what Windows takes: 32767 characters (UTF-16 units, the end of the line included). A longer one is a failed start: `-1`, no child, and `execCapture` leaves the output file alone. Up to 0.15.x (and in the v0.15.2 seed) the line was assembled in 8192 bytes with no check, and a longer one wrote past them: the program stopped with a heap corruption or an invalid memory access and printed nothing — the compiler too, which starts the linker this way. |
+| On Windows, starting a process (`proc.exec`, `proc.execCapture`) whose command line — the executable and every argument — is longer than 8192 bytes | **Started from 0.16.0**, up to what Windows takes: 32767 characters (UTF-16 units, the end of the line included). A longer one is a failed start: no child, `execCapture` leaves the output file alone, and the call fails with `ProcError.NOT_STARTED` (from 0.21.0; it returned `-1` up to 0.20.0). Up to 0.15.x (and in the v0.15.2 seed) the line was assembled in 8192 bytes with no check, and a longer one wrote past them: the program stopped with a heap corruption or an invalid memory access and printed nothing — the compiler too, which starts the linker this way. |
 | On Windows, text that crosses the system: an argument of `proc.exec` with a space, a tab, a quote or a backslash; the arguments a program reads (`env.argsGet`); a path, the current directory, the executable's path, an environment variable or a directory entry with letters outside ASCII | **As written from 0.16.0**: every argument of a child is quoted with the rules of the Microsoft C runtime and the line goes to the system in UTF-16; a program splits its own command line with the same rules; every text is converted between UTF-8 and UTF-16, never through the ANSI code page. Up to 0.15.x (and in the v0.15.2 seed) only the executable was quoted: `-o "out dir/app"` reached the linker as two arguments, and a project in `C:\Users\First Last` or a toolchain under `C:\Program Files` could not link. A quote counted only at the start of an argument (`--x="a b"` and `\"` were not read back), and the text went through the ANSI code page: a name like `sörc` or `José` was written as another one, a letter outside the code page as `?`. |
 | A source directory the compiler cannot list, or an entry of one it cannot reach (a permission, a path past the system's limits), other than a hidden directory | **An error from 0.16.0**: `error: cannot read directory '<path>'` or `error: cannot read '<path>'`, for `fly`, `fly build`, `fly test` and the header directories (`-L`); `fly fmt` prints `fmt: cannot read '<path>'` and exits with 2. Up to 0.15.x (and in the v0.15.2 seed) the walk skipped it without a message. |
 | Order of the entries `fs.dirRead` returns, and with it the order in which `fly --suite` and `fly test` run the suites of a directory | **Sorted by name from 0.16.0** (byte by byte), the same on every machine. Up to 0.15.x (and in the v0.15.2 seed) the order was the operating system's: two suites of one directory could run, and print, in either order. |
@@ -569,23 +569,45 @@ intended) stream than in 0.15.x.
 
 ## The standard library
 
-The library reports failure in several ways. Until it is unified on `fail`, read
-each function's description:
+From 0.21.0 the library reports failure in one way (fly-lang/fly#211; see the
+[API reference](@/docs/Fly-API.md#conventions-and-guarantees)):
 
-| Convention | Used by |
+| Case | What happens |
 |---|---|
-| Sentinel result (`fd < 0`, `0`, `""`, empty buffer) | `fly.os.fs`, `fly.os.io`, `fly.net`, `fly.net.tls`, `fly.os.env` |
-| `bool` result | `fly.net` options, `fly.net.http` downloads, `fly.targz` extraction |
-| `int errOut` parameter | `fly.codec`, `fly.json`, `fly.targz` |
-| Zero value of the element type | `fly.data` containers, for a missing key or an out-of-range index |
-| `fail` | `fly.assert`, and a few checks in `fly.hash` and `fly.net` |
+| An operation that does not succeed | it **fails**, with a constant of its module's error enum and a message: `FsError.NOT_FOUND`, `NetError.REFUSED`, `JsonError.BAD_NUMBER`… |
+| A question "is it there?" | a `find` form answers `bool, V` and never fails: `str.find`, `Map.find`, `Tree.find`, `json.find`, `env.find`, `http.findHeader`, `http.findRespHeader`, `http.findQueryParam` |
+| An index out of range, in a string or a container | `RuntimeError.INDEX` (2989), as in an array |
+| The end of the data | not a failure: a read returns `0` bytes or `""`, a line read returns `bool, string` |
+| `print*`, `fly.log` | never fail |
+
+Up to 0.20.0 the library used five conventions: a sentinel result (`fd < 0`,
+`0`, `""`, an empty buffer) in `fly.os.fs`, `fly.os.io`, `fly.net`,
+`fly.net.tls` and `fly.os.env`; a `bool` result for the `fly.net` options, the
+`fly.net.http` downloads and the `fly.targz` extraction; an `int errOut`
+parameter in `fly.codec`, `fly.json` and `fly.targz`; the zero value of the
+element type in the `fly.data` containers; `fail` in `fly.assert` and a few
+checks. A result nobody tested went on as a value. The
+[table of the changes](@/docs/Fly-API.md#from-0-20-to-0-21) lists every form
+that changed, and marks those that still compile and now fail at run time.
 
 Consequences worth keeping in mind:
 
-- `fs.read` returns an empty buffer both for an empty file and for a missing
-  one. Call `fs.exists` first when the difference matters.
-- `List.get`, `Map.get` and the `pop`/`peek` methods return `0`, `""` or `null`
-  when there is nothing to return. Use `size()`, `isEmpty()` or `has()`.
+- A failure nobody handles ends the program with its code, its enum constant,
+  its message and its trace: a missing file, a refused connection or a text
+  that is not a number can no longer go on as `""`, `-1` or `0`.
+- `fs.read`, `fs.readStr` and `fs.readBytes` fail with `FsError.NOT_FOUND` for a
+  missing file; an empty result means an empty file. Up to 0.20.0 the two looked
+  the same.
+- `List.get` with an index out of range fails with `RuntimeError.INDEX`,
+  `Map.get` and `Tree.get` of a missing key with `DataError.NO_KEY`, and the
+  `pop`/`peek`/`dequeue` methods on an empty container with `DataError.EMPTY`.
+  Up to 0.20.0 they returned `0`, `""` or `null`. Use `size()`, `isEmpty()`,
+  `has()` or `find()` when the element may be missing.
+- A few functions still answer with a value that means "none", because the
+  answer is not a failure: `net.parseIp` (`0`), `net.peerPort` (`-1`),
+  `net.pollAdd` (`-1` for a null set), `proc.waitAny` (`-1` with nothing to wait
+  for), `hash.sha256File` (`""` for a missing file), `http.dechunk` (`""` for a
+  malformed body), and the host descriptions of `fly.os.env` (`""`).
 - `fly.data.Tree` is an AVL tree from 0.16.0: O(log n) whatever order the keys
   arrive in. Up to 0.15.x it did not balance itself, and keys inserted in sorted
   order made every operation linear.
@@ -593,8 +615,8 @@ Consequences worth keeping in mind:
   so their key order is unspecified and changes between runs. Up to 0.15.x
   strings were hashed with unseeded 32-bit FNV-1a and integers by their low 32
   bits: keys chosen by an attacker, or spaced by a power of two, collided.
-- `json.parse` accepts 512 levels of nested arrays and objects; deeper is error
-  `314` (`json.parseDepth` takes another limit). Up to 0.15.x it had no limit and
+- `json.parse` accepts 512 levels of nested arrays and objects; deeper fails
+  with `JsonError.TOO_DEEP` (`json.parseDepth` takes another limit). Up to 0.15.x it had no limit and
   a deeply nested document overflowed the stack.
 - `fly.math` random functions are a fast statistical generator
   (xoshiro256**), **not** a cryptographic one. For secrets use `fly.crypto`
@@ -610,7 +632,7 @@ Consequences worth keeping in mind:
 - `fly.net.tls` verifies certificates and host names **by default**; only
   `tlsConnectOpts` / `tlsWrap` with `verify = false` turn that off.
 - `fly.targz` rejects absolute paths and `..` components when extracting.
-- `fly.targz` stops at 256 MiB of decompressed output with error `13`
+- `fly.targz` stops at 256 MiB of decompressed output with `TarGzError.TOO_LARGE`
   (`inflateMax`, `gunzipMax`, `extractTarGzMax` take another limit). Up to 0.15.x
   a small "zip bomb" could exhaust memory.
 

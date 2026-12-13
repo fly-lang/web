@@ -3762,6 +3762,10 @@ if error {
 - The failures the language raises by itself have the enum
   `fly.error.RuntimeError`: `CONTAINER_CHANGED` (2988), `INDEX` (2989), `SHIFT`
   (2990), `CONVERSION` (2991), `ARRAY_SIZE` (2992), `NULL` (2993).
+- The failures of the standard library have one enum per module (from 0.21.0):
+  `FsError`, `NetError`, `JsonError`, `StrError`, `DataError` and the others,
+  listed in the [API reference](@/docs/Fly-API.md#error-codes). An index out of
+  range in a string or a container of the library is `RuntimeError.INDEX`.
 
 **Failing again: `fail error`** (from 0.20.0, fly-lang/fly#428). Inside
 `if error`, `fail error` fails with the failure the handle consumed: the same

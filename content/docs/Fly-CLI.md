@@ -287,6 +287,11 @@ fly --src-dir prog -o app --out-dir out -L out       # out/app, linked against o
   archives alone, never with the native libraries the library's code asks for
   (`new CLang(…)`), which go into the library's own link. The shared runtime also makes the library small: it holds its own
   code alone (a one-class library: 67 KB instead of 1.5 MB on Windows).
+  From 0.21.0 (fly-lang/fly#478) `--tls` on any of the targets that share it is
+  enough: the runtime is linked again when it lacks the TLS backend, and keeps it
+  when a target without `--tls` is built later. Up to 0.20.0 `--tls` did nothing,
+  and said nothing, when the runtime was already there: give it to the library
+  too, and delete the old runtime.
 
 Up to 0.15.2 a program could not link what `--lib-dyn` built: `-L` linked
 archives only, and on Linux and macOS the library was written without an

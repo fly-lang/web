@@ -64,7 +64,7 @@ int twice(const int n) {
 ```
 
 `const` marks a parameter as a read-only input. Parameters may have default
-values:
+values, which are constants:
 
 ```fly
 int scale(const int n, const int factor = 10) {

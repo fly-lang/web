@@ -213,6 +213,12 @@ never through its method table. A class whose constructors are all `private`
 is given one line, `private Name()`, so that the reader does not take it for a
 class with the default constructor.
 
+From 0.21.0 a parameter is written with its default value (`const int factor = 10`),
+as the constant it stands for: a `static const` field the reader could not name is
+written as its value, also in the text of a generic. A program compiled against the
+header carries that value until it is built again (see
+[Default values](@/docs/Fly-Language-Reference.md#default-values)).
+
 A header also declares, from 0.16.0, each type that is not `public` and that
 one of its declarations names: the type of a field, a parameter or a return
 type of a listed method or of a `public` function, a base class or an

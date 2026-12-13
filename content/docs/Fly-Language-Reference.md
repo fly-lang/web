@@ -977,7 +977,7 @@ The three words may come in any order, each at most once.
 
 ### 5.2 Function Parameters
 
-The `const` modifier on a parameter is **optional**. A `const` parameter is read-only inside the body (an input); a non-`const` parameter may be written and is the mechanism used for output parameters (including the hidden parameter generated for return values). A parameter may also declare a **default value** with `= <literal>`.
+The `const` modifier on a parameter is **optional**. A `const` parameter is read-only inside the body (an input); a non-`const` parameter may be written and is the mechanism used for output parameters (including the hidden parameter generated for return values). A parameter may also declare a **default value** (see [Default values](#default-values) below).
 
 A variable passed to a non-`const` parameter is passed itself, not a copy, so a write in the callee reaches the caller's variable. A `const` variable therefore cannot be passed there (from 0.18.0, fly-lang/fly#401): `bump(k)` with `void bump(int x)` and `const int k` is `cannot assign to 'k': it is declared 'const'`, as `k = 4` is, with a note on the parameter (`declare it 'const' or pass a copy`). Pass it to a `const` parameter, or pass a copy (`int c = k` then `bump(c)`).
 
@@ -1013,6 +1013,34 @@ T identity<T>(T v) {
     return v
 }
 ```
+
+#### Default values
+
+A parameter with `= value` may be left out of a call, which then passes that value. Arguments are matched by position, so only the last ones can be left out: `retry("u")` is `retry("u", 3)`.
+
+From 0.21.0 (fly-lang/fly#486) the rules are checked where the function is declared, whether or not a call leaves the argument out:
+
+- **The value is a constant**: a literal, `null`, an enum constant, a `static const` field with a constant value, or an operation on them (`60 * 60`, `-1`, `!false`, a cast between integer types): what a [`case` label](#9-4-switch-statements) accepts, and strings, floating-point literals and `null` besides. A call, `new`, another parameter or a variable is `'attempts': its default value is not a constant (…)`.
+- **It fits the parameter**, like a written argument: `const int n = "three"` is `cannot assign a value of type 'string' to a variable of type 'int'`.
+- **Every parameter after one with a default value has one too**: `int f(const int a = 1, const int b)` is `'b': a parameter after one with a default value ('a') needs a default value too`.
+
+```fly
+class Limits {
+    static const int RETRIES = 3
+}
+
+enum Mode { FAST, SAFE }
+
+void retry(const string url, const int attempts = Limits.RETRIES, const Mode mode = Mode.SAFE) {
+}
+
+void fetch(const string url, const int attempts = pick()) {   // error: not a constant
+}
+```
+
+The value is compiled into each call that leaves the argument out, not into the function. The constant may be one the caller cannot name (`Limits` above is not `public`): the caller gets its value. Across a library the value is written in the `.fly.h`, so **a program keeps the value it was built with until it is built again**, even when a newer library has another. A method called through a base class or an interface takes the default value written there, not the one of the override.
+
+Up to 0.20.0 any expression was accepted and it was read only in the calls that needed it: a value of the wrong type compiled, a name the caller could not see was an error in the caller, and a library lost the default values of its functions, methods and constructors (every argument had to be written).
 
 ### 5.3 Visibility Modifiers
 
@@ -1653,7 +1681,7 @@ public class Person {
 
 ### 6.5 Object Creation
 
-Objects are created with `new`, which invokes a constructor. There is **no** `delete` operator in the language; how the memory is reclaimed depends on whether the type is a `struct` or a `class` (see [§6.6](#6-6-allocation-and-lifetime)).
+Objects are created with `new`, which invokes a constructor. A class that declares no constructor has one that takes no arguments and does nothing. A class that declares constructors is created only through them: from 0.21.0 (fly-lang/fly#486) `new A()` is `no function or method named 'A' matches this call` when every constructor of `A` wants an argument (one whose parameters all have default values takes none). Up to 0.20.0 it compiled and ran no constructor, and with a class of a library it stopped at the linker. There is **no** `delete` operator in the language; how the memory is reclaimed depends on whether the type is a `struct` or a `class` (see [§6.6](#6-6-allocation-and-lifetime)).
 
 **Examples:**
 ```fly
@@ -1994,7 +2022,7 @@ The rules, all of them:
 
 Two consequences deserve stating plainly.
 
-**An array of classes is born full, but the instances are yours.** Declaring `C[3]` builds three *distinct* instances, one per index, with `C`'s no-argument constructor — every class has one, implicitly, when it does not declare it. They are ordinary `new` allocations and follow the class convention: the array releasing its buffer does **not** free them.
+**An array of classes is born full, but the instances are yours.** Declaring `C[3]` builds three *distinct* instances, one per index, with `C`'s no-argument constructor — a class has one, implicitly, when it declares no constructor at all. A class whose constructors all want an argument has none: from 0.21.0 (fly-lang/fly#486) a sized array of it, local or field, is `a sized array of 'C' cannot be created: … 'C' has no constructor taking no arguments`, and its elements come from an array literal (`C[2] cs = {new C(1), new C(2)}`); up to 0.20.0 the elements were built without running a constructor. They are ordinary `new` allocations and follow the class convention: the array releasing its buffer does **not** free them.
 
 ```fly
 void demo() {

@@ -1,6 +1,6 @@
 +++
 title = "Fly API"
-description = "Reference for the Fly standard library — fly.str, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.crypto, fly.net, fly.targz, fly.log, fly.meta, fly.error, fly.assert, fly.bridge.c — with the conventions every module follows."
+description = "Reference for the Fly standard library — fly.str, fly.unicode, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.crypto, fly.uuid, fly.csv, fly.args, fly.net, fly.targz, fly.log, fly.meta, fly.error, fly.assert, fly.bridge.c — with the conventions every module follows."
 template = "docs-page.html"
 weight = 4
 +++
@@ -41,9 +41,9 @@ A failure that nobody handles ends the program with its code, its enum constant,
 
 Code written for 0.20.0 is brought over with the table in [From 0.20 to 0.21](#from-0-20-to-0-21).
 
-**Ownership.** A returned `string` is yours and is released automatically. A returned struct is a value. A returned class instance, or an opaque `pointer` handle, must be released with the matching `free`/`close` function named in its section.
+**Ownership.** A returned `string` is yours and is released automatically. A returned struct is a value. A returned class instance is yours too, and `delete` releases it, unless its section says that it belongs to another object.
 
-**Handles.** Several modules hand out an opaque `pointer` (poll sets, TLS connections, multipart builders, argument lists, processes) or a `long` (sockets). They are not type-checked: passing a handle to a function of another module compiles. Keep each handle with the module that created it.
+**Open things are objects.** From 0.21.0 an open file, a socket, a TLS connection, a process, an archive or a JSON value is an instance of a class: `delete` closes it, and the compiler refuses to pass one where another is expected. Up to 0.20.0 they were opaque `pointer` or `long` handles with a `free` or `close` function each.
 
 **Text.** A `string` is a sequence of bytes. Lengths, indices and case conversion are byte-oriented and ASCII-only; UTF-8 text passes through unchanged but is not interpreted.
 
@@ -62,54 +62,62 @@ import fly.str
 ```
 
 The error enum of the module is `StrError`: the conversions from text fail with
-`NOT_A_NUMBER` or `OUT_OF_RANGE`. An index out of range fails with
+`NOT_A_NUMBER` or `OUT_OF_RANGE`, a base or a format that is not valid with
+`BAD_BASE` or `BAD_FORMAT`. An index out of range fails with
 `RuntimeError.INDEX`, as in an array (see [Error codes](#error-codes)).
 
 ```fly
 public enum StrError {
     NOT_A_NUMBER = 1,   // the text does not spell a number
-    OUT_OF_RANGE = 2    // the number, or the length of the result, does not fit its type
+    OUT_OF_RANGE = 2,   // the number, or the length of the result, does not fit its type
+    BAD_BASE = 3,       // the base of a number is not 2 to 36
+    BAD_FORMAT = 4      // the format is not one `format` can write the value with
 }
 ```
 
-### Conversion
+### A value as text
 
-#### `convert`
-```fly
-public string convert(const int src)
-```
-Returns the decimal string representation of `src`.
+A value is written as text by a string literal, with no function: `"{n}"`
+([Language Reference](@/docs/Fly-Language-Reference.md), strings). The text of a
+`double` is the shortest that reads back (`toDouble`) as the same value: `0.1`, `1.0`,
+`1e+16`, `1.5e-05`, `inf`, `-inf`, `nan`.
 
-```fly
-string s = str.convert(42)   // s = "42"
-```
-
-#### `convertL`
-```fly
-public string convertL(const long src)
-```
-Returns the decimal string representation of a 64-bit `long`. `convert` takes an `int` only.
+#### `format`
 
 ```fly
-string s = str.convertL(5000000000)   // s = "5000000000"
+public string format(const string format, const int value)
 ```
 
-#### `convertD`
-```fly
-public string convertD(const double v)
-```
-The **shortest** decimal text that reads back (`toDouble`) as exactly `v`.
-Positional while the decimal exponent is between -4 and 15, otherwise scientific
-with a signed exponent of at least two digits; a whole number keeps a `.0`.
-Non-finite values are `inf`, `-inf`, `nan`.
+The text of **one** value, written with a format of `printf`. There is one function for
+each integer type, `float`, `double`, `bool` and `string`. (From 0.21.0.)
 
 ```fly
-str.convertD(0.1)          // "0.1"
-str.convertD(1.0)          // "1.0"
-str.convertD(0.1 + 0.2)    // "0.30000000000000004"
-str.convertD(10000000000000000.0)  // "1e+16"
-str.convertD(0.000015)     // "1.5e-05"
+str.format("%08d", 42)          // 00000042
+str.format("%.2f", 12.5)        // 12.50
+str.format("%-10s|", "Ada")     // "Ada       |"
+str.format("%x", -1)            // ffffffff
+str.format("%d %%", 5)          // 5 %
 ```
+
+| Mark | Value | Notes |
+|---|---|---|
+| `%d` | an integer | |
+| `%x`, `%X`, `%b` | an integer | base 16 and 2; a negative number shows the bits of its type |
+| `%f` | `float`, `double` | 6 decimals without a precision, as in C |
+| `%s` | every accepted type | the text that `"{x}"` gives |
+| `%%` | none | a percent sign |
+
+Between `%` and the letter: `0` (zeros after the sign) or `-` (to the left), the width in
+characters, from 1 to 1000, and for `%f` a point and the decimals, from 0 to 100. `0` and
+`-` need a width, and `%s` takes no `0`. Without `-` every value goes to the right, as in C.
+
+The format has exactly one mark that takes a value, and any text around it. Anything
+else fails with `StrError.BAD_FORMAT`: another mark, a second or a missing one, a mark
+that does not fit the type. A format that comes from outside the program is safe.
+
+**When the format is known while the program is written, use the braces**: `"{n:08}"` gives
+the same text in about half the time, because the compiler has read the format already.
+Several values: `"{name}: {str.format("%08d", n)}"`.
 
 ---
 
@@ -243,6 +251,7 @@ public int          charCount(const string s)             // number of character
 public string       charAt(const string s, const int i)   // character i as a string
 public List<string> chars(const string s)                 // every character, in order
 public int          charCode(const string s, const int i) // code point of character i
+public int, int     nextCode(const string s, const int at) // code point at byte `at`, and where the next one starts
 public string       fromCharCode(const int cp)            // the character with that code point
 public bool         isUtf8(const string s)                // every byte part of a valid sequence?
 public string       reverse(const string s)               // characters in reverse order
@@ -264,6 +273,18 @@ interpolated value is shorter and makes no temporary string: `"{n:08}"`,
 List<string> cs = str.chars("caf\u{E9}")   // "c", "a", "f", "é"
 for string c in cs {
     print(c)
+}
+```
+
+`nextCode` visits the characters with no allocation, in a time that grows with the text
+(from 0.21.0). It takes a **byte** offset. A byte that starts no valid sequence is U+FFFD
+and moves the offset by one; an offset outside the string fails with `RuntimeError.INDEX`.
+
+```fly
+int at = 0
+int code = 0
+while at < str.len(s) {
+    code, at = str.nextCode(s, at)      // 'é' = 233
 }
 ```
 
@@ -290,22 +311,37 @@ public string       replaceFirst(const string src, const string from, const stri
 ### Parsing
 
 ```fly
-public long toLong(const string s)
-public int  toInt(const string s)
+public int   toInt(const string s)
+public int   toInt(const string s, const int base)
+public long  toLong(const string s)
+public long  toLong(const string s, const int base)
+public uint  toUInt(const string s)
+public uint  toUInt(const string s, const int base)
+public ulong toULong(const string s)
+public ulong toULong(const string s, const int base)
 ```
 
-The decimal integer `s` spells: an optional sign, then digits, nothing else (no
-blanks). Fails with `StrError.NOT_A_NUMBER` when `s` is anything else, and with
-`StrError.OUT_OF_RANGE` when the number is beyond the range of the type. (Up to
-0.20.0 these took an `int errOut` parameter.)
+The integer `s` spells: an optional sign, then digits, nothing else (no blanks). The base is
+10, or the second argument, from 2 to 36; the digits past 9 are letters in either case. A
+prefix such as `0x` is not accepted, and neither is a `-` for the unsigned types.
+
+They fail with `StrError.NOT_A_NUMBER` when `s` is anything else, with
+`StrError.OUT_OF_RANGE` when the number is beyond the type, and with `StrError.BAD_BASE` for
+a base out of 2 to 36. (The base and the unsigned functions: from 0.21.0. Up to 0.20.0
+`toInt` and `toLong` took an `int errOut` parameter.)
 
 ```fly
-int port = str.toInt("8080")          // 8080
+int port = str.toInt("8080")                         // 8080
+int size = str.toInt("fF", 16)                       // 255
+ulong top = str.toULong("18446744073709551615")
+```
+
+```fly
 handle {
     port = str.toInt("80a")
 }
 if error {
-    port = 80                         // error.code == StrError.NOT_A_NUMBER
+    port = 80                                        // error.code == StrError.NOT_A_NUMBER
 }
 ```
 
@@ -334,13 +370,15 @@ d = str.toDouble("1e999")             // fails with StrError.OUT_OF_RANGE
 ```fly
 public string toUpper(const string src)
 ```
-Returns an upper-case copy of `src`.
+Returns an upper-case copy of `src`. Only the letters A to Z change; for the text of
+people, in any script, see [fly.unicode](#fly-unicode).
 
 #### `toLower`
 ```fly
 public string toLower(const string src)
 ```
-Returns a lower-case copy of `src`.
+Returns a lower-case copy of `src`. Only the letters A to Z change; for the text of
+people, in any script, see [fly.unicode](#fly-unicode).
 
 #### `trim`
 ```fly
@@ -404,6 +442,41 @@ void main() {
     result = str.toUpper(result)                    // result = "HELLO, FLY!"
 }
 ```
+
+---
+
+## fly.unicode
+
+Upper and lower case in every script (from 0.21.0).
+
+```fly
+import fly.unicode
+
+unicode.toUpper("perché straße")              // PERCHÉ STRASSE
+unicode.toLower("È")                          // è
+unicode.equalsIgnoreCase("straße", "STRASSE") // true
+```
+
+```fly
+public string toUpper(const string s)
+public string toLower(const string s)
+public bool   equalsIgnoreCase(const string a, const string b)
+```
+
+- The mappings are those of Unicode 18.0.0 that hold for every language. Some make a text
+  longer: `ß` gives `SS`.
+- `equalsIgnoreCase` uses the case folding of Unicode and allocates nothing.
+- Nothing fails. A byte that is part of no character is copied as it is, and is equal only
+  to itself.
+- Only a program that uses the module carries its tables: about 21 KB on Windows.
+- Text made of A to Z does not touch the tables.
+
+**Which one to use.** Text that people write: `fly.unicode`. Names of headers, options and
+extensions: `fly.str`. In Unicode the Kelvin sign `K` becomes a plain `k`, so two different
+names would become equal.
+
+Not covered: the rules of a single language (the Turkish `i`), rules that depend on the place
+in a word (the final sigma), normalization, classes of characters such as "is a letter".
 
 ---
 
@@ -2667,7 +2740,7 @@ copy, so writing its fields does not change the container:
 
 ```fly
 for e in ages {                       // Map<string, int>
-    io.printLn(e.key + " " + str.convert(e.value))
+    io.printLn("{e.key} {e.value}")
 }
 ```
 
@@ -2857,7 +2930,7 @@ public class List<T> : Iterable<T> {
   between the old one and the sorted one.
 - `map(f)` (from 0.19.0, fly-lang/fly#387) returns a **new `List`**, the
   caller's to delete, of `f` applied to each element in order:
-  `xs.map<string>((const int x) { return str.convert(x) })`. The element type
+  `xs.map<string>((const int x) { return "{x}" })`. The element type
   of the new list is given at the call when `f` is a lambda.
 - `filter(keep)` (from 0.19.0) returns a **new `List`**, the caller's, of the
   elements `keep` is `true` for, in order.
@@ -3650,6 +3723,164 @@ public void verify(const string message, const string signature)
 point of the curve. `verify` returns when the signature is valid and **fails** with
 `CryptoError.BAD_SIGNATURE` when it is not, whatever is wrong with it: there is no
 answer to forget to look at.
+
+---
+
+## fly.uuid
+
+Unique identifiers, the UUIDs of RFC 9562 (from 0.21.0, fly-lang/fly#461).
+
+```fly
+import fly.uuid
+
+string a = uuid.v4()         // all random
+string b = uuid.v7()         // starts with the time
+bool ok = uuid.isValid(a)
+```
+
+An identifier is 36 characters in lower case: `919108f7-52d1-4320-9bac-f847db4148a8`.
+The random bits come from the operating system, as in `fly.crypto`. Nothing in
+this module fails.
+
+**An identifier is not a secret.** It ends up in logs and addresses, and a `v7`
+shows when it was made. For a key or a token use `crypto.randomBytes`.
+
+#### `v4`
+```fly
+public string v4()
+```
+An identifier of 122 random bits.
+
+#### `v7`
+```fly
+public string v7()
+```
+An identifier that starts with the milliseconds of the system's clock, followed
+by 74 random bits: in a database index the new ones stay last. Two made in the
+same millisecond have no order, and a clock moved back gives smaller ones.
+
+#### `isValid`
+```fly
+public bool isValid(const string s)
+```
+`true` when `s` is written as an identifier: 36 characters, hex digits in either
+case, hyphens in their places. Any version is accepted.
+
+---
+
+## fly.csv
+
+Tables of text by the rules of RFC 4180 (from 0.21.0, fly-lang/fly#462).
+
+```fly
+import fly.csv
+import fly.csv.CsvReader
+import fly.data.List
+
+CsvReader r = new CsvReader(text, ",")
+List<string> row = new List<string>()
+while r.next(row) {
+    io.printLn(row.get(0))              // Rossi, Ada
+}
+string line = csv.line(row, ",")        // quotes where they are needed
+delete row
+delete r
+```
+
+- A field that holds the separator, a quote or a line break stands between
+  quotes, and a quote inside it is doubled: `"Rossi, ""Ada"""`. Spaces belong to
+  the field. A quote in a field that does not start with one is text: `5" disk`.
+- A row ends with LF or CRLF; the last one may end with the text.
+- **An empty line is a row of one empty field**, so no row is lost.
+- The mark that some programs (Excel) write before UTF-8 text is skipped, at the
+  start only.
+- The separator is one character: `","`, `";"`, `"\t"`.
+- Every field is a string. The whole text is in memory.
+
+The module fails with the constants of `CsvError` (see [Error codes](#error-codes)).
+
+#### `CsvReader`
+```fly
+public CsvReader(const string text, const string sep)
+public bool next(const List<string> row)
+```
+`next` empties `row` and fills it with the fields of the next row, so no list is
+made per row; `false` when there are no more rows. After a `BAD_QUOTE` failure
+`row` is empty and the reader has not moved. The constructor fails with
+`BAD_SEPARATOR`.
+
+#### `line`
+```fly
+public string line(const List<string> row, const string sep)
+```
+The text of a row, without the line break, with quotes only where they are
+needed. `CsvReader` reads back the same fields. Fails with `BAD_SEPARATOR`.
+
+---
+
+## fly.args
+
+The options of a program (from 0.21.0, fly-lang/fly#460).
+
+```fly
+import fly.args.Args
+
+Args a = new Args("fly-registry", "Serves Fly packages")
+a.option("port", "p", "5000", "TCP port")
+a.flag("once", "", "serve one request and stop")
+a.parse()
+int port = str.toInt(a.get("port"))
+bool once = a.has("once")
+io.printLn(a.help())
+delete a
+```
+
+- Accepted: `--port 80`, `--port=80`, `-p 80`. When an option comes twice, the
+  last one counts. After `--`, everything is an argument.
+- The argument after an option is its value unless it starts with `-`:
+  `--port --once` is a missing value. A value that starts with `-` is written
+  `--offset=-5`. A lone `-` is an ordinary value or argument.
+- Short names are not joined: no `-abc`, no `-p80`. There are no subcommands.
+
+The module fails with the constants of `ArgsError` (see [Error codes](#error-codes)). A message names the option and never its value.
+
+#### `Args`
+```fly
+public Args(const string name, const string about)
+public void option(const string name, const string shortName, const string defaultValue, const string help)
+public void flag(const string name, const string shortName, const string help)
+public void parse()
+public void parse(const List<string> args)
+public string get(const string name)
+public bool has(const string name)
+public List<string> rest()
+public string help()
+```
+`option` takes a value, `flag` does not; the short name may be `""`. `parse()`
+reads the arguments of the program, `parse(args)` a list (without the program's
+name), for tests. `get` gives the value or the default; `has` says whether the
+option was on the command line; `rest` gives the arguments that are not options,
+in a list that belongs to the `Args` (do not delete it). `help` returns the
+text, and the program decides when to print it:
+
+```text
+fly-registry - Serves Fly packages
+
+  -p, --port <value>  TCP port (default: 5000)
+      --once          serve one request and stop
+```
+
+A program that wants its own message handles the failure:
+
+```fly
+handle {
+    a.parse()
+}
+if error {
+    io.printErrLn("error: {error.message}")
+    env.exit(1)
+}
+```
 
 ---
 
@@ -4911,6 +5142,8 @@ The failures of `fly.str` (`import fly.str.StrError`).
 |---|---|---|
 | `NOT_A_NUMBER` | `1` | the text does not spell a number |
 | `OUT_OF_RANGE` | `2` | the number, or the length of the result, does not fit its type |
+| `BAD_BASE` | `3` | the base of a number is not 2 to 36 |
+| `BAD_FORMAT` | `4` | the format is not one `format` can write the value with |
 
 ### `CodecError`
 
@@ -5068,6 +5301,27 @@ The failures of the keys of `fly.crypto` (`import fly.crypto.CryptoError`).
 | `OTHER` | `4` | another failure of the system, with its number in the message |
 | `NOT_AUTHENTIC` | `5` | `open` of a message that was changed or cut, or with another key or context |
 
+### `CsvError`
+
+The failures of `fly.csv` (`import fly.csv.CsvError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `BAD_QUOTE` | `1` | a quote that is never closed, or text after a closing quote; the message starts with the line, `line 2: the quote is never closed` |
+| `BAD_SEPARATOR` | `2` | a separator that is not one character, or is a quote or a line break |
+
+### `ArgsError`
+
+The failures of `fly.args` (`import fly.args.ArgsError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `UNKNOWN_OPTION` | `1` | an option that was not declared: `unknown option '--prot'` |
+| `MISSING_VALUE` | `2` | `option '--port' needs a value` |
+| `UNEXPECTED_VALUE` | `3` | a value given to a flag: `option '--once' takes no value` |
+| `NOT_DECLARED` | `4` | `get` or `has` of a name that was not declared; `get` of a flag |
+| `BAD_DECLARATION` | `5` | `option` or `flag` with a name that is empty, starts with `-`, holds `=` or is already taken; a short name that is not one character |
+
 ### `HttpError`
 
 The failures of `fly.net.http` (`import fly.net.http.HttpError`).
@@ -5127,6 +5381,7 @@ Where a signature changed (a parameter removed, a `bool` result that became noth
 | `str.substring(s, a, b)` cut to the string | **`*`** out of range, or `a > b`: fails with `RuntimeError.INDEX` |
 | `str.charAt(s, i)` `""`, `str.charCode(s, i)` `-1` past the end | **`*`** fail with `RuntimeError.INDEX` |
 | `str.repeat(s, n)` `""` when too long | **`*`** fails with `StrError.OUT_OF_RANGE` |
+| `str.convert(n)`, `str.convertL(n)`, `str.convertD(x)` | `"{n}"`, `"{x}"`: the same text |
 
 ### `fly.codec`
 

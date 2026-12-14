@@ -1313,18 +1313,23 @@ the same pipeline and covered by the same test suites: `fly-lsp` and
 
 ### `fly-lsp` — the language server
 
-Speaks the Language Server Protocol over **stdio**; it takes no options. Point
+Speaks the Language Server Protocol over **stdio**. Point
 your editor's Fly client at the binary:
 
 ```sh
 <install>/bin/fly-lsp
 ```
 
-From 0.17.0 it takes one option, `--lib-dir <dir>`: the `lib/`
+From 0.17.0 it takes `--lib-dir <dir>`: the `lib/`
 of a Fly installation, read only when `fly-lsp` finds none of its own
 (`<exe>/lib`, then `<exe>/../lib`, fly-lang/fly#365); the VS Code extension
 passes its `fly.libPath` setting there. On Windows it is then
 `<install>\fly-lsp.exe`, in the installation's top directory.
+
+From 0.21.0 `--help` (`-h`) prints the options, and `--stdio` and
+`--clientProcessId=<n>`, which editors add by themselves, are accepted and not
+used. An option it does not know, a missing value or a stray argument stops it
+with exit code 1.
 
 Diagnostics come from the real compiler pipeline — the same parser and semantic
 analysis `fly` itself runs — so what the editor underlines is what the build
@@ -1439,6 +1444,11 @@ fly-registry --storage ./packages --port 5000 --token secret
 | `--host <addr>` | `0.0.0.0` | bind address |
 | `--token <t>` | `$FLY_REGISTRY_TOKEN` | bearer token required to publish; unset = publishing is open |
 | `--once` | off | serve exactly one request and exit (for scripts and tests) |
+| `--help`, `-h` | | print the options and exit (from 0.21.0) |
+
+From 0.21.0 an option it does not know, a missing value, a port that is not a
+number or a stray argument stops it with exit code 1; up to 0.20.0
+`fly-registry --prot 8080` listened on port 5000.
 
 | Endpoint | Meaning |
 |---|---|

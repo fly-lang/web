@@ -185,7 +185,7 @@ void main() {
 import fly.str as s
 
 void main() {
-    string t = s.convert(42)
+    string t = s.toUpper("fly")
 }
 ```
 
@@ -317,7 +317,7 @@ class Rect : Shape {
 void main() {
     Rect r = new Rect(3, 4)
     Shape s = r
-    io.printLn(str.convert(s.area()))   // 12
+    io.printLn("{s.area()}")   // 12
     delete r
 }
 ```
@@ -454,7 +454,7 @@ void main() {
     Map<string, int> ages = new Map<string, int>()
     ages.put("ada", 36)
     if ages.has("ada") {
-        io.printLn(str.convert(ages.get("ada")))
+        io.printLn("{ages.get("ada")}")
     }
     delete ages
 }

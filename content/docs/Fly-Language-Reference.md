@@ -162,13 +162,25 @@ false       // boolean false
 Fly has no character type and no character literal (from 0.15.0 `char` is not
 even a keyword): a character is a **string of one character**, written `"a"`.
 The functions of `fly.str` that work on characters count Unicode code points,
-not bytes: `charAt`, `charCount`, `chars`, `charCode` and `fromCharCode`.
+not bytes: `charAt`, `charCount`, `chars`, `charCode`, `nextCode` (from 0.21.0)
+and `fromCharCode`.
 
 ```fly
 string first = str.charAt("héllo", 1)      // "é" (2 bytes, 1 character)
 int n = str.charCount("héllo")             // 5
 int code = str.charCode("é", 0)            // 233
 string e = str.fromCharCode(233)           // "é"
+```
+
+To visit every character with no allocation, `nextCode` goes from one byte
+offset to the next:
+
+```fly
+int at = 0
+int code = 0
+while at < str.len(s) {
+    code, at = str.nextCode(s, at)
+}
 ```
 
 #### 2.3.4 String Literals
@@ -218,10 +230,9 @@ io.printLn("\{\"count\": {n}\}")                     // {"count": 3}
   a string literal of its own. It is evaluated where the literal is, left to
   right; one that can fail fails as it does outside the literal (`handle`
   catches it).
-- Its type is a **string** (written as it is), an **integer** (in decimal, as
-  `str.convert` writes it), a **float** or **double** (the shortest text that
-  reads back as the same value, as `str.convertD` writes it: `0.1`, `1.0`,
-  `1e+16`), a **bool** (`true`, `false`) or an **enum** value (the constant's
+- Its type is a **string** (written as it is), an **integer** (in decimal), a
+  **float** or **double** (the shortest text that reads back as the same value:
+  `0.1`, `1.0`, `1e+16`), a **bool** (`true`, `false`) or an **enum** value (the constant's
   name). Anything else is a compile-time error: an object, a struct, an array,
   a function, a value of a type parameter `T` (a template body uses only what
   its constraint declares, §6.7.5). Write the call that makes the text:
@@ -233,8 +244,8 @@ io.printLn("\{\"count\": {n}\}")                     // {"count": 3}
 - A raw literal `"""…"""` does not interpolate: its braces are text.
 - The literal is built in **one buffer**, sized from its text and a maximum
   width for each number; the numbers are written straight into it, with no
-  temporary string. It costs less than the same text built with `+` and
-  `str.convert`. `"n=" + n` stays an error: Fly converts nothing implicitly.
+  temporary string. It costs less than the same text built with `+`.
+  `"n=" + n` stays an error: Fly converts nothing implicitly.
 
 <a id="format-of-an-interpolated-value"></a>
 **Format of an interpolated value** (from 0.20.0, fly-lang/fly#454). After the
@@ -273,6 +284,8 @@ io.printLn("[{name:>10}] [{name:<10}]")  // [       Ada] [Ada       ]
   temporary string.
 - The colon of `cond ? a : b` belongs to the expression: `"{ok ? 1 : 2:04}"`
   gives a number four characters wide.
+- A format known only while the program runs is for `str.format` (from 0.21.0),
+  which takes the marks of `printf`.
 
 > **Breaking change in 0.18.0.** Up to 0.17.0 a brace in an ordinary literal
 > was text, and `\{` was an unknown escape. A literal written for 0.17.0 that

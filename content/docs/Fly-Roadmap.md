@@ -39,8 +39,8 @@ it; the `area:*` labels say which part of the toolchain it touches.
 | 2 — Truth | done (v0.14.9) | [Phase 2](https://github.com/fly-lang/fly/milestone/9?closed=1) | [#229](https://github.com/fly-lang/fly/issues/229) |
 | 3 — Sound bootstrap | done (v0.14.9 – v0.15.2) | [Phase 3](https://github.com/fly-lang/fly/milestone/10?closed=1) | [#230](https://github.com/fly-lang/fly/issues/230) |
 | 4 — Safe language | done (v0.16.0) | [Phase 4](https://github.com/fly-lang/fly/milestone/11?closed=1) | [#231](https://github.com/fly-lang/fly/issues/231) |
-| 4b — Power | in progress (v0.18.0 – v0.20.0) | [Phase 4b](https://github.com/fly-lang/fly/milestone/12) | [#232](https://github.com/fly-lang/fly/issues/232) |
-| 5 — Coherent std | planned, first pieces shipped | [Phase 5](https://github.com/fly-lang/fly/milestone/13) | [#233](https://github.com/fly-lang/fly/issues/233) |
+| 4b — Power | in progress (v0.18.0 – v0.21.0) | [Phase 4b](https://github.com/fly-lang/fly/milestone/12) | [#232](https://github.com/fly-lang/fly/issues/232) |
+| 5 — Coherent std | in progress (v0.21.0) | [Phase 5](https://github.com/fly-lang/fly/milestone/13) | [#233](https://github.com/fly-lang/fly/issues/233) |
 | 6 — Ecosystem and 1.0 | planned | [Phase 6](https://github.com/fly-lang/fly/milestone/14) | [#234](https://github.com/fly-lang/fly/issues/234) |
 
 Releases: [v0.13.19](https://github.com/fly-lang/fly/releases/tag/v0.13.19) (the
@@ -51,7 +51,8 @@ last C++ seed), [v0.14.9](https://github.com/fly-lang/fly/releases/tag/v0.14.9),
 [v0.17.0](https://github.com/fly-lang/fly/releases/tag/v0.17.0),
 [v0.18.0](https://github.com/fly-lang/fly/releases/tag/v0.18.0),
 [v0.19.0](https://github.com/fly-lang/fly/releases/tag/v0.19.0),
-[v0.20.0](https://github.com/fly-lang/fly/releases/tag/v0.20.0).
+[v0.20.0](https://github.com/fly-lang/fly/releases/tag/v0.20.0),
+[v0.21.0](https://github.com/fly-lang/fly/releases/tag/v0.21.0).
 
 ---
 
@@ -62,7 +63,7 @@ the **self-host** written in Fly — see [Building Fly](@/docs/Fly-Bootstrap.md)
 The end state the plan set out to reach is the one Rust and Go reached, and it
 is reached: **the seed of a release line is the previous self-host release**.
 v0.13.19 built the 0.14 line, v0.14.9 built the 0.15 line, v0.15.2 built the
-0.16 line, v0.16.0 built the 0.17 line, v0.17.0 built the 0.18 line, v0.18.0 built the 0.19 line, and v0.19.0 built the 0.20 line (`release/0.20.X`). Each line lives on its own `release/<version>.X` branch, so the whole
+0.16 line, v0.16.0 built the 0.17 line, v0.17.0 built the 0.18 line, v0.18.0 built the 0.19 line, v0.19.0 built the 0.20 line, and v0.20.0 built the 0.21 line (`release/0.21.X`). Each line lives on its own `release/<version>.X` branch, so the whole
 chain can be rebuilt in order from the C++ compiler. A change that needs a
 different seed opens the next line; every new feature, check and library goes
 into the self-host only.
@@ -200,7 +201,7 @@ through `fly.mem`.
 
 ## Phase 4b — Power
 
-*Expressive power, once safety holds.* **In progress:** functions as values, complete generics, exhaustive `switch`, iteration and the first ergonomics shipped in 0.18.0; concurrency, modules and packages, and functions that free what they create in 0.19.0; the error model of the language (enum codes, `error.code`, `fail error`, the trace of a failure) in 0.20.0. Every item the compiler's
+*Expressive power, once safety holds.* **In progress:** functions as values, complete generics, exhaustive `switch`, iteration and the first ergonomics shipped in 0.18.0; concurrency, modules and packages, and functions that free what they create in 0.19.0; the error model of the language (enum codes, `error.code`, `fail error`, the trace of a failure) in 0.20.0; default values that a library keeps in 0.21.0. Every item the compiler's
 own sources want to use goes through a new seed release line.
 
 1. **Functions as values**: function types, lambdas and closures, with capture
@@ -265,33 +266,36 @@ inheritance, macros.
 
 ## Phase 5 — A coherent standard library
 
-*One model, applied everywhere.* **Planned; the first pieces have shipped.** The library is
-already broad — sockets, TLS on two back ends, HTTP, JSON, gzip and tar in pure
-Fly, SHA-256. What it lacks is uniformity.
+*One model, applied everywhere.* **In progress:** one error model, typed values
+instead of handles, networking, processes, time zones and cryptography shipped in
+0.21.0.
 
-1. **One error model**: every module fails with `fail` and documented codes; no
-   sentinel values, `errOut` parameters or silent defaults.
-2. **Typed handles**: `Socket`, `TlsConn`, `JsonValue`, `PollSet`, `Process`
-   instead of opaque `pointer` and `long` values.
+1. **One error model**: every module fails with a constant of its own enum; no
+   sentinel values, `errOut` parameters or silent defaults. Done in 0.21.0
+   (fly-lang/fly#211).
+2. **Typed values**: files, sockets, TLS connections, archives, processes and
+   JSON values are objects that `delete` closes, instead of opaque `pointer` and
+   `long` values. Done in 0.21.0 (fly-lang/fly#212).
 3. **Collections**: a balanced `Tree` and seeded hashing (done in 0.16.0);
    `sort`, `has`, `insert` and `keys()`/`values()` (done in 0.17.0,
    fly-lang/fly#213); iteration over every container (done in 0.18.0,
    fly-lang/fly#395).
-4. **Text**: `split`, `join`, formatting, number parsing, a string builder.
-5. **Networking**: IPv6 (names and addresses already go through `getaddrinfo`
-   and `getnameinfo` from 0.16.0);
-   typed HTTP with size limits; one client that picks TLS from the URL scheme; a
-   server loop.
-6. **Security**: a cryptographic random source, HMAC, SHA-512, constant-time
-   comparison; depth and expansion limits in the decoders.
+4. **Text**: a format in the braces of a string (done in 0.20.0); numbers in any
+   base, `str.format`, `str.nextCode`, upper and lower case in every script
+   (done in 0.21.0, fly-lang/fly#214).
+5. **Networking**: IPv6, typed HTTP with size limits, one client for `http` and
+   `https`, a server. Done in 0.21.0 (fly-lang/fly#215).
+6. **Security**: a cryptographic random source, HMAC, SHA-512 and constant-time
+   comparison (done in 0.17.0); encryption and signatures (done in 0.21.0,
+   fly-lang/fly#453); limits in the decoders.
 7. **Concurrency**: `join`, condition variables, public atomics, channels (done
    in 0.19.0, fly-lang/fly#217).
-8. **Processes and time**: pipes and in-memory capture, child environment and
-   time-outs; time zones.
-9. **New modules**: formatting, regular expressions, argument parsing,
-   cryptography, UUID, CSV.
+8. **Processes and time**: pipes, capture in memory, the environment of a child
+   and time limits; time zones. Done in 0.21.0 (fly-lang/fly#218).
+9. **New modules**: `fly.args`, `fly.uuid`, `fly.csv` (done in 0.21.0); regular
+   expressions are next (fly-lang/fly#219).
 10. **Quality**: fuzzing of every parser, reference benchmarks, a check that
-    every public function is documented.
+    every public function is documented (fly-lang/fly#220).
 
 **Exit:** no public function reports failure by a sentinel or a silent default.
 

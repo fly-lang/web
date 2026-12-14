@@ -2,13 +2,125 @@
 title = "Install"
 template = "install.html"
 sort_by = "weight"
-+++
 
-## Installation Notes
+[extra]
+installer = """
+<h2 id="installer">Install</h2>
+
+<div class="install-os" data-os="linux macos">
+
+**Linux and macOS**
+
+```sh
+curl -fsSL https://flylang.org/install.sh | sh
+```
+
+</div>
+<div class="install-os" data-os="windows">
+
+**Windows** (PowerShell)
+
+```powershell
+irm https://flylang.org/install.ps1 | iex
+```
+
+</div>
+
+Open a new shell and run `fly --version`. The script downloads the latest release for
+your system, checks it and puts it in `~/.flylang` (`%USERPROFILE%\\.flylang` on Windows);
+it needs no administrator rights. [What it does, its options, upgrade and uninstall](#the-installer)
+are below, and so are the [manual steps](#manual).
+"""
++++
 
 > **Status: pre-1.0.** Fly is under active development and is not yet recommended for
 > production use. Until 1.0, the language, the standard library and the command line can
 > change incompatibly from one 0.x release to the next.
+
+## The Installer {#the-installer}
+
+| System | Needs |
+|---|---|
+| Linux | x86_64, glibc 2.35 or later (Ubuntu 22.04, Debian 12); to link programs, `gcc` and the development files of the C library (`sudo apt install gcc libc6-dev`) |
+| macOS | Apple Silicon, macOS 13 or later; to link programs, the Command Line Tools (`xcode-select --install`) |
+| Windows | x64; nothing else |
+
+It installs Fly 0.17.0 and later. For a given version, or to leave `PATH` alone:
+
+```sh
+curl -fsSL https://flylang.org/install.sh | sh -s -- --version {{ config.extra.docs.latest }}
+curl -fsSL https://flylang.org/install.sh | sh -s -- --no-modify-path
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://flylang.org/install.ps1))) -Version {{ config.extra.docs.latest }}
+& ([scriptblock]::Create((irm https://flylang.org/install.ps1))) -NoModifyPath
+```
+
+### What it changes
+
+```text
+~/.flylang/
+  versions/{{ config.extra.docs.latest }}/      the release archive, unpacked as it is
+  current              a link to the version in use
+  env                  the PATH line the shell profiles read (Linux, macOS)
+  cache/               the packages fly downloads
+```
+
+- **Linux and macOS:** `~/.flylang/current/bin` goes on `PATH`, through one line in
+  `~/.profile` and in the profiles of bash and zsh you have, and a file in the `conf.d` of fish.
+  The script names every file it changed.
+- **Windows:** `%USERPROFILE%\.flylang\current` goes on the `Path` of your user. The other
+  entries stay as they are.
+- Nothing is written elsewhere. Set `FLYLANG_HOME` to an absolute path for another directory,
+  and keep it set: `fly` reads it to find the package cache.
+
+### Upgrade and other versions
+
+From 0.22.0 `fly` does it by itself:
+
+```sh
+fly upgrade              # install the latest release; the version before stays
+fly versions             # the installed versions, and the current one
+fly use 0.22.0           # switch to an installed version, without a download
+fly uninstall 0.22.0     # remove one version, not the current one
+fly uninstall --all      # remove Fly and its PATH entry; the package cache stays
+```
+
+Versions before 0.22.0 do not have these commands: run the install command again, with
+`--version` (`-Version`) when you do not want the latest. A version already installed is not
+downloaded again. The script removes Fly too, whichever version is current:
+
+```sh
+curl -fsSL https://flylang.org/install.sh | sh -s -- --uninstall
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://flylang.org/install.ps1))) -Uninstall
+```
+
+### What is checked
+
+The script compares the archive with the `SHA256SUMS` of the release and stops when they
+differ. That finds a damaged download; it does not protect from someone who can replace the
+files of the release, `SHA256SUMS` included. From 0.22.0 each file of a release has an
+[attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) too: a
+signature that says which repository, workflow and commit made it. With the
+[GitHub CLI](https://cli.github.com) installed and signed in, the script verifies it and stops
+when it fails; otherwise it says that only the checksum was checked.
+
+`curl | sh` trusts flylang.org. To trust less, take the script from the release, verify it,
+read it and run it:
+
+```sh
+gh release download v0.22.0 -R fly-lang/fly -p install.sh
+gh attestation verify install.sh -R fly-lang/fly
+sh install.sh
+```
+
+An attestation says where a file comes from, not that its source is good.
+
+## Manual Installation {#manual}
 
 ### What's in the archive
 
@@ -35,7 +147,7 @@ Keep the archive's layout as it is: `fly` finds its libraries by itself (`lib/` 
 it, else next to its `bin/`), with nothing to add to `PATH` or to the loader path but
 the directory of `fly`.
 
-The commands below install Fly in `~/fly` (`%USERPROFILE%\fly` on Windows). For another version, change `VERSION`.
+Download the archive [above](#download). The commands below install Fly in `~/fly` (`%USERPROFILE%\fly` on Windows). For another version, change `VERSION`.
 
 <div class="install-os" data-os="linux">
 
@@ -98,3 +210,21 @@ shasum -a 256 -c SHA256SUMS --ignore-missing      # macOS
 # Windows: compare with the line in SHA256SUMS
 (Get-FileHash "fly-$VERSION-win-x64.zip").Hash.ToLower()
 ```
+
+From 0.22.0, its attestation says which repository, workflow and commit made it:
+
+```sh
+gh attestation verify fly-0.22.0-linux-x86_64.tar.gz -R fly-lang/fly
+```
+
+### Programs are not signed
+
+Fly has no signature of Windows or of Apple.
+
+- **Windows:** a file downloaded with a browser is marked as coming from the Internet, and
+  SmartScreen warns about a program unpacked from it. A file downloaded by the installer does
+  not get that mark. Smart App Control, where it is on, can block programs without a signature
+  however they arrive.
+- **macOS:** a browser puts an archive in quarantine, and macOS then stops the programs unpacked from it. After
+  checking the download, `xattr -dr com.apple.quarantine ~/fly` takes the mark away. `curl`, and so the
+  installer, does not set it.

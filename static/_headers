@@ -1,0 +1,10 @@
+# Cloudflare Pages: the installer scripts are read in a browser, not downloaded, and
+# a new one is seen at once.
+/install.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+/install.ps1
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff

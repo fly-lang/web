@@ -29,6 +29,9 @@
 <section class="page-body">
   <div class="wrap wrap-narrow">
 
+    {{ section.extra.installer | markdown | safe }}
+
+    <h2 id="download">Download</h2>
     <div class="install-card">
       <div class="install-version-pick">
         {{<install_version_menu docs={config.extra.docs} pages={releases} id={"js-release"} label={"Version"} anchor={""} />}}
@@ -40,6 +43,8 @@
           <span class="spinner"></span>
         </div>
       </div>
+      <p id="js-installer" class="install-installer">The <a href="#installer">installer</a> installs this version too:
+        <code>--version {{ docs.latest }}</code>.</p>
       <p class="install-links">
         <a id="js-release-notes" href="{{ config.extra.github_repo }}/releases/tag/v{{ docs.latest }}">Release notes</a>
         <a id="js-sums" href="{{ config.extra.github_repo }}/releases/download/v{{ docs.latest }}/SHA256SUMS">SHA256SUMS</a>

@@ -174,6 +174,13 @@ When a new Fly version is released:
    `extra.docs.latest`.
 3. Add `content/install/<version>.md` with its build instructions (`git clone --branch
    v<version>`), copying the previous release's page.
+4. Copy the installer of the release, the files behind <https://flylang.org/install.sh>
+   and `install.ps1` (their source is `tools/installer/` in fly-lang/fly), and verify it:
+   ```bash
+   gh release download v<version> -R fly-lang/fly -p 'install.*' -D static --clobber
+   gh attestation verify static/install.sh -R fly-lang/fly
+   gh attestation verify static/install.ps1 -R fly-lang/fly
+   ```
 
 ## Deployment
 

@@ -67,12 +67,23 @@ function onPick(menu, handler) {
   });
 }
 
+// The installer covers 0.17.0 and later, the first with today's layout on Windows.
+function showInstaller(version) {
+  const [major, minor] = version.split('.').map(Number);
+  const covered = major > 0 || minor >= 17;
+  $('js-installer').innerHTML = covered
+    ? `The <a href="#installer">installer</a> installs this version too:
+       <code>${detectOS() === 'windows' ? '-Version' : '--version'} ${escapeHtml(version)}</code>.`
+    : 'The <a href="#installer">installer</a> covers Fly 0.17.0 and later: for this version follow the <a href="#manual">manual steps</a>.';
+}
+
 function renderDownloads(version) {
   const btns = $('js-detect-btns');
   const tbody = $('js-tbody');
   const releaseUrl = `${REPO}/releases/tag/${tag(version)}`;
 
   $('js-version').textContent = `Fly ${version}` + (version === LATEST ? ' (latest release)' : '');
+  showInstaller(version);
   $('js-release-notes').href = releaseUrl;
   $('js-sums').href = `${REPO}/releases/download/${tag(version)}/SHA256SUMS`;
 
@@ -202,9 +213,18 @@ async function loadReleases() {
 
 // The installation notes start with the visitor's platform, like the download button.
 function platformFirst() {
-  const sections = document.querySelectorAll('.install-os');
-  const mine = Array.from(sections).find(s => s.dataset.os === detectOS());
-  if (mine && sections[0] !== mine) sections[0].before(mine);
+  // two groups: the commands of the installer, and the manual steps
+  const groups = new Map();
+  for (const s of document.querySelectorAll('.install-os')) {
+    if (!groups.has(s.parentNode)) groups.set(s.parentNode, []);
+    const lists = groups.get(s.parentNode);
+    const last = lists[lists.length - 1];
+    if (last && last[last.length - 1].nextElementSibling === s) last.push(s); else lists.push([s]);
+  }
+  for (const list of Array.from(groups.values()).flat()) {
+    const mine = list.find(s => s.dataset.os.split(' ').includes(detectOS()));
+    if (mine && list[0] !== mine) list[0].before(mine);
+  }
 }
 
 async function init() {

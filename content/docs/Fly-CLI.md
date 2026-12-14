@@ -1112,6 +1112,7 @@ Run from the directory holding the manifest.
 | `fly why <name>` | explain why a package is in the graph |
 | `fly version` | the toolchain version |
 | `fly fmt [--check] <path>...` | lay out the `.fly` files under each path in the house style (from 0.14.9; see below) |
+| `fly upgrade`, `fly versions`, `fly use <version>`, `fly uninstall <version> \| --all` | the versions of Fly itself, in any directory (from 0.22.0; see [The versions of Fly](#the-versions-of-fly)) |
 
 No command changes a `Manifest.fly` that is already there: dependencies are
 written and deleted in it by hand, then `fly lock` writes `Lock.fly`. Up to
@@ -1182,10 +1183,39 @@ debug profile), an option without its value, a value option given twice,
 `--release` with `--profile`, an argument too many. The command comes first:
 `fly -v build` is an error.
 
-> The table is the complete set. `update`, `upgrade`, `vendor`, `search`,
+> The table is the complete set. `update`, `vendor`, `search`,
 > `publish`, `workspace`, `deploy`, `cache` and `doctor` are **not implemented**
 > in the self-hosted driver: `fly` rejects them as an unknown argument and exits
 > 1, rather than pretending to do something.
+
+### The versions of Fly
+
+From 0.22.0, a Fly that [the installer](https://flylang.org/install) put in `~/.flylang` manages
+its own versions. The commands need no project:
+
+| Command | Meaning |
+|---|---|
+| `fly upgrade` | install the latest release and make it the current version; the one before stays. It never goes back to an older version, and leaves `PATH` alone |
+| `fly versions` | list the installed versions, the current one marked with `*` |
+| `fly use <version>` | make an installed version the current one, without a download |
+| `fly uninstall <version>` | remove one version; the current one is refused, and on Windows one whose programs are running |
+| `fly uninstall --all` | remove every version and the `PATH` entry; the package cache stays |
+
+```text
+$ fly versions
+  0.21.0
+* 0.22.0 (current)
+```
+
+They run the install script the release ships (`lib/install.sh`, `lib\install.ps1`), so an
+upgrade makes the same checks as an install. An archive whose checksum or attestation is wrong
+is not installed, and the version in use goes on working. A `fly` the installer did not
+install says so, changes nothing and exits with 1.
+
+Versions before 0.22.0 do not have these commands. After `fly use 0.21.0`, run the install
+command again to change version: it finds the ones already installed.
+
+`fly remove` is another command: it drops a dependency of the project.
 
 ### `fly fmt`
 
@@ -1279,8 +1309,10 @@ my-project/
     test/                  fly test: one executable per suite, by its path
       x/FooSuite
       .state/
-~/.fly/                    shared by every project of the user
-  cache/                   fetched packages (git and registry); FLYLANG_CACHE moves it
+~/.flylang/                shared by every project of the user; FLYLANG_HOME moves it
+  cache/                   fetched packages (git and registry); FLYLANG_CACHE moves it alone
+  versions/  current       Fly itself, when the installer put it there
+~/.fly/
   registry/                the storage of a fly-registry you run; --storage or FLY_HOME moves it
 ```
 
@@ -1288,7 +1320,7 @@ my-project/
   anywhere — the project's own directory included; its state goes to
   `D/.state`.
 - **`fly clean`** removes `.fly/` (`fly clean --profile P`: `.fly/P` alone).
-  `Lock.fly` and the shared `~/.fly` stay.
+  `Lock.fly` and the shared `~/.flylang` stay.
 - **The source walk** never enters a directory whose name starts with a dot —
   so neither `.fly/` nor a `.state/` below an `--out-dir`. The fingerprint of a
   build reads the same sources.
@@ -1360,8 +1392,13 @@ directories, their fingerprints cannot collide.
 
 ### The package cache
 
-Git and registry dependencies are cached under `~/.fly/cache`, or wherever
-`FLYLANG_CACHE` points. Cache entries are keyed by host, owner, repository and
+Git and registry dependencies are cached under `~/.flylang/cache`
+(`%USERPROFILE%\.flylang\cache` on Windows, where `HOME` comes first when it is set).
+`FLYLANG_HOME` names another directory in place of `~/.flylang`, and `FLYLANG_CACHE` the
+cache itself. Up to 0.21.0 it was `~/.fly/cache`, which is no longer read and can be
+deleted; on Windows, with no `HOME` set, it ended up in `.fly\cache` of the project.
+
+Cache entries are keyed by host, owner, repository and
 the resolved 40-character revision, so two projects pinning the same commit
 share one copy.
 

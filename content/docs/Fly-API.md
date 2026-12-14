@@ -7,7 +7,7 @@ weight = 4
 
 The Fly standard library is organised in namespaces. Import a namespace with `import`, then call its functions through the namespace's last segment (`import fly.str` → `str.len(...)`). `const` parameters are read-only inputs; the return value is assigned directly at the call site.
 
-This reference documents the library shipped with Fly **0.21.0**. Every public function of `std/lib` is listed with the signature it has in the source.
+This reference documents the library shipped with Fly **0.22.0**. Every public function of `std/lib` is listed with the signature it has in the source.
 
 ## Conventions and guarantees
 
@@ -5483,6 +5483,18 @@ The failures the language raises by itself, and the library for an index out of 
 | `CONVERSION` | `2991` | a floating-point value that the integer type cannot hold |
 | `ARRAY_SIZE` | `2992` | an array declared with a negative size |
 | `NULL` | `2993` | a member of a null reference |
+
+---
+
+## From 0.21 to 0.22
+
+What to change in a project written for 0.21.0. No call of the library changes its form.
+
+- **Build every library again.** A library built by 0.21.0 or earlier is refused, with an error that names it: the calling convention of a parameter that is not `const` changed (fly-lang/fly#502).
+- **`fly add` and `fly remove` are gone.** Write the dependency in `Manifest.fly`, then run `fly lock` (fly-lang/fly#499). Where 0.21.0 or earlier rewrote the manifest of a package in a workspace, delete the `version` and `flyVersion` it added if the package should follow its workspace (fly-lang/fly#498).
+- **On Windows a C function receives UTF-8**, as on Linux and macOS (fly-lang/fly#489): a call to a C function that converted the text to the system's code page must stop doing it.
+- **A workspace manifest that is not valid stops the build of all its packages** (fly-lang/fly#489).
+- **The package cache is `~/.flylang/cache`**; the old `~/.fly/cache` is no longer read and can be deleted (fly-lang/fly#261).
 
 ---
 

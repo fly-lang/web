@@ -34,7 +34,8 @@ branch, so the whole chain can be rebuilt from sources in order:
 | 0.18.x | `release/0.18.X` | 0.17.0 | Fly |
 | 0.19.x | `release/0.19.X` | 0.18.0 | Fly |
 | 0.20.x | `release/0.20.X` | 0.19.0 | Fly |
-| 0.21.x | `release/0.21.X` | **0.20.0** | Fly |
+| 0.21.x | `release/0.21.X` | 0.20.0 | Fly |
+| 0.22.x | `release/0.22.X` | **0.21.0** | Fly |
 
 From 0.15 the seed is the previous **self-host** release: the C++ compiler is
 frozen at 0.13.19 and only starts the chain from scratch (0.13.19 builds 0.14.x,
@@ -58,7 +59,7 @@ the tools, which the seed builds at stage 1 too.
 The seed version is pinned in `ci/linux/stage0.sh` and `ci/windows/stage0.ps1`
 (`FLY_VERSION`: **0.13.19** on `release/0.14.X`, **0.14.9** on `release/0.15.X`,
 **0.15.2** on `release/0.16.X`, **0.16.0** on `release/0.17.X`, **0.17.0** on
-`release/0.18.X`, **0.18.0** on `release/0.19.X`, **0.19.0** on `release/0.20.X`, **0.20.0** on `release/0.21.X`),
+`release/0.18.X`, **0.18.0** on `release/0.19.X`, **0.19.0** on `release/0.20.X`, **0.20.0** on `release/0.21.X`, **0.21.0** on `release/0.22.X`),
 with the SHA-256 of each platform's archive. A C++ seed was re-cut only when the
 tree needed something from it. The history of the C++ pins documents why each
 one was needed:
@@ -79,6 +80,7 @@ one was needed:
 | 0.18.0 | `release/0.19.X`: the tree uses functions as values, complete generics, `for … in` over containers, ranges and interpolation; the seed runs on the tree's LLVM, 22.1.8 (fly-lang/fly#413) |
 | 0.19.0 | `release/0.20.X`: the tree is built by a seed with threads, `wipe` functions and one header per namespace; a library the seed builds has the failure layout of 0.19.0, which the tree refuses (fly-lang/fly#441, fly-lang/fly#444) |
 | 0.20.0 | `release/0.21.X`: the standard library fails with enum constants and reads `error.code`, which only a seed with the error model compiles |
+| 0.21.0 | `release/0.22.X`: the tree is built by the previous release; a library the seed builds has the calling convention of 0.21.0, which the tree refuses (fly-lang/fly#502) |
 
 `stage0` checks the installed seed with `--version` and replaces it when it does
 not match the pin; the swap is atomic, so a failed download never leaves a
@@ -89,7 +91,7 @@ machine without a seed.
 ## The stages
 
 ```text
-stage 0   download          seed fly (0.20.0 on release/0.21.X)  +  LLVM 22.1.8
+stage 0   download          seed fly (0.21.0 on release/0.22.X)  +  LLVM 22.1.8
               │
 stage 1   seed fly build    runtime → std → compiler → fly → tools  ──▶  .fly/bootstrap/stage1/{bin,lib}
               │             then stage1 fly rebuilds the std

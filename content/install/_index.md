@@ -41,7 +41,7 @@ are below, and so are the [manual steps](#manual).
 
 | System | Needs |
 |---|---|
-| Linux | x86_64, glibc 2.35 or later (Ubuntu 22.04, Debian 12); to link programs, `gcc` and the development files of the C library (`sudo apt install gcc libc6-dev`) |
+| Linux | x86_64, glibc 2.35 or later (Ubuntu 22.04, Debian 12), with the system's `libstdc++`, `libgcc_s`, `libz` and `libzstd`; to link programs, `gcc` and the development files of the C library (`sudo apt install gcc libc6-dev`) |
 | macOS | Apple Silicon, macOS 13 or later; to link programs, the Command Line Tools (`xcode-select --install`) |
 | Windows | x64; nothing else |
 
@@ -105,7 +105,7 @@ The script compares the archive with the `SHA256SUMS` of the release and stops w
 differ. That finds a damaged download; it does not protect from someone who can replace the
 files of the release, `SHA256SUMS` included. From 0.22.0 each file of a release has an
 [attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) too: a
-signature that says which repository, workflow and commit made it. With the
+signature that says which repository, workflow and commit packaged it. With the
 [GitHub CLI](https://cli.github.com) installed and signed in, the script verifies it and stops
 when it fails; otherwise it says that only the checksum was checked.
 

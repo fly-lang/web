@@ -5192,6 +5192,8 @@ Arguments are strings, a running program is a `Process` (fly-lang/fly#484).
 | 0.20.0 | 0.21.0 |
 |---|---|
 | `time.parse(s, p)`, `parseToSec(s, p)` of a text that does not match: 1970 or garbage | **`*`** fail with `TimeError.BAD_FORMAT` |
+| `-07:00` in a pattern stood for itself | it is the offset from UTC, `+00:00` without a zone |
+| `time.format` of a time before 1970 gave a wrong date | the right one |
 
 ### `fly.os.path`
 

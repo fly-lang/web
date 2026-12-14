@@ -583,6 +583,7 @@ From 0.21.0 the library reports failure in one way (fly-lang/fly#211; see the
 | An index out of range, in a string or a container | `RuntimeError.INDEX` (2989), as in an array |
 | The end of the data | not a failure: a read returns `0` bytes or `""`, a line read returns `bool, string` |
 | `print*`, `fly.log` | never fail |
+| A line of `fly.log`, a trace line of `--trace-calls` included | **`[LEVEL] #N file.fly:LINE message` from 0.21.0** (fly-lang/fly#468): the thread that wrote it (`#0` the thread of `main`, then the threads in the order they were started) and the file and line of the call; no indentation; no place with `--no-error-trace`. Up to 0.20.0: `[LEVEL] message`, the trace lines indented by a call depth counted once for the whole program, wrong as soon as it had two threads. |
 
 Up to 0.20.0 the library used five conventions: a sentinel result (`fd < 0`,
 `0`, `""`, an empty buffer) in `fly.os.fs`, `fly.os.io`, `fly.net`,

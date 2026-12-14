@@ -368,7 +368,7 @@ green result for suites that never ran).
 | `--trace-calls` | log every call of your code through [`fly.log`](@/docs/Fly-API.md): the values it takes, what it returns, the failure that leaves it (see below) |
 | `--no-guard-cf` | build without Control Flow Guard (Windows). A program is built with it by default since 0.17.0: every indirect call (a virtual or interface method, a function pointer) is checked against the table of valid targets, which costs up to +49% on a loop of virtual calls; ignored on the other targets (fly-lang/fly#357) |
 | `--no-cet` | build without Intel CET (x86-64 Linux). A program is built with it by default since 0.17.0: every function reachable through a pointer starts with `endbr64` (IBT) and the program is marked for the hardware shadow stack (SHSTK), at no measurable cost at run time; ignored on the other targets (fly-lang/fly#358) |
-| `--no-error-trace` | build without the trace of failures (from 0.20.0). A program is built with it by default: an unhandled failure prints where it was raised and the calls it went through, and `error.trace` gives the same text (see [Where a failure comes from](@/docs/Fly-Language-Reference.md#9-7-5-where-a-failure-comes-from)). Without it the program holds no origin, no call positions and none of the names of files and functions the trace needs; `error.trace` is `""`. It costs size only (about +6% on the compiler library), nothing at run time while nothing fails |
+| `--no-error-trace` | build without the trace of failures (from 0.20.0). A program is built with it by default: an unhandled failure prints where it was raised and the calls it went through, and `error.trace` gives the same text (see [Where a failure comes from](@/docs/Fly-Language-Reference.md#9-7-5-where-a-failure-comes-from)). Without it the program holds no origin, no call positions and none of the names of files and functions the trace needs; `error.trace` is `""`, and from 0.21.0 the lines of [`fly.log`](@/docs/Fly-API.md#fly-log) name no file and line. It costs size only (about +6% on the compiler library), nothing at run time while nothing fails |
 | `--no-wipe-check` | build without the check that no object outlives the `wipe` call that created it. It is on by default since 0.19.0 in a program that has a `wipe` function and in every library: a store of an object reference that would outlive its call stops the program with `error 134` (fly-lang/fly#431) |
 
 ### `--trace-calls`: function-call tracing
@@ -395,30 +395,49 @@ FLY_LOG_LEVEL=trace ./app
 ```
 
 ```text
-2026-12-12 17:42:29 [TRACE] > app.main()
-2026-12-12 17:42:29 [TRACE]   > app.add(a=1, b=2)
-2026-12-12 17:42:29 [TRACE]   < app.add = 3
-2026-12-12 17:42:29 [TRACE]   > app.greet(who="Marco", loud=true)
-2026-12-12 17:42:29 [TRACE]   < app.greet = "HELLO Marco"
-2026-12-12 17:42:29 [TRACE]   > app.total(xs=int[3], p={x=4, y=5})
-2026-12-12 17:42:29 [TRACE]   < app.total = 15
-2026-12-12 17:42:29 [TRACE]   > app.User.isAdult(this=User@0x16809ac0280)
-2026-12-12 17:42:29 [TRACE]   < app.User.isAdult = true
-2026-12-12 17:42:29 [TRACE]   > app.load(name="")
-2026-12-12 17:42:29 [TRACE]     > app.find(name="")
-2026-12-12 17:42:29 [TRACE]     <! app.find fail AppError.NO_USER (1): no user with an empty name
-2026-12-12 17:42:29 [TRACE]   <! app.load fail AppError.NO_USER (1): no user with an empty name
-2026-12-12 17:42:29 [TRACE] < app.main
+2026-12-12 17:42:29 [TRACE] #0 main.fly:40 > app.main()
+2026-12-12 17:42:29 [TRACE] #0 main.fly:8 > app.add(a=1, b=2)
+2026-12-12 17:42:29 [TRACE] #0 main.fly:9 < app.add = 3
+2026-12-12 17:42:29 [TRACE] #0 main.fly:12 > app.greet(who="Marco", loud=true)
+2026-12-12 17:42:29 [TRACE] #0 main.fly:16 < app.greet = "HELLO Marco"
+2026-12-12 17:42:29 [TRACE] #0 main.fly:28 > app.User.isAdult(this=User@0x16809ac0280)
+2026-12-12 17:42:29 [TRACE] #0 main.fly:29 < app.User.isAdult = true
+2026-12-12 17:42:29 [TRACE] #0 main.fly:36 > app.load(name="")
+2026-12-12 17:42:29 [TRACE] #0 main.fly:32 > app.find(name="")
+2026-12-12 17:42:29 [TRACE] #0 main.fly:33 <! app.find fail AppError.NO_USER (1): no user with an empty name
+2026-12-12 17:42:29 [TRACE] #0 main.fly:37 <! app.load fail AppError.NO_USER (1): no user with an empty name
+2026-12-12 17:42:29 [TRACE] #0 main.fly:46 < app.main
 ```
 
-Indentation follows call depth. A line is one of (the values from 0.20.0; up to
-0.19.x a line held the function's name alone):
+Like every line of [`fly.log`](@/docs/Fly-API.md#fly-log), from 0.21.0 a trace
+line names its thread and its place (fly-lang/fly#468): `#0` is the thread of
+`main`, `#1`, `#2`, … the threads the program starts, in the order of the
+starts; then the file, without its directory, and the line. The lines are not
+indented: `>` and `<` with the same thread number follow one thread, also when
+the lines of several threads interleave.
+
+```text
+[TRACE] #1 main.fly:6 > app.work(n=1)
+[TRACE] #2 main.fly:6 > app.work(n=2)
+[TRACE] #1 main.fly:11 > app.step(n=1)
+[TRACE] #2 main.fly:11 > app.step(n=2)
+[TRACE] #1 main.fly:13 < app.step = 2
+[TRACE] #2 main.fly:13 < app.step = 4
+```
+
+Up to 0.20.0 a line was indented by its call depth, one counter for the whole
+program: with two threads the indentation was wrong and no line said whose it
+was. A program built with `--no-error-trace` holds no file names, and its lines
+have no place: `[TRACE] #1 > app.work(n=1)`.
+
+A line is one of (the values from 0.20.0; up to 0.19.x a line held the
+function's name alone), each with the line it names:
 
 | Line | When |
 |---|---|
-| `> name(a=1, b=2)` | the function is entered: each parameter and its value; in a method, `this` first |
-| `< name = 3` | it returns: the returned values, separated by `, `; `< name` when it returns none |
-| `<! name fail AppError.NO_USER (1): message` | a failure leaves it: the constant of its enum and its number (the number alone for a failure that comes from no enum), then its message, as the report of an unhandled failure names it |
+| `> name(a=1, b=2)` | the function is entered: each parameter and its value; in a method, `this` first. The line where the function is declared |
+| `< name = 3` | it returns: the returned values, separated by `, `; `< name` when it returns none. The line of the `return`, or of the closing brace when the body runs to its end |
+| `<! name fail AppError.NO_USER (1): message` | a failure leaves it: the constant of its enum and its number (the number alone for a failure that comes from no enum), then its message, as the report of an unhandled failure names it. The line of the `fail`, or of the call that failed |
 
 How a value is written:
 

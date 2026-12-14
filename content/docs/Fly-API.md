@@ -4658,7 +4658,8 @@ import fly.log
 import fly.log.LogLevel
 ```
 
-Every line goes to **stderr** as `YYYY-MM-DD HH:MM:SS [LEVEL] message`;
+Every line goes to **stderr** as
+`YYYY-MM-DD HH:MM:SS [LEVEL] #N file.fly:LINE message`;
 `setFile` mirrors it into an append-mode file as well. A message prints when
 its level's value is **≤** the configured threshold: `ERROR` passes every
 threshold, `TRACE` only the most verbose one.
@@ -4670,8 +4671,32 @@ calls `setLevel`/`setLevelName`/`setOff` first wins, and the environment is
 never consulted. So an instrumented binary is **silent by default** and turns
 into a tracer with nothing but `FLY_LOG_LEVEL=trace` in the environment.
 
-The call-depth indentation kept by the trace hooks is process-global and not
-thread-safe; tracing assumes a single-threaded program.
+**The thread and the place of a line** (from 0.21.0, fly-lang/fly#468). Every
+line says who wrote it and where:
+
+```text
+2026-12-13 20:11:08 [WARN] #0 main.fly:24 start
+2026-12-13 20:11:08 [INFO] #1 main.fly:9 working
+2026-12-13 20:11:08 [INFO] #2 main.fly:9 working
+```
+
+- `#N` is the thread: `#0` is the thread of `main`, also in a program with one
+  thread. A thread started with [`fly.sync.spawn`](#fly-sync) gets the next
+  number, 1, 2, …, when it is started, and a number is never given again in the
+  same run; when the same thread always starts the threads, each has the same
+  number at every run. It is a number of Fly, not the identifier of the
+  operating system. A program with one thread asks the system nothing for it.
+- `file.fly:LINE` is where the call to `fly.log` is written: the name of the
+  file, without its directory, and the line. The compiler knows it when it
+  compiles the call and passes it as a fixed text: nothing is looked up at run
+  time. A function of your own that wraps `log.warn` shows the line inside it.
+  A line has no place when the program was built with
+  [`--no-error-trace`](@/docs/Fly-CLI.md), which keeps every file name out of
+  the executable (`[WARN] #1 slow answer`), and when the function was called
+  through a function value (`(void)(const string) say = log.warn`).
+
+Up to 0.20.0 a line was `YYYY-MM-DD HH:MM:SS [LEVEL] message`: a program that
+reads its own log has two more fields to skip.
 
 Writing a line to stderr never fails: a line that cannot be written is dropped.
 
@@ -4750,35 +4775,41 @@ a reserved type keyword (the `io.printErr` precedent).
 
 ```fly
 log.setLevel(LogLevel.DEBUG)
-log.info("server listening")     // 2026-07-31 15:00:27 [INFO] server listening
+log.info("server listening")     // 2026-07-31 15:00:27 [INFO] #0 main.fly:12 server listening
 log.debug("cache warmed")        // printed: DEBUG ≤ DEBUG
 log.trace("byte-level detail")   // filtered: TRACE > DEBUG
 ```
 
 ### Call tracing
 
-Three public functions print at `TRACE` with two spaces of indentation per
-call depth, for instrumentation written by hand.
+Three public functions print at `TRACE`, for instrumentation written by hand.
 
 #### `enter`
 ```fly
 public void enter(const string name)
 ```
-Logs `> name`, then goes one level deeper.
+Logs `> name`.
 
 #### `exit` · `exitFail`
 ```fly
 public void exit(const string name)
 public void exitFail(const string name)
 ```
-One level back up, then `< name` — or `<! name` for a function left through an
-unhandled `fail`.
+Log `< name` — or `<! name` for a function left through an unhandled `fail`.
+
+The lines are not indented (from 0.21.0, fly-lang/fly#468): the thread number,
+and `>` and `<` of the same name, follow a call. Up to 0.20.0 they were indented
+by two spaces per call, counted once for the whole program, so two threads
+indented each other's lines.
 
 The compiler's [`--trace-calls`](@/docs/Fly-CLI.md#trace-calls-function-call-tracing)
 logs every call of a program the same way, with the values it takes and
-returns and the failure that leaves it (from 0.20.0). For that it calls `exit`
-and functions of `fly.log` that are not public (`tracing`, `enterWith`,
-`exitWith`, `exitFailWith`, `quoted`, `ref`), by their symbols.
+returns and the failure that leaves it (from 0.20.0). For that it calls
+functions of `fly.log` that are not public (`tracing`, `enterWith`, `exitWith`,
+`exitFailWith`, `quoted`, `ref`), by their symbols. The place of a line reaches
+`fly.log` the same way: a call to `trace`, `debug`, `info`, `warn`, `err`,
+`enter`, `exit` or `exitFail` is compiled as a call to a function of the same
+name that also takes the place and is not public.
 
 > The mangled symbols of those functions are part of the compiler's ABI.
 > Renaming them or changing their signatures breaks the instrumentation (the

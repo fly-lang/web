@@ -1630,6 +1630,28 @@ All other methods require a return type (`void` for methods that return nothing)
 
 **Static initializers that are not constants.** They run **on first use**: the first read or write of such a field of a class runs every such initializer of that class, once, in declaration order. Nothing runs before `main`, and a class nobody uses runs nothing. Reading a static field with a constant initializer, or with none, starts nothing; a write is a use like a read (the initializers run, then the value is stored).
 
+**Static fields of a struct type.** The struct lies in the static variable, and it is read, assigned whole or member by member, copied and passed like a struct field of an object. Declared with no value, it starts at zero, or from the initializers of the struct's members when it has any; those run on first use:
+
+```fly
+struct Point {
+    int x
+    int y = 2
+}
+
+class Grid {
+    static Point origin = {x = 1}
+    static Point last
+}
+
+void main() {
+    Point p = Grid.origin       // a copy: {1, 2}
+    Grid.last.x = 9
+    p = Grid.last               // {9, 2}
+}
+```
+
+From 0.22.0: up to 0.21.0 a program that read such a field stopped with an invalid memory access (fly-lang/fly#503).
+
 ```fly
 class Registry {
     static int version = 3                          // a constant: the initial value
@@ -3141,7 +3163,19 @@ signed and an unsigned mix only as in arithmetic, see [3.1.4](#3-1-4-numeric-con
 and `c ? 1 : aUint` is a `uint`), two strings, two `bool`s, two arrays of one
 type, two values of one enum, or two classes of which one derives from the
 other (the base: `c ? aDog : anAnimal` is an `Animal`). `null` goes with a
-class. Anything else is an error from 0.16.0: `int x = c ? 1 : "two"` gives
+class. From 0.22.0 two function values go together when their parameters and
+returns are the same: named functions, lambdas, variables, in any mix. When only
+one side is `nofail`, the result can fail (fly-lang/fly#504):
+
+```fly
+(int)(const int) f = up ? twice : half
+int r = apply(up ? twice : (const int x) {
+    return x + step
+}, 4)
+```
+
+In a call argument one side must say the type: two lambdas there are an error (`a
+lambda needs a function type to go to`); declare a variable first. Anything else is an error from 0.16.0: `int x = c ? 1 : "two"` gives
 `the two branches of '?:' have no common type: 'int' and 'string'`. Up to 0.15.x
 (the v0.15.2 seed included) it compiled, and read one branch as the other
 type: garbage, or an invalid memory access.

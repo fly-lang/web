@@ -22,6 +22,8 @@
 # For the tests: --from (or FLYLANG_INSTALL_FROM) takes the archive and the
 # SHA256SUMS from a directory or an address in place of the release on GitHub.
 #
+# `fly` names its own installation in FLYLANG_INSTALL_ROOT, with no link in it.
+#
 # POSIX sh only: it runs under dash and bash, the 3.2 of macOS included. What runs
 # is the block on the last lines, so a download cut half-way runs nothing. Only
 # what this script made is deleted, and a path is never built from an empty
@@ -658,6 +660,13 @@ cmd_uninstall_all() {
 
 # -- the command line ---------------------------------------------------------
 
+# same_dir A B - are the two names of one directory?
+same_dir() {
+    a=$(CDPATH= cd -P -- "$1" 2> /dev/null && pwd -P) || return 1
+    b=$(CDPATH= cd -P -- "$2" 2> /dev/null && pwd -P) || return 1
+    [ "$a" = "$b" ]
+}
+
 main() {
     set -u
     VERSION=""
@@ -697,6 +706,9 @@ main() {
     HOME="${HOME%/}"
     ROOT="${FLYLANG_HOME:-$HOME/.flylang}"
     ROOT="${ROOT%/}"
+    if [ -n "${FLYLANG_INSTALL_ROOT:-}" ] && ! same_dir "$ROOT" "$FLYLANG_INSTALL_ROOT"; then
+        ROOT="$FLYLANG_INSTALL_ROOT"
+    fi
     case "$ROOT" in
         /?*) ;;
         *) die "FLYLANG_HOME must be an absolute path, not '$ROOT'" ;;

@@ -23,6 +23,8 @@
 # and FLYLANG_INSTALL_PATH_FILE names a file that stands for the user's PATH in
 # the registry, which is then neither read nor written.
 #
+# `fly` names its own installation in FLYLANG_INSTALL_ROOT, with no junction in it.
+#
 # It runs in Windows PowerShell 5.1 and in PowerShell 7; ASCII only, since 5.1
 # reads a file without a byte order mark in the code page of the system. What
 # runs is the block on the last lines, so a download cut half-way runs nothing.
@@ -102,12 +104,36 @@ usage: install.ps1 [-Version <version>] [-NoModifyPath]
         return $null
     }
 
+    # are the two paths of one file? One opened for this script alone cannot be
+    # opened again, under any name
+    function Test-SameFile([string]$A, [string]$B) {
+        $first = $null
+        $second = $null
+        try {
+            # both can be opened when nobody holds them
+            [IO.File]::Open($B, 'Open', 'Read', 'ReadWrite').Dispose()
+            $first = [IO.File]::Open($A, 'Open', 'Read', 'None')
+        } catch { return $false }
+        try {
+            $second = [IO.File]::Open($B, 'Open', 'Read', 'ReadWrite')
+            return $false
+        } catch { return $true }
+        finally {
+            if ($second) { $second.Dispose() }
+            $first.Dispose()
+        }
+    }
+
     # the version `current` leads to, '' when there is none
     function Get-CurrentVersion {
         $link = Get-Link (Join-Path $Root 'current')
         if (-not $link) { return '' }
         $target = [string]@($link.Target)[0]
-        if ((Split-Path -Parent $target) -eq (Join-Path $Root 'versions')) { return Split-Path -Leaf $target }
+        $v = Split-Path -Leaf $target
+        $dir = Join-Path (Join-Path $Root 'versions') $v
+        if ($target -eq $dir) { return $v }
+        # the junction keeps the name the directory had when it was made
+        if (Test-SameFile (Join-Path $target $Marker) (Join-Path $dir $Marker)) { return $v }
         return ''
     }
 
@@ -605,6 +631,14 @@ usage: install.ps1 [-Version <version>] [-NoModifyPath]
     if (-not $Root) {
         if (-not $env:USERPROFILE) { throw 'USERPROFILE is not set' }
         $Root = Join-Path $env:USERPROFILE '.flylang'
+    }
+    if ($env:FLYLANG_INSTALL_ROOT) {
+        # the mark of one version says whether the two are one directory
+        $own = [string]$env:FLYLANG_INSTALL_ROOT
+        $mark = Get-ChildItem -LiteralPath (Join-Path $own 'versions') -Directory -Force -ErrorAction SilentlyContinue |
+            ForEach-Object { "versions\$($_.Name)\$Marker" } |
+            Where-Object { Test-Path -LiteralPath (Join-Path $own $_) -PathType Leaf } | Select-Object -First 1
+        if (-not $mark -or -not (Test-SameFile (Join-Path $own $mark) ([IO.Path]::Combine($Root, $mark)))) { $Root = $own }
     }
     if ($Root -notmatch '^([A-Za-z]:[\\/]|\\\\)') { throw "FLYLANG_HOME must be an absolute path, not '$Root'" }
     if ($Root.Contains(';')) { throw "PATH cannot hold a directory with ';' in its name: $Root" }

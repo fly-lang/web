@@ -2077,6 +2077,8 @@ A class stored into an element is a reference, as everywhere: the array does not
 
 **When the release happens.** An owned array is released when its scope ends: where the scope falls through its end, and on every exit that leaves it early — a `return`, a `break` or `continue`, a failure that returns from the function, and (from 0.16.0) a failure that jumps to the end of an enclosing `handle` (see [Handle Statement](#9-7-4-handle-statement)) or of a suite `case`. Strings are released on the same paths; objects never are (they wait for a `delete`).
 
+**A value no variable holds** — the string, the array or the struct a call returns, or a literal, used where it is made — is released by the expression that used it (from 0.22.0): after the call it was an argument of, after the comparison, at the end of the loop that runs over it, and when something between the two fails. Reading one field or one element, `load().name`, `rows()[0]`, keeps what was read and releases the rest at once. Up to 0.21.0 only a string given to a `const` parameter was: a struct or an array given straight to a call, `list.add(make(i))`, was never released.
+
 **In which order.** The scopes an exit leaves are released innermost first, and within one scope the locals go **last declared first** (from 0.16.0), on every exit, the scope's end included. Up to 0.15.x the locals of a scope went in declaration order. Objects are deleted in the order the program writes its `delete`s: one whose destructor reads an object declared before it is deleted first.
 
 ```fly

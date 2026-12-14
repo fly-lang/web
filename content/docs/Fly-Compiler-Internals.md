@@ -2011,6 +2011,19 @@ an array's (fly-lang/fly#208). An owned temporary (a call result, a concatenatio
 holds the one reference its slot takes, so a store moves it; so does the local of a one-value `return x` (the resolver marks the slot assignment `SemaBinary.isReturnMove`, and the return's cleanup skips the local: `CodeGenExpr.movedVar`). A concatenation is one call to the runtime (fly-lang/fly#369): `str_concat` copies both operands into a new buffer, or shares one side when the other is empty; `str_append` takes over the reference of its left operand — the slot's own value for `s += t` and `s = s + t` on a local (`CodeGenExprOps.selfAppendTail`), an owned temporary for `a + b + c` — and grows the buffer with `realloc` when its count is 1, copying and giving the reference back otherwise (`s += s` reads its bytes from the moved buffer). From 0.20.0 (fly-lang/fly#455) a slot's own value goes to `str_grow` instead: when the buffer has to grow it asks for half as much again, and the next append finds the room by asking the allocator how large the block is (`mem_usable`: `_msize`, `malloc_usable_size`, `malloc_size`), so neither the value nor the buffer carries a capacity. A temporary is still cut to its size. Their bodies use raw pointers, so the seed compiles them unchanged at stage 1. The error's message
 stays a NUL-terminated C copy, apart from the string ABI.
 
+From 0.22.0 (fly-lang/fly#497) every owned temporary is accounted for, not only strings:
+a string, an array, a function value, and a struct that owns one of them, which has no
+name yet. The node that made it is marked (`SemaExpr.ownedTemp`), and the code that
+takes its value either moves it into a slot or releases it, once. Between the two other
+code may run and fail — the next argument, the index of `xs[f()] = g()`, the next
+element of a literal — so the value is **held** meanwhile (`CodeGenExpr.hold`,
+`releaseTemps`): a list kept while the code is generated, which every way out of a
+failure walks before it releases the locals of the scopes it leaves. There is no flag at
+run time and no code on the path that does not fail, but the release itself. A field read
+from such a struct moves out of it (`CodeGenOwn.releaseFieldsBut`); an element read from
+such an array takes a reference or a copy of its own (`takeAt`); a `? :` with one owned
+side gives the other side a reference too, so its result is owned whichever side ran.
+
 ### 19.3 The linker: LLD as a subprocess
 
 The self-host does not link in process. It builds an argument list and runs the

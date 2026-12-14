@@ -368,8 +368,36 @@ green result for suites that never ran).
 | `--trace-calls` | log every call of your code through [`fly.log`](@/docs/Fly-API.md): the values it takes, what it returns, the failure that leaves it (see below) |
 | `--no-guard-cf` | build without Control Flow Guard (Windows). A program is built with it by default since 0.17.0: every indirect call (a virtual or interface method, a function pointer) is checked against the table of valid targets, which costs up to +49% on a loop of virtual calls; ignored on the other targets (fly-lang/fly#357) |
 | `--no-cet` | build without Intel CET (x86-64 Linux). A program is built with it by default since 0.17.0: every function reachable through a pointer starts with `endbr64` (IBT) and the program is marked for the hardware shadow stack (SHSTK), at no measurable cost at run time; ignored on the other targets (fly-lang/fly#358) |
+| `--no-gc-sections` | keep the functions and the data nothing in the program reaches. They are left out by default since 0.22.0 (see [Only what the program reaches](#only-what-the-program-reaches)) |
 | `--no-error-trace` | build without the trace of failures (from 0.20.0). A program is built with it by default: an unhandled failure prints where it was raised and the calls it went through, and `error.trace` gives the same text (see [Where a failure comes from](@/docs/Fly-Language-Reference.md#9-7-5-where-a-failure-comes-from)). Without it the program holds no origin, no call positions and none of the names of files and functions the trace needs; `error.trace` is `""`, and from 0.21.0 the lines of [`fly.log`](@/docs/Fly-API.md#fly-log) name no file and line. It costs size only (about +6% on the compiler library), nothing at run time while nothing fails |
 | `--no-wipe-check` | build without the check that no object outlives the `wipe` call that created it. It is on by default since 0.19.0 in a program that has a `wipe` function and in every library: a store of an object reference that would outlive its call stops the program with `error 134` (fly-lang/fly#431) |
+
+### Only what the program reaches
+
+Since 0.22.0 a program holds only the functions and the data it can reach from
+`main`, at every `-O` level. The rest of the standard library, of the runtime and
+of your own code stays out:
+
+```fly
+void main() {
+}
+```
+
+| This program, `-O2` | Windows | Linux x86-64 | macOS arm64 |
+|---|---|---|---|
+| 0.21.0 | 1,302,528 bytes | 1,424,208 bytes | 1,441,392 bytes |
+| 0.22.0 | 47,616 bytes | 27,472 bytes | 72,184 bytes |
+
+What no call names but the program can still reach stays: the methods of an object
+used through an interface or a base class, and the initializer of a static field. A
+dynamic library (`--lib-dyn`) keeps everything it exports.
+
+`--no-gc-sections` keeps it all, as before 0.22.0. It is for a program that links a C
+library whose parts register themselves and are never called by name.
+
+On Windows, a program built without `--debug-symbols` also leaves out the debug
+information of the C runtime it is linked with. The names of the functions stay, for
+debuggers and profilers.
 
 ### `--trace-calls`: function-call tracing
 

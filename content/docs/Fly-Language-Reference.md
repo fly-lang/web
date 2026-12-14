@@ -2307,7 +2307,7 @@ void main() {
 }
 ```
 
-`Wrapper<string>` and `Wrapper<int>` are entirely separate types: the compiler emits a distinct LLVM struct and a distinct set of methods for each instantiation.
+`Wrapper<string>` and `Wrapper<int>` are entirely separate types: the compiler emits a distinct LLVM struct and a distinct set of methods for each instantiation. From 0.22.0 an object or a library holds only the instantiations its own code uses: one that a header merely names, in a field or a signature, costs a program nothing.
 
 **Static fields are one per generic class.** A `static` field of a generic class is a single variable shared by all its instantiations, named through the generic class (`Tally.made`), or bare inside it. Its initializer runs once, the first time any instantiation uses it (see Field initializers in [§6.4](#6-4-class-members)). Because the field is shared, its type cannot name a type parameter: `static T last` is an error (`a static field of a generic class is one for all its instances: its type cannot name 'T'`).
 

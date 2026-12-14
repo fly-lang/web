@@ -545,7 +545,7 @@ builds its own libraries and tools with `--warnings-as-errors`.
 | compile/link error | 1 |
 | command-line error: unknown option, missing or invalid value, argument too many, options that cannot go together | 1 |
 | a project command (`fly build`, `run`, `test`, `lock`, …) run where there is no `Manifest.fly` | 2 |
-| `fly init` where a manifest or `src/main.fly` already exists, or with a `--name` or `--version` the manifest refuses; `fly add` with more than one of `--tag`, `--branch`, `--rev` | 3 |
+| `fly init` where a manifest or `src/main.fly` already exists, or with a `--name` or `--version` the manifest refuses | 3 |
 | `Manifest.fly` does not parse (each error is printed with its place, from 0.16.0) | 210 |
 | `Manifest.fly` declares no class extending `fly.meta.Manifest` | 211 |
 | `Manifest.fly` does not respect the schema (each issue is printed with its place) | 212 |
@@ -1021,7 +1021,7 @@ $ fly build
   `hello`, and `app` does so only once its manifest lists it:
 
   ```text
-  src/main.fly:3:8: error: namespace 'hello' belongs to package 'hello', which is not a dependency of 'app': add it to Manifest.fly (fly add hello)
+  src/main.fly:3:8: error: namespace 'hello' belongs to package 'hello', which is not a dependency of 'app': add it to the dependencies in Manifest.fly
   ```
 
   Up to 0.18.x every namespace of the graph was importable.
@@ -1109,11 +1109,15 @@ Run from the directory holding the manifest.
 | `fly test [--target N] [--out-dir D]` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line. A case with an `expect` runs in a process of its own ([Testing](@/docs/Fly-Testing.md)). A suite is compiled like the package's program: with the `linkLibs`, `libDirs`, `flags` and `rpaths` of its first executable target built on this system, or of target `N`, `@out` being the output of the package's builds - `D` when given, the suites then going to `D/test/<package name>` (since 0.17.0, fly-lang/fly#297; before, a suite got no setting of a target) |
 | `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays. In a workspace, each package's too |
 | `fly lock` | resolve dependencies and write `Lock.fly` |
-| `fly add <name> [--git URL] [--tag T \| --branch B \| --rev R] [--dev]` | add a dependency and re-lock |
-| `fly remove <name>` | drop a dependency and re-lock |
 | `fly why <name>` | explain why a package is in the graph |
 | `fly version` | the toolchain version |
 | `fly fmt [--check] <path>...` | lay out the `.fly` files under each path in the house style (from 0.14.9; see below) |
+
+No command changes a `Manifest.fly` that is already there: dependencies are
+written and deleted in it by hand, then `fly lock` writes `Lock.fly`. Up to
+0.21.0 `fly add` and `fly remove` rewrote the whole file, and lost its comments;
+0.22.0 removes them (fly-lang/fly#499). `fly fmt` lays the file out, only when it
+is among the paths given.
 
 Shared flags: `--release` (or `--profile <name>`) selects the profile of
 `build`, `run`, `test` and `clean`, and `--force` bypasses the incremental cache

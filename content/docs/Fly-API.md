@@ -1033,7 +1033,7 @@ Returns one line describing the host — OS, architecture, kernel release and ve
 ```fly
 public string exePath()
 ```
-Returns the absolute path of the running executable, resolved independently of `argv[0]`. Empty string on failure. Prefer it to `argsGet()` index 0, which is the raw `argv[0]` and may be a bare name.
+Returns the absolute path of the running executable, resolved independently of `argv[0]`. Empty string on failure. Since 0.22.0 it is the file itself on every system, not the link or junction the program was started through, and it stays the same if the link changes while the program runs; before, only Linux answered so. Prefer it to `argsGet()` index 0, which is the raw `argv[0]` and may be a bare name.
 
 #### `exit`
 ```fly

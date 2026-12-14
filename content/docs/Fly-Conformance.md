@@ -633,8 +633,11 @@ Consequences worth keeping in mind:
   64 MiB of a body, a server 30 s, 64 KB of headers and 10 MiB of a body. The
   limits are fields. Neither sends a header with a line break in it, and a client
   sends `Authorization` and `Cookie` to no other server than the one asked.
-- `fly.sync` threads are detached; there is no `join`. Containers are not
-  thread-safe.
+- `fly.sync` waits for a thread with `join`, and the end of `main` waits for every
+  thread still running (from 0.19.0; up to 0.18.0 there was no `join`). A failure
+  of a thread is never lost: `join` fails with it, and a thread nobody joins stops
+  the program. Containers are not thread-safe, and the language does not check it:
+  two threads share one under a `Mutex` or an `RWMutex`.
 - `fly.net.tls` verifies certificates and host names **by default**; only
   a `TlsConnection` made with `verify = false` turns that off.
 - `fly.targz` rejects absolute paths and `..` components when extracting.

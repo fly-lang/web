@@ -618,6 +618,7 @@ and trailing arguments may be omitted.
 | `registries` | `Registry[]` | the registries dependencies are fetched from, each `{ name = "...", url = "..." }` (from 0.16.0, see [Dependencies](#dependencies)) |
 | `registry` | `string` | the registry of a dependency that names none: the name of one of `registries` |
 | `authors` | `string[]` | |
+| `publisher`, `copyright` | `string` | the company and the copyright line a Windows program shows (from 0.22.0, see [below](#what-a-windows-program-says-0-22-0)) |
 | `linkLibs` | `string[]` | native libraries to link (`-lname`) |
 | `targets` | `Target[]` | `new Target(name, path, lib)` — `lib` is `""` for an executable, else `"static"`, `"dynamic"` or `"both"`; or the named form below. See [the path of a target](#the-path-of-a-target) |
 | `profiles` | `Profile[]` | build profiles, named form (from 0.15.2) |
@@ -769,6 +770,51 @@ void main() {
 
 Libraries do not get one (two libraries would define it twice).
 
+#### What a Windows program says (0.22.0)
+
+`fly build` writes what the manifest says in the `.exe` and `.dll` files it
+builds for Windows. Windows shows it in the **Details** tab of a file's
+Properties, and Task Manager shows the description:
+
+```fly
+class Manifest : fly.meta.Manifest {
+    string name = "coffee"
+    string version = "1.4.0-RC1"
+    string description = "Counts coffees"
+    string publisher = "Rossi Srl"
+    string copyright = "© 2026 Rossi Srl"
+}
+```
+
+| Details | Comes from |
+|---|---|
+| File description | `description`, or `name` when there is none |
+| Product name | `name`; in a [workspace](#workspaces-workspace-fly), the workspace's |
+| Product version | `version`, as written |
+| File version | the numbers `version` starts with: `1.4.0.0` |
+| Company | `publisher`; empty when not written (`authors` is not used) |
+| Copyright | `copyright`; empty when not written |
+
+Windows also keeps the version as four numbers, each up to 65535. They are the
+ones `version` starts with, then zeros: `2026.11-beta` gives `2026.11.0.0`. With
+no number at the start (`nightly`), or one that is too large, all four are zero.
+
+Nothing else is written: no date, no name of a machine or a user, so the same
+sources still give the same file. A program built by the plain `fly` command, with
+no manifest, says nothing, and so do the programs of `fly test`. On Linux and macOS
+nothing changes. A text longer than 2048 characters is cut.
+
+Up to 0.21.x these fields were empty. This does not sign the program: a warning of
+SmartScreen about an unknown publisher stays.
+
+**Every `.exe` also carries an application manifest**, whichever way Fly builds it.
+It asks for no administrator rights, declares Windows 10 and 11, and sets **UTF-8 as
+the code page of the process**: the text a program passes to a
+[C function](@/docs/Fly-API.md#fly-bridge-c) arrives as it is, as on Linux and macOS.
+Up to 0.21.x it was read in the code page of the computer, so a C function did not find
+a file named `caffè.txt`. It takes Windows 10 1903 or later; an older one ignores it.
+A C library that counts on the code page of the computer has to convert its own text.
+
 #### Fly builds itself with `fly build`
 
 The Fly repository has its own `Manifest.fly`: `fly build --profile dist` builds
@@ -839,7 +885,11 @@ its place, as in a manifest. The workspace's own `Manifest.fly` is optional.
 - **Versions**: a package that writes no `version` or `flyVersion` takes those
   of the workspace's `Manifest.fly` (its `fly.meta.package` reports them too).
   Fly's own tools write none: the root manifest is the one place the version
-  of a release is written.
+  of a release is written. From 0.22.0 `publisher` and `copyright` work the same
+  way, and every [Windows program](#what-a-windows-program-says-0-22-0) of the
+  workspace shows the workspace's `name` as its product. A workspace manifest that
+  is not valid stops the build of each package, also of one that writes its own
+  `version` and `flyVersion`, which was built before.
 - **`fly test`** at the workspace runs its own suites (those of its packages
   left out), then each package's from the package's directory; **`fly clean`**
   cleans the workspace's `.fly/` and each package's.

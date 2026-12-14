@@ -5714,6 +5714,9 @@ public class CLang {
   are an error that names the import to write instead (`fly.bridge.c.*`,
   `fly.bridge.c.CLang`, `fly.bridge.c.Args`). The classes are the same: changing
   the import is the whole move.
+- On Windows the text of a `string` field reaches the C function as UTF-8
+  (from 0.22.0): see [what a Windows program
+  says](@/docs/Fly-CLI.md#what-a-windows-program-says-0-22-0).
 
 To link an existing native library into a program without `fly.bridge.c`, pass
 `--link-lib <name>` to `fly` — see [Command Line](@/docs/Fly-CLI.md).

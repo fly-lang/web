@@ -4664,6 +4664,7 @@ public class Server
 public int maxHeaders = 65536       // the longest head of a request, 431 past it
 public int maxBody = 10485760       // the longest body of a request, 413 past it
 public int timeoutMs = 30000        // the time to send a request, 408 past it, and to take the response
+public (int)(const Request) admit   // asked before the body is received (from 0.22.0)
 
 public Server(const (Response)(const Request) answer)
 public Server(const (Response)(const Request) answer, const int threads)
@@ -4704,6 +4705,20 @@ void main() {
   goes to [`fly.log`](#fly-log), and the server goes on.
 - Connections are kept open between requests; `Expect: 100-continue`, chunked
   requests and `HEAD` are handled. A request that is not well formed gets a 400.
+- **`admit`** (from 0.22.0) is asked when the headers of a request are here and
+  its body is not: `0` to go on, or the status that refuses it. A client that may
+  not send is so answered before it sends. The request has no body yet. It runs on
+  the thread of `run()` whatever the number of threads, and one that fails gives a
+  500. Until it is given, every request goes on.
+
+  ```fly
+  s.admit = (const Request q) {
+      if q.method == "POST" && isAllowed(q) == false {
+          return 401
+      }
+      return 0
+  }
+  ```
 - `run(address, port)` is `listen` and `run()`. After `listen` the port is taken:
   a client may connect, and waits for `run()`. Port `0` asks for a free one, which
   `port()` tells. `listen` fails with a `NetError` when it cannot.

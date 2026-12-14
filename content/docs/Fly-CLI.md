@@ -1442,7 +1442,8 @@ fly-registry --storage ./packages --port 5000 --token secret
 | `--storage <dir>` | `$FLY_HOME/registry`, else `~/.fly/registry` | package storage root |
 | `--port <n>`, `-p <n>` | `5000` | listening port (`0` = pick a free one and print it) |
 | `--host <addr>` | `0.0.0.0` | bind address |
-| `--token <t>` | `$FLY_REGISTRY_TOKEN` | bearer token required to publish; unset = publishing is open |
+| `--token <t>` | `$FLY_REGISTRY_TOKEN` | bearer token required to publish; with none, only a server that listens on this machine alone (`--host 127.0.0.1`) takes packages (from 0.22.0; up to 0.21.0 anyone could publish) |
+| `--max-upload <MB>` | `64` | the largest package taken, from 1 to 256 (from 0.22.0; up to 0.21.0 it was 256) |
 | `--once` | off | serve exactly one request and exit (for scripts and tests) |
 | `--help`, `-h` | | print the options and exit (from 0.21.0) |
 
@@ -1452,17 +1453,37 @@ number or a stray argument stops it with exit code 1; up to 0.20.0
 
 | Endpoint | Meaning |
 |---|---|
-| `GET /v1/{name}` | JSON array of published versions |
+| `GET /v1/{name}` | JSON array of published versions, in their order: `1.0.2` before `1.0.10`, the [free](#dependencies) ones such as `nightly` last (from 0.22.0; up to 0.21.0 in alphabetical order) |
 | `GET /v1/{name}/{version}` | the package's `Manifest.fly` |
 | `GET /v1/{name}/{version}/download` | the source tarball (`.tar.gz`) |
 | `POST /v1/{name}/{version}` | publish a tarball (bearer token when one is set) |
 | `GET /v1/search?q={query}` | JSON array of matching package names |
+
+From 0.22.0 `HEAD` is answered as `GET`, and a method a route does not take gets
+`405`.
 
 Publishing **verifies** the upload: the gzip CRC-32 and length are checked and
 the `Manifest.fly` is extracted in-process before anything is stored, so a
 truncated upload is rejected with `400` instead of being served to every client
 afterwards. Package and version names that would escape the storage directory
 (absolute, drive-qualified, or containing `..`) are rejected with `400`.
+
+What is published is held to these rules from 0.22.0; packages stored before stay
+readable:
+
+| Upload | Answer |
+|---|---|
+| a version that is there already, with another content | `409`: a published version never changes |
+| the same file again | `201`, so that a script can try again |
+| a name that is not made of ASCII letters, digits, `-`, `_` and `.`, 64 at most, with a letter or a digit at both ends (a version may have `+` too) | `400` |
+| the name `search`, a name Windows keeps for a device (`nul`, `com1`), a version that ends in `.tar.gz` | `400` |
+| `Foo` when there is a `foo`: the two are one directory on Windows and macOS | `400` |
+| an archive with no `Manifest.fly` at its root or one directory below, or that unpacks to more than 256 MB | `400` |
+| no token, or a wrong one | `401`, before the package is received |
+| a package larger than `--max-upload` | `413`, before it is received |
+
+A version appears whole or not at all, whatever stops the server while it stores
+it. One server at a time writes to a storage; packages may be added to it by hand.
 
 Storage layout is one directory per package:
 `<storage>/<name>/<version>.tar.gz` alongside

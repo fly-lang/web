@@ -627,18 +627,21 @@ usage: install.ps1 [-Version <version>] [-NoModifyPath]
     }
 }
 
+# One block to the last character: cut anywhere, it does not parse and nothing runs.
 # `exit` would close the window of who runs `irm | iex`: only the file exits.
-& {
-    param($Arguments, [bool]$IsFile)
-    try {
-        Install-FlyLang @Arguments
-    } catch {
-        if (-not $IsFile) { throw "error: $($_.Exception.Message)" }
-        [Console]::Error.WriteLine("error: $($_.Exception.Message)")
-        exit 1
-    }
-    if ($IsFile) { exit 0 }
-} @{
-    Version = $Version; NoModifyPath = $NoModifyPath; Uninstall = $Uninstall; From = $From
-    Upgrade = $Upgrade; Use = $Use; List = $List; Help = $Help
-} ([bool]$PSCommandPath -and (Split-Path -Leaf $PSCommandPath) -eq 'install.ps1')
+if ($true) {
+    & {
+        param($Arguments, [bool]$IsFile)
+        try {
+            Install-FlyLang @Arguments
+        } catch {
+            if (-not $IsFile) { throw "error: $($_.Exception.Message)" }
+            [Console]::Error.WriteLine("error: $($_.Exception.Message)")
+            exit 1
+        }
+        if ($IsFile) { exit 0 }
+    } @{
+        Version = $Version; NoModifyPath = $NoModifyPath; Uninstall = $Uninstall; From = $From
+        Upgrade = $Upgrade; Use = $Use; List = $List; Help = $Help
+    } ([bool]$PSCommandPath -and (Split-Path -Leaf $PSCommandPath) -eq 'install.ps1')
+}

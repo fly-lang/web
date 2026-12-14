@@ -1,6 +1,6 @@
 +++
 title = "Fly API"
-description = "Reference for the Fly standard library — fly.str, fly.unicode, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.crypto, fly.uuid, fly.csv, fly.args, fly.net, fly.targz, fly.log, fly.meta, fly.error, fly.assert, fly.bridge.c — with the conventions every module follows."
+description = "Reference for the Fly standard library — fly.str, fly.unicode, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.crypto, fly.uuid, fly.csv, fly.regex, fly.args, fly.net, fly.targz, fly.log, fly.meta, fly.error, fly.assert, fly.bridge.c — with the conventions every module follows."
 template = "docs-page.html"
 weight = 4
 +++
@@ -3818,6 +3818,103 @@ needed. `CsvReader` reads back the same fields. Fails with `BAD_SEPARATOR`.
 
 ---
 
+## fly.regex
+
+Regular expressions whose time grows with the text, never without a limit (planned for
+0.22.0, fly-lang/fly#463).
+
+```fly
+import fly.regex.Match
+import fly.regex.Regex
+
+Regex r = new Regex("([a-z]+)=([0-9]+)")
+bool found = false
+Match m
+found, m = r.find("port=80")                  // m.groups[2] is "80"
+string t = r.replace("port=80", "$1: $2")     // port: 80
+delete r
+```
+
+- **No text makes it wait for hours.** The time of every method grows with the length of
+  the text times the size of the expression, so an expression may read a text that comes
+  from outside. `(a+)+$`, which blocks other engines on thirty characters, reads 800 KB in
+  a fraction of a second. A loop of your own around `find(text, from)` has no such
+  promise: use `findAll`.
+- A character is a code point. A byte that is part of no character counts as U+FFFD.
+- The match is the one of Perl, Go, Java and Python: the first place of the text, then the
+  first way of `|`, and `*` as long as it can.
+- A `Regex` is read once and used on any number of texts; threads may share it.
+- Only a program that imports the module carries it: about 149 KB on Windows.
+
+The module fails with the constants of `RegexError` (see [Error codes](#error-codes)).
+
+### What is accepted
+
+| Written | Is |
+|---|---|
+| `a` | the character itself |
+| `.` | any character but the line feed |
+| `[a-z_]` `[^a-z_]` | a character of the class, or any other one (the line feed too) |
+| `\d` `\w` `\s` | a digit `0`–`9`; a letter `A`–`Z` `a`–`z`, a digit or `_`; a space, a tab, a line break or a form feed. ASCII only; they also go in a class |
+| `\D` `\W` `\S` | any character that is not one of those |
+| `\n` `\t` `\r` `\xHH` `\u{…}` | a line feed, a tab, a carriage return, a code point in hex |
+| `\.` `\*` `\\` … | the sign itself; `\` goes before any ASCII sign |
+| `^` `$` | the start and the end of the text, and nothing else: `^[0-9]+$` refuses `"12\n"` |
+| `\b` `\B` | the edge of a word of `\w`, and any other place |
+| `(…)` | a group, numbered from 1 by its `(` |
+| `(?:…)` | a group without a number |
+| `x\|y` | `x` or, if it does not lead to a match, `y` |
+| `x*` `x+` `x?` | any number of times, at least once, at most once |
+| `x{n}` `x{n,}` `x{n,m}` | `n` times, at least `n`, from `n` to `m` |
+| `x*?` `x+?` `x??` `x{n,m}?` | the same, as few times as they can |
+
+Write an expression with `\` or `{` in a raw literal: `"""\d{4}"""`.
+
+**Not accepted**, with a `BAD_PATTERN` that says so: references to a group (`\1`) and
+conditions around the match (`(?=…)`, `(?!…)`, `(?<=…)`, `(?<!…)`), which are what makes the
+time grow without a limit; names for groups, options such as `(?i)`, `[:alpha:]`; a `\`
+before a letter that means nothing; a repetition of a repetition (`a**`).
+
+**Limits**, with `TOO_LARGE`: a count up to 1000, 200 groups one inside the other, and
+10,000 steps in all. A character, a class or a condition is a step, and a counted part
+takes its steps as many times as it is counted: `[a-z]{100}` is 100.
+
+#### `Regex`
+```fly
+public Regex(const string pattern)
+public bool matches(const string text)
+public bool, Match find(const string text)
+public bool, Match find(const string text, const int from)
+public List<Match> findAll(const string text)
+public string replace(const string text, const string to)
+public List<string> split(const string text)
+```
+- The constructor fails with `BAD_PATTERN` or `TOO_LARGE`.
+- `matches` asks for the whole text; the others look for the expression in it.
+- `find` gives the first match, or the first one that starts at byte `from` or after. `^`
+  is still the start of the text, and `\b` sees the character before `from`.
+- `findAll` gives every match, in order; none overlaps another. An empty match right after
+  another match is not one: `a*` in `"baac"` is found at 0, at 1–3 and at 4.
+- `replace` puts `to` in place of every match. In `to`, `$1` or `${1}` is the text of a
+  group, `$0` the whole match, `$$` a plain `$`. A group that the expression does not have,
+  or any other `$`, fails with `BAD_REPLACEMENT`.
+- `split` gives the parts between the matches. Empty parts are kept, as in `str.split`; an
+  empty match cuts between two characters, never at the start or at the end.
+
+#### `Match`
+```fly
+public struct Match {
+    int start
+    int end
+    string[] groups
+}
+```
+The bytes from `start` up to `end`, not included, and the text of each group; the whole
+match is `groups[0]`. A group that took no part in the match is empty. A group that is
+repeated holds its last turn.
+
+---
+
 ## fly.args
 
 The options of a program (from 0.21.0, fly-lang/fly#460).
@@ -5324,6 +5421,16 @@ The failures of `fly.csv` (`import fly.csv.CsvError`).
 |---|---|---|
 | `BAD_QUOTE` | `1` | a quote that is never closed, or text after a closing quote; the message starts with the line, `line 2: the quote is never closed` |
 | `BAD_SEPARATOR` | `2` | a separator that is not one character, or is a quote or a line break |
+
+### `RegexError`
+
+The failures of `fly.regex` (`import fly.regex.RegexError`).
+
+| Constant | Number | Raised when |
+|---|---|---|
+| `BAD_PATTERN` | `1` | an expression that cannot be read; the message starts with the character, `character 3: a group that is never closed` |
+| `TOO_LARGE` | `2` | a count above 1000, more than 200 groups one inside the other, more than 10,000 steps |
+| `BAD_REPLACEMENT` | `3` | in `replace`: `there is no group 5: the expression has 2`, or a `$` that means nothing |
 
 ### `ArgsError`
 

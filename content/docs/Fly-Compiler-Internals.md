@@ -1974,11 +1974,13 @@ A header does not describe a class's memory layout. Two compilers that lay out a
 class differently can therefore disagree across a header; this is why the
 bootstrap ships a guard for exactly that boundary (`test_abi`).
 
-**The header's first line is `// fly-abi 2`** (`HeaderGen.abiMark`): the layout of
-the values its declarations pass. Version 2 is the reference-counted string
-(fly-lang/fly#319, below). `Frontend.loadHeadersFromDir` refuses a header it uses
-that lacks the line and names `string` (`HeaderGen.olderAbi`): a library compiled
-by 0.16.0 or earlier hands out buffers with no count in front. The headers of
+**The header's first line is `// fly-abi 4`** (`HeaderGen.abiMark`): the layout of
+the values its declarations pass, and how they are passed. Version 2 is the
+reference-counted string (fly-lang/fly#319, below), version 3 the failure with a
+descriptor in place of an object (fly-lang/fly#444), version 4 the parameter that is not
+`const` and owns its value (fly-lang/fly#502). `Frontend.loadHeadersFromDir` refuses a
+header it uses with an earlier version, or with no line when it names `string`
+(`HeaderGen.olderAbi`). The headers of
 `fly.runtime` and `fly.llvm` are exempt (`HeaderGen.abiExempt`): the runtime only
 reads a string's bytes, and at stage 1 it is always the seed's. `test_abi` builds its library
 with the seed, so its probe passes no string across.
@@ -2023,6 +2025,23 @@ run time and no code on the path that does not fail, but the release itself. A f
 from such a struct moves out of it (`CodeGenOwn.releaseFieldsBut`); an element read from
 such an array takes a reference or a copy of its own (`takeAt`); a `? :` with one owned
 side gives the other side a reference too, so its result is owned whichever side ran.
+
+From 0.22.0 (fly-lang/fly#501) a value that is only **lent** is protected too: one read
+from a field, an element or a static field, whose only reference is the place's. Before
+code that could assign the place runs, the value takes a reference, held as a temporary
+(`CodeGenBorrow.keep`). It takes none when the value sits in a local or a `const`
+parameter nothing in between writes, nor when what runs is proven to give no value back.
+The proof is made at the end of the module, as for the checks after a call: the retain and
+the releases are generated under a branch, and `CodeGenEffects.settle` turns it into one
+never taken. `CodeGenEffects` records every call and every assignment to such a place in
+the order they are generated; a function may give a value back when one of its own may,
+through a call too (a least fixpoint), and the stretch between the retain and the last use
+is searched for one that may. A call whose target is not known may. A library's functions
+found not to are marked `keeps` in its header (`ASTFunction.setInferredKeeps`).
+
+The slot of a parameter that is not `const` owns its value (fly-lang/fly#502): a variable
+is passed by its own storage, anything else goes into a slot with a reference of its own
+(`CodeGenCall.passValue`), and what the slot holds after the call is released by the caller.
 
 ### 19.3 The linker: LLD as a subprocess
 

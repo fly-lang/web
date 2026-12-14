@@ -1994,7 +1994,26 @@ The count is a plain add while the program has one thread; from the first thread
 
 Because `return <lvalue>` is lowered to that same assignment, a function that returns a *borrowed* string — a parameter or a field — returns one more reference to it, never a copy.
 
-**Libraries.** A library header (`.fly.h`) starts with the line `// fly-abi 2`: its strings carry the count. A header without that line that passes strings was written by 0.16.0 or earlier, whose strings have no count: it is refused (`… was written by an older Fly, whose strings have another layout: rebuild the library`).
+**A value in use stays alive** (from 0.22.0, fly-lang/fly#501). A value read from a field, an element or a static field — an argument, one side of `+` or `==`, a value of `"{a} {b}"`, the array a subscript or a `for … in` reads, the function value being called — is the one that was read, until the code that uses it ends, even when that code changes the place it came from:
+
+```fly
+class Note {
+    string text
+
+    void replaceAndShow(const string old) {
+        this.text = "new"
+        io.printLn(old)          // still the text that was passed
+    }
+}
+
+note.replaceAndShow(note.text)
+```
+
+The same holds for the function, array or string a `for … in` visits: the body may assign the elements, or the array, and the item keeps its value for its turn. It costs a reference taken and given back only where something that runs in between might give the value back; where the compiler knows that nothing does, it costs nothing. Up to 0.21.0 such a value was not protected: a program could read memory already given back, and print another text. An **object** is not covered: it goes at its `delete`, whoever is still using it.
+
+**A place that gets another value releases the one it held**: a local, a field, an element, and from 0.22.0 (fly-lang/fly#502) a parameter that is not `const` and a static field, with a string, an array, a function value or a struct in it. Up to 0.21.0 the old value of those two was never released. Two threads that assign the same static field without a `Mutex` are a race, as for a field of an object.
+
+**Libraries.** A library header (`.fly.h`) starts with the line `// fly-abi 4`, the version of how values are laid out and passed. A header with an older version, or without the line, was written by an earlier Fly — up to 0.21.0 a parameter that is not `const` did not own its value — and is refused (`… was written by an older Fly, which lays out or passes values in another way: rebuild the library`). The compiler writes `keeps` after the parameters of a function that gives back no value a field, an element or a static field holds, so that its callers take no reference for it. The word belongs to headers: a source cannot write it.
 
 #### Arrays: reference-counted, freed automatically
 
@@ -2025,9 +2044,9 @@ The rules, all of them:
 - **Declaring** an array variable makes it an **owner**: it holds a reference and releases it at scope exit. The buffer goes back when the last owner releases it.
 - **Binding another array** (`int[] j = k`) copies the fat pointer and **retains**. No element is ever copied, whatever the array's size.
 - **Reassigning** (`k = {7, 8}`) retains the new buffer, releases the old one, then stores — in that order, so `k = k` is harmless.
-- **Passing as an argument** is a **borrow**: no retain, no release. The callee sees the array for the duration of the call.
+- **Passing as an argument** is a **borrow**: the callee sees the array for the duration of the call. An array read from a field or an element is kept alive until the call ends if something in it may assign that place (from 0.22.0).
 - **Returning an array** transfers ownership to the caller: the callee retains on the caller's behalf, then its own variable releases, leaving the caller holding the only reference.
-- The **item of a `for in`** is a view of the element, not an owner.
+- The **item of a `for in`** is a copy of the element that stays valid for its turn of the loop, whatever the body assigns (from 0.22.0; a view of the element before).
 - **Nested arrays** (`int[][]`) have one buffer and one count *per level*. Releasing the outer array walks its elements and releases each inner buffer first.
 - An **empty array** (`int[0]`, or a runtime size of zero) has no buffer at all. Declaring, binding and iterating one are all legal and allocate nothing.
 

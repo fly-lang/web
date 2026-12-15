@@ -1237,8 +1237,9 @@ debug profile), an option without its value, a value option given twice,
 
 ### The versions of Fly
 
-`fly upgrade` and `fly uninstall` stop the local registry first (from 0.23.0):
-it is a program of the release that goes.
+`fly upgrade`, `fly use` and `fly uninstall` stop the local registry first (from 0.23.0):
+it is a program of the release that goes. The install script does the same when it is run by
+itself. The next command that needs the registry starts it again.
 
 From 0.22.0, a Fly that [the installer](https://flylang.org/install) put in `~/.flylang` manages
 its own versions. The commands need no project:

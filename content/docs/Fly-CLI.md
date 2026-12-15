@@ -566,7 +566,7 @@ manifest: a manifest is named 'Manifest.fly', rename it`, on every system; a
 `manifest.fly` next to a `Manifest.fly` is a source file like any other. Up to
 0.17.x the lowercase name was read too, and ignored without a word next to
 `Manifest.fly`) and a set of subcommands that manage
-multiple targets, dependencies, a lockfile and an incremental cache.
+multiple targets, dependencies, a lockfile, the local registry and an incremental cache.
 
 **There is no TOML.** The manifest *is* Fly source — a class extending
 `fly.meta.Manifest`, with literal field initialisers — and the package manager
@@ -616,10 +616,11 @@ and trailing arguments may be omitted.
 | `description`, `license`, `homepage`, `repository` | `string` | metadata |
 | `flyVersion` | `string` | the toolchain version the project expects |
 | `registries` | `Registry[]` | the registries dependencies are fetched from, each `{ name = "...", url = "..." }` (from 0.16.0, see [Dependencies](#dependencies)) |
-| `registry` | `string` | the registry of a dependency that names none: the name of one of `registries` |
+| `registry` | `string` | the registry of a dependency that names none: the name of one of `registries`; not written, it is `local`, the registry of the machine (from 0.23.0) |
 | `authors` | `string[]` | |
 | `publisher`, `copyright` | `string` | the company and the copyright line a Windows program shows (from 0.22.0, see [below](#what-a-windows-program-says-0-22-0)) |
 | `linkLibs` | `string[]` | native libraries to link (`-lname`) |
+| `release` | `string[]` | the directories and files of the project a release holds, next to `Manifest.fly` and `Lock.fly`; not written, it is `{ "src" }` (from 0.23.0, see [`fly release`](#fly-release)) |
 | `targets` | `Target[]` | `new Target(name, path, lib)` — `lib` is `""` for an executable, else `"static"`, `"dynamic"` or `"both"`; or the named form below. See [the path of a target](#the-path-of-a-target) |
 | `profiles` | `Profile[]` | build profiles, named form (from 0.15.2) |
 | `dependencies`, `devDependencies` | `Dependency[]` | see below |
@@ -907,49 +908,84 @@ my-app/
 
 ### Dependencies
 
-A `Dependency` is `new Dependency(name, version, registry, git, tag, branch,
-rev, path)` and the fields that matter depend on the kind:
+A `Dependency` is `new Dependency(name, version, registry, git, path)`. It
+comes from one place, and the arguments say which:
 
 ```fly
 Registry[] registries = {
-    { name = "central", url = "https://pkg.example.org" },
     { name = "corp", url = "https://fly.corp.example" }
 }
-string registry = "central"
 
 Dependency[] dependencies = {
-    new Dependency("json", "^1.2.0"),                                   // registry: the default one
-    new Dependency("billing", "2.4.1", "corp"),                         // registry: the one it names
-    new Dependency("util", "", "", "https://github.com/acme/util", "v1.0"),  // git tag
-    new Dependency("local", "", "", "", "", "", "", "../local")         // path
+    new Dependency("mylib", "^0.3"),                                         // the local registry
+    new Dependency("billing", "2.4.1", "corp"),                              // the registry it names
+    new Dependency("util", "v1.0.0", "", "https://github.com/acme/util"),    // a git tag
+    new Dependency("local", "", "", "", "../local")                          // a directory
 }
 ```
 
-#### Registries (0.16.0)
+Naming more than one of a registry, a git repository and a path is an error.
+
+Up to 0.22.0 a dependency had eight arguments: `tag`, `branch` and `rev` came
+after `git`, and `path` was the eighth. A manifest written so is refused
+(`a dependency is written 'new Dependency(name, version, ...)', from 1 to 5
+strings`).
+
+#### Registries
 
 A dependency that names neither a git repository nor a path comes from a
-**registry**, a server such as [`fly-registry`](#fly-registry-the-package-registry-server).
-The manifest says where its registries are, each under a short name:
+**registry**.
 
-- `registries` lists them: `{ name = "central", url = "https://..." }`.
-- `registry` names the one a dependency uses when it names none.
-- A dependency names another one in its third argument.
+- **`local`** is the [local registry](#the-local-registry) of the machine: the
+  releases made on it with [`fly release`](#fly-release). It is the registry of
+  a dependency when nothing names another (from 0.23.0), and no manifest may
+  define a registry of that name.
+- `registries` lists the others, each under a short name:
+  `{ name = "corp", url = "https://..." }`. Each is a
+  [`fly-registry`](#fly-registry-the-local-registry) that someone started on an
+  address of a network.
+- A dependency names its registry in its third argument; `registry`, a field
+  of the manifest, names the one of every dependency that names none.
 
-The address is written once, and the project carries with it where its packages
-are found. The manifest is checked: a `registry`, or the registry of a
-dependency, that is not one of `registries` is an error, and so is a registry
-dependency in a manifest with no default `registry`:
+A dependency is looked for in its registry alone. One that `corp` does not have
+is an error: it is never taken from a release of the same name made on the
+machine, nor the other way round.
 
 ```text
-Manifest.fly:6:35: error: dependency 'json' names no registry, git or path, and the manifest has no default 'registry'
 Manifest.fly:7:9: error: registry 'corp' is not one of 'registries'
+Manifest.fly:4:31: error: registry 'local' is the local registry of the machine: a manifest cannot define it
+error: registry 'corp' has no version of 'mylib' that satisfies ^0.3
 ```
 
 Every dependency of a build, also those of its dependencies, is fetched from the
 registries of the project being built.
 
-Before 0.16.0 there was no field to declare a registry in, and a registry
-dependency could not be resolved.
+Up to 0.22.0 a manifest with a registry dependency had to name a default
+`registry`, and `local` was a name like any other.
+
+#### Git repositories (0.23.0)
+
+A git dependency names **a tag**, in its version, and nothing else:
+
+```fly
+new Dependency("util", "v1.0.0", "", "https://github.com/acme/util")
+```
+
+- **Its version is the tag**: `v1.0.0` is `util 1.0.0`. The version written in
+  the `Manifest.fly` of the repository is not looked at.
+- The tag is written in full. An operator (`^1.0`), a branch and a commit are
+  errors: `'main' is not a tag of '…': a git dependency names a tag`.
+- A repository of this machine is named by its path (`../util`, `C:/src/util`)
+  or a `file:` URL. A relative path is relative to the project.
+- git is run directly, never through a shell, and only over `https`, `http`,
+  `ssh`, `git` and `file`.
+
+Git is a way to get a package while there is no server for it. A tag that was
+moved is the same version with another content: `Lock.fly` no longer matches,
+and the build says so (see [The lockfile](#the-lockfile)).
+
+Up to 0.22.0 a git dependency could name a branch or a commit, and had the
+version `0.0.0`.
 
 #### Building with dependencies (0.16.0)
 
@@ -991,7 +1027,8 @@ $ fly build
   their libraries. The dev-dependencies of the project take part in `fly test`
   alone; those of a dependency are never built.
 - **Where a package is read from**: a path dependency where it is (a path is
-  relative to the manifest that writes it), a git or registry one in the cache.
+  relative to the manifest that writes it), any other in the
+  [local registry](#the-local-registry).
 - **Incremental**: a dependency is built again when its sources change, and the
   targets of the project with it; with nothing changed everything is
   `up-to-date`.
@@ -1029,8 +1066,8 @@ $ fly build
   0.19.0) is a second definition, reported at the source with a note at the
   header. Up to 0.18.x it compiled and failed at link.
 
-Before 0.16.0 the build did not look at the dependencies: `fly lock` resolved
-them and nothing built them.
+Before 0.16.0 the build did not look at the dependencies: they were resolved
+and nothing built them.
 
 #### Versions and requirements (0.16.0)
 
@@ -1073,8 +1110,9 @@ is how Cargo and pip treat pre-releases, extended to any free form.
 **One version per package** (from 0.19.0, fly-lang/fly#417). The graph holds
 one version of each package, and it must satisfy every requirement on it:
 
-- from a registry, the highest version the registry has within every range
-  (`^1.0` and `~1.1` give 1.1.x);
+- from a registry, the version `Lock.fly` holds while it is within every range
+  (from 0.23.0), else the highest the registry has within them (`^1.0` and
+  `~1.1` give 1.1.x);
 - from git tags, the highest tag asked for, when every other tag reaches it
   within its major: `v1.0.0` and `v1.2.0` give `v1.2.0`, `v1.0.0` and `v2.0.0`
   are a conflict;
@@ -1082,7 +1120,7 @@ one version of each package, and it must satisfy every requirement on it:
 
 The version chosen decides what a package requires in its turn, so the graph is
 read again with the manifests of the chosen versions until no choice changes.
-When no version satisfies everyone, `fly lock` (and the build that runs it)
+When no version satisfies everyone, the build
 stops before anything is built, naming each requirement and who asks for it:
 
 ```text
@@ -1108,21 +1146,30 @@ Run from the directory holding the manifest.
 | `fly run [--bin N]` | build, then run the (named) executable target. It takes no other argument: `fly run a b` is an error (up to 0.15.x `a` and `b` were dropped) |
 | `fly test [--target N] [--out-dir D]` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line. A case with an `expect` runs in a process of its own ([Testing](@/docs/Fly-Testing.md)). A suite is compiled like the package's program: with the `linkLibs`, `libDirs`, `flags` and `rpaths` of its first executable target built on this system, or of target `N`, `@out` being the output of the package's builds - `D` when given, the suites then going to `D/test/<package name>` (since 0.17.0, fly-lang/fly#297; before, a suite got no setting of a target) |
 | `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays. In a workspace, each package's too |
-| `fly lock` | resolve dependencies and write `Lock.fly` |
+| `fly verify` | check every package `Lock.fly` holds against the files it has now (from 0.23.0; see [The lockfile](#the-lockfile)) |
+| `fly release [--override]` | make a release of the project in the local registry (from 0.23.0; see [`fly release`](#fly-release)) |
+| `fly registry start [<address>:<port>]`, `stop`, `list [<name>]`, `clean [<name> <version>]` | the local registry of the machine, in any directory (from 0.23.0; see [The local registry](#the-local-registry)) |
 | `fly why <name>` | explain why a package is in the graph |
 | `fly version` | the toolchain version |
 | `fly fmt [--check] <path>...` | lay out the `.fly` files under each path in the house style (from 0.14.9; see below) |
 | `fly upgrade`, `fly versions`, `fly use <version>`, `fly uninstall <version> \| --all` | the versions of Fly itself, in any directory (from 0.22.0; see [The versions of Fly](#the-versions-of-fly)) |
 
 No command changes a `Manifest.fly` that is already there: dependencies are
-written and deleted in it by hand, then `fly lock` writes `Lock.fly`. Up to
+written and deleted in it by hand, and the next `fly build` brings `Lock.fly`
+in step with them. Up to
 0.21.0 `fly add` and `fly remove` rewrote the whole file, and lost its comments;
 0.22.0 removes them (fly-lang/fly#499). `fly fmt` lays the file out, only when it
 is among the paths given.
 
 Shared flags: `--release` (or `--profile <name>`) selects the profile of
 `build`, `run`, `test` and `clean`, and `--force` bypasses the incremental cache
-of `build`, `run` and `test`.
+of `build`, `run` and `test`. From 0.23.0 `build`, `run` and `test` also take
+`--update`, which takes the newest versions the manifest allows, and
+`--refresh`, which downloads again the versions the project has
+([The lockfile](#the-lockfile)).
+
+`fly lock` is gone from 0.23.0: `fly build` writes `Lock.fly`, and
+`fly build --update` takes the new versions. The command says so and exits 1.
 
 #### Parallel builds
 
@@ -1190,6 +1237,9 @@ debug profile), an option without its value, a value option given twice,
 
 ### The versions of Fly
 
+`fly upgrade` and `fly uninstall` stop the local registry first (from 0.23.0):
+it is a program of the release that goes.
+
 From 0.22.0, a Fly that [the installer](https://flylang.org/install) put in `~/.flylang` manages
 its own versions. The commands need no project:
 
@@ -1199,7 +1249,7 @@ its own versions. The commands need no project:
 | `fly versions` | list the installed versions, the current one marked with `*` |
 | `fly use <version>` | make an installed version the current one, without a download |
 | `fly uninstall <version>` | remove one version; the current one is refused, and on Windows one whose programs are running |
-| `fly uninstall --all` | remove every version and the `PATH` entry; the package cache stays |
+| `fly uninstall --all` | remove every version and the `PATH` entry; the local registry stays |
 
 ```text
 $ fly versions
@@ -1272,23 +1322,90 @@ break them is a judgement call.
 
 ### The lockfile
 
-`fly lock` — and any command that changes the dependency set — resolves the
-graph with **minimal version selection** and writes `Lock.fly`. Like the
+`Lock.fly` is what makes a build tomorrow use the packages of today. Like the
 manifest it is Fly source (a class extending `fly.meta.Lockfile`), read back
 with the same parser. It is machine-generated: commit it, do not edit it.
 
-Each locked package records its name, version, source (`git+<url>`,
-`registry+<url>` or `path+<dir>`), the resolved `rev`/`tag` and a checksum.
-The dev-dependencies are locked too. The lockfile also stores a checksum **of
-the manifest**, so a manifest edit invalidates it.
+```fly
+class Lockfile : fly.meta.Lockfile {
+  string format = "2"
+  string flyVersion = "0.23.0"
+  LockedPackage[] packages = {
+    new LockedPackage("json", "1.2.0", "sha256:9f2c…"),
+    new LockedPackage("util", "1.0.0", "sha256:41ab…")
+  }
+}
+```
 
-`fly build`, `fly run` and `fly test` do not need `fly lock` to be run first:
-with no `Lock.fly`, or one that is no longer the lock of the manifest, they
-resolve, fetch and write it, then build.
+Each package is locked by **its name, its version and the checksum of its
+files**, a line each. Where it comes from is in the manifest that asks for it:
+a package that moves from a git repository to a registry keeps its lock, and
+the checksum says it is the same package. The dev-dependencies are locked too.
+A path dependency has no checksum: it is the directory it names.
+
+**`fly build` writes it** (and `fly run`, `fly test`): there is no command for
+it alone.
+
+| | What the build does |
+|---|---|
+| no `Lock.fly` | chooses a version of every package and writes it |
+| `Lock.fly` is there | follows it: no package takes a newer version by itself |
+| the manifest has gained a dependency | adds that one, and leaves the others where they are |
+| the manifest has lost a dependency | takes it out |
+| `--update` | chooses every version anew: the highest the manifest allows |
+| `--refresh` | downloads every package again, at the version it has |
+
+The file is written only when what it holds changes, with a line for each
+package that did:
+
+```text
+$ fly build --update
+  updated json 1.2.0 -> 1.3.0
+  wrote Lock.fly
+```
+
+**The checksum** covers the files of the package as they are unpacked: the path
+of each and the SHA-256 of its bytes. It is the same on every system, whatever
+the package came from. It is worked out again from the files at every build, so
+a file changed on the disk later shows too. A package that is not the one that
+was locked stops the build:
+
+```text
+$ fly build
+error: 'util' 1.0.0 is not the package Lock.fly holds:
+    Lock.fly  sha256:41ab…
+    registry  sha256:7c03…
+  'fly build --refresh' downloads it again and takes it as it is now
+```
+
+`--refresh` is for a version its author may replace (a git tag that was moved,
+a release made again with `fly release --override`): it downloads the same
+version again, takes its checksum as it is now and says which packages changed
+(`refreshed util 1.0.0`). It chooses no new version, and never touches a
+release made on the machine.
+
+**`fly verify`** checks every package of the project at once, without
+downloading or writing anything:
+
+```text
+$ fly verify
+  ok         json 1.2.0
+  CHANGED    util 1.0.0
+      Lock.fly  sha256:41ab…
+      registry  sha256:7c03…
+error: 1 package is not what Lock.fly holds ('fly build --refresh' downloads them again)
+```
+
+A `Lock.fly` written by a release up to 0.22.0 stops the build:
+`fly build --update` writes it again.
+
+Up to 0.22.0 `fly lock` wrote the file, a build wrote it again whenever the
+manifest changed, each package recorded its source and its commit, and the
+checksum was of the `Manifest.fly` of the package alone, and was not compared.
 
 ### Where Fly writes
 
-Everything `fly build`, `fly run`, `fly test` and `fly lock` write for a
+Everything `fly build`, `fly run` and `fly test` write for a
 project goes into **one directory, `.fly/`**, next to `Manifest.fly` — the one
 directory a project's `.gitignore` needs (`.fly/`). The one exception is
 `Lock.fly`, which stays next to the manifest because it is committed: it is
@@ -1297,7 +1414,7 @@ what makes a build tomorrow use the versions of today.
 ```text
 my-project/
   Manifest.fly
-  Lock.fly                 written by fly lock (and by a build that relocks); committed
+  Lock.fly                 written by fly build; committed
   src/
   .fly/                    everything else; ignore it
     debug/                 the output of a profile (--profile, --release → release/)
@@ -1310,10 +1427,8 @@ my-project/
       x/FooSuite
       .state/
 ~/.flylang/                shared by every project of the user; FLYLANG_HOME moves it
-  cache/                   fetched packages (git and registry); FLYLANG_CACHE moves it alone
+  registry/                the local registry: releases made here, packages downloaded
   versions/  current       Fly itself, when the installer put it there
-~/.fly/
-  registry/                the storage of a fly-registry you run; --storage or FLY_HOME moves it
 ```
 
 - **`--out-dir D`** writes a build's output to `D` instead of `.fly/<profile>`,
@@ -1390,35 +1505,108 @@ hash. A target whose fingerprint is unchanged is skipped;
 `--force` rebuilds regardless. Because debug and release have separate output
 directories, their fingerprints cannot collide.
 
-### The package cache
+### The local registry
 
-Git and registry dependencies are cached under `~/.flylang/cache`
-(`%USERPROFILE%\.flylang\cache` on Windows, where `HOME` comes first when it is set).
-`FLYLANG_HOME` names another directory in place of `~/.flylang`, and `FLYLANG_CACHE` the
-cache itself. Up to 0.21.0 it was `~/.fly/cache`, which is no longer read and can be
-deleted; on Windows, with no `HOME` set, it ended up in `.fly\cache` of the project.
+From 0.23.0 the Fly code of a machine is in one place, as `~/.m2` is for Maven:
+**the local registry**, `~/.flylang/registry` (`%USERPROFILE%\.flylang\registry`
+on Windows). It holds the releases made on the machine and every package that
+was downloaded, direct dependency or not. `FLYLANG_HOME` names another
+directory in place of `~/.flylang`; the registry is always inside it, and no
+variable names the registry alone.
 
-Cache entries are keyed by host, owner, repository and
-the resolved 40-character revision, so two projects pinning the same commit
-share one copy.
+- **One package per name and version**, whatever its origin. The same name and
+  version with another content is an error: to have two side by side, one of
+  them takes another version.
+- **One program writes it**: [`fly-registry`](#fly-registry-the-local-registry).
+  `fly` downloads nothing and writes nothing there: it asks `fly-registry`, so
+  two builds that need the same package never overlap. A package is in the
+  registry only once it is whole: a download that fails leaves nothing.
+- **`fly` starts it by itself**, on `127.0.0.1` and a free port, when a command
+  needs it and it is not running. It then stops after ten minutes with no
+  request. A project whose dependencies are all directories does not need it.
 
-A git dependency on a repository of this machine — a path such as `../util`
-or `C:/src/util`, or a `file:` URL — is cached under `local/<repo>-<id>`,
-where `<id>` is the first 12 hex digits of the SHA-256 of the repository's
-absolute path: a relative path, an absolute one and a `file:` URL naming the
-same path share one entry (symbolic links are not resolved: a path through a
-link is another entry). A
-relative path is relative to the project, the directory of its `Manifest.fly`
-(in a path dependency, to that package; in a fetched package it is an error),
-and `Lock.fly` keeps it as written. The repository is cloned into a temporary
-directory of its own, removed on every way out. Up to 0.18.0 such an address
-was no valid directory name on Windows, and a failed fetch could block the
-next ones.
+| Command | Meaning |
+|---|---|
+| `fly registry start` | start it, to run until it is stopped, and print the address of its page |
+| `fly registry start 0.0.0.0:4567` | the same on that address and port: the only way to open it to a network |
+| `fly registry stop` | stop it |
+| `fly registry list` | the packages and their versions, the releases made here told from what was downloaded |
+| `fly registry list <name>` | the details of a package: where each version came from, its commit, its checksum |
+| `fly registry clean` | remove everything that was downloaded |
+| `fly registry clean <name> <version>` | remove that one |
 
-Downloaded archives are unpacked **in-process** with `fly.targz`, and their
-gzip CRC-32 and length are verified before anything is written — a truncated
-or corrupt download is rejected rather than stored. No `tar` or `curl` process
-is involved anywhere.
+```text
+$ fly registry list
+json   1.2.0         downloaded
+mylib  0.3.0         released here
+$ fly registry list json
+json  1.2.0         downloaded
+    repository   https://github.com/acme/json (git)
+    head         492e83919cdd371d3b162d6ddd9e525e9cf11b4c
+    hash         sha256:9f2c…
+```
+
+Cleaning never removes a release made on the machine: asked for by name it is
+an error, and `fly release --override` makes it again.
+
+Up to 0.22.0 the packages downloaded were in `~/.flylang/cache`, which every
+`fly` wrote by itself, and a `fly-registry` kept its packages elsewhere.
+Neither is read, moved or deleted: the registry starts empty, and the old
+directories can be removed by hand. `FLYLANG_CACHE` and `FLY_HOME` are read no
+more.
+
+### `fly release`
+
+From 0.23.0, `fly release` makes a release of the project, with the name and
+the version of its `Manifest.fly`, in the local registry. The other projects
+of the machine can use it at once:
+
+```text
+mylib$ fly release
+released mylib 0.3.0 in the local registry
+```
+
+```fly
+// another project
+Dependency[] dependencies = { new Dependency("mylib", "^0.3") }
+```
+
+**What a release holds.** `Manifest.fly`, `Lock.fly` when the project has one,
+and `src/`: sources alone, the tests among them, and no built program, so one
+release serves every system.
+
+```text
+mylib/
+  Manifest.fly
+  Lock.fly
+  src/
+    main/    the code
+    test/    the tests
+```
+
+A project that keeps its files elsewhere says in its manifest what a release
+holds, directories and files of the project; `Manifest.fly` and `Lock.fly` are
+always in it:
+
+```fly
+string[] release = { "lib", "gen", "docs/guide.md" }
+```
+
+A path that leaves the project (`../other`), or that the project does not
+have, stops the release. Nothing about the layout is asked of a project to
+build it.
+
+**What stops a release**, with nothing written: the project does not build, a
+test fails, or a dependency is a directory of this machine, which another
+machine does not have. Changes that are not committed in git give a warning.
+
+**A version is released once.** A second `fly release` of the same version is
+an error; `fly release --override` replaces it, with a warning. A project that
+had locked the earlier content then stops, and `fly build --refresh` takes the
+new one.
+
+`fly release` is not `fly build --release`, which builds with the release
+profile.
 
 ---
 
@@ -1547,66 +1735,62 @@ is where the tools of the Fly repository find the compiler library they link).
   than a declaration: an `n` of another function is listed with the uses of
   this `n`.
 
-### `fly-registry` — the package registry server
+### `fly-registry` — the local registry
 
-Serves the endpoints the package manager speaks, so a team can host its own
-index without any third-party service.
+The program that serves [the local registry](#the-local-registry) of a
+machine. `fly` starts and stops it (`fly registry start`, `fly registry stop`),
+and starts it by itself when a build needs it: it is seldom run by hand.
 
 ```sh
-fly-registry --storage ./packages --port 5000 --token secret
+fly-registry [<address>:<port>] [--idle <seconds>]
 ```
 
-| Option | Default | Meaning |
+| Argument | Default | Meaning |
 |---|---|---|
-| `--storage <dir>` | `$FLY_HOME/registry`, else `~/.fly/registry` | package storage root |
-| `--port <n>`, `-p <n>` | `5000` | listening port (`0` = pick a free one and print it) |
-| `--host <addr>` | `0.0.0.0` | bind address |
-| `--token <t>` | `$FLY_REGISTRY_TOKEN` | bearer token required to publish; with none, only a server that listens on this machine alone (`--host 127.0.0.1`) takes packages (from 0.22.0; up to 0.21.0 anyone could publish) |
-| `--max-upload <MB>` | `64` | the largest package taken, from 1 to 256 (from 0.22.0; up to 0.21.0 it was 256) |
-| `--once` | off | serve exactly one request and exit (for scripts and tests) |
-| `--help`, `-h` | | print the options and exit (from 0.21.0) |
+| `<address>:<port>` | `127.0.0.1`, a free port | where it listens. An address of the network is the only way to open it |
+| `--idle <seconds>` | `0` | stop after that time with no request; `0` for never |
+| `--help`, `-h` | | print the options and exit |
 
-From 0.21.0 an option it does not know, a missing value, a port that is not a
-number or a stray argument stops it with exit code 1; up to 0.20.0
-`fly-registry --prot 8080` listened on port 5000.
+It serves the registry of the directory of Fly: `registry` in `FLYLANG_HOME`,
+else in `~/.flylang`. An argument it cannot read stops it with exit code 1
+before it listens.
+
+**One at a time.** One `fly-registry` serves a registry. It writes its address
+in the file `server` of the registry, where every `fly` finds it; a second one
+started on the same registry says so and ends. Two directories of Fly have two
+registries, which can run at once.
+
+**For `fly`, on this machine.** What `fly` asks (download a package, make a
+release, clean) carries a token that `fly-registry` writes next to its address,
+readable by the user alone: a page open in a browser can reach `127.0.0.1`
+too, and must not be able to make the registry download.
+
+**A page, to read only.** Its address shows what the registry holds, as
+`fly registry list` does. Nothing on the page changes the registry, and it runs
+no script.
+
+**For another machine, to read only.** A `fly-registry` started on an address
+of a network serves the releases made on its machine, and those alone, to the
+projects that name it among their `registries`:
 
 | Endpoint | Meaning |
 |---|---|
-| `GET /v1/{name}` | JSON array of published versions, in their order: `1.0.2` before `1.0.10`, the [free](#dependencies) ones such as `nightly` last (from 0.22.0; up to 0.21.0 in alphabetical order) |
-| `GET /v1/{name}/{version}` | the package's `Manifest.fly` |
-| `GET /v1/{name}/{version}/download` | the source tarball (`.tar.gz`) |
-| `POST /v1/{name}/{version}` | publish a tarball (bearer token when one is set) |
-| `GET /v1/search?q={query}` | JSON array of matching package names |
+| `GET /packages/{name}` | JSON array of the released versions, in their order: `1.0.2` before `1.0.10`, the [free](#dependencies) ones such as `nightly` last |
+| `GET /packages/{name}/{version}` | the checksum of the release and the paths of its files |
+| `GET /packages/{name}/{version}/files/{path}` | one file |
 
-From 0.22.0 `HEAD` is answered as `GET`, and a method a route does not take gets
-`405`.
+Nothing can be written through them. Whoever downloads a release works out the
+checksum of its files again and compares it with the one it was told.
 
-Publishing **verifies** the upload: the gzip CRC-32 and length are checked and
-the `Manifest.fly` is extracted in-process before anything is stored, so a
-truncated upload is rejected with `400` instead of being served to every client
-afterwards. Package and version names that would escape the storage directory
-(absolute, drive-qualified, or containing `..`) are rejected with `400`.
+A name is made of ASCII letters, digits, `-`, `_` and `.`, 64 at most, with a
+letter or a digit at both ends (a version may have `+` too); a name Windows
+keeps for a device (`nul`, `com1`) is refused, and so is `Foo` when there is a
+`foo`: the two are one directory on Windows and macOS.
 
-What is published is held to these rules from 0.22.0; packages stored before stay
-readable:
-
-| Upload | Answer |
-|---|---|
-| a version that is there already, with another content | `409`: a published version never changes |
-| the same file again | `201`, so that a script can try again |
-| a name that is not made of ASCII letters, digits, `-`, `_` and `.`, 64 at most, with a letter or a digit at both ends (a version may have `+` too) | `400` |
-| the name `search`, a name Windows keeps for a device (`nul`, `com1`), a version that ends in `.tar.gz` | `400` |
-| `Foo` when there is a `foo`: the two are one directory on Windows and macOS | `400` |
-| an archive with no `Manifest.fly` at its root or one directory below, or that unpacks to more than 256 MB | `400` |
-| no token, or a wrong one | `401`, before the package is received |
-| a package larger than `--max-upload` | `413`, before it is received |
-
-A version appears whole or not at all, whatever stops the server while it stores
-it. One server at a time writes to a storage; packages may be added to it by hand.
-
-Storage layout is one directory per package:
-`<storage>/<name>/<version>.tar.gz` alongside
-`<storage>/<name>/<version>/Manifest.fly`.
+Up to 0.22.0 `fly-registry` was a server with upload rules: `--storage`,
+`--host`, `--port`, `--token`, `--max-upload`, `--once`, and the `/v1` routes,
+with packages published as archives. None of it is kept. A server for many
+people, with users and permissions, is a project of its own.
 
 ### `lldb` — the debugger
 

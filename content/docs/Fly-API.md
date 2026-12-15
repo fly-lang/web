@@ -5178,12 +5178,12 @@ The classes are data only: fields, no methods, no initialisers.
 
 | Class | Models |
 |---|---|
-| `Manifest` | the whole manifest: metadata, `registries`, `targets`, `profiles`, `dependencies`, `devDependencies` |
+| `Manifest` | the whole manifest: metadata, `registries`, `targets`, `profiles`, `dependencies`, `devDependencies`, `release` |
 | `Target` | an executable or a library: sources, output name and directory, libraries, copies, run-time paths |
 | `Profile` | a named set of build settings |
-| `Dependency` | a dependency from a registry, a git repository or a path |
+| `Dependency` | a dependency from a registry, a git repository (at a tag) or a path: `name`, `version`, `registry`, `git`, `path` |
 | `Registry` | a registry dependencies are fetched from (`name`, `url`) |
-| `Lockfile`, `LockedPackage` | `Lock.fly`, written by the package manager |
+| `Lockfile`, `LockedPackage` | `Lock.fly`, written by `fly build`: each package by its `name`, `version` and `checksum` |
 
 The meaning of each field is in [The manifest](@/docs/Fly-CLI.md#manifest-schema). `fly.meta.package` is a different module: the one `fly build` generates for an executable, with the `name()`, `version()` and `description()` of its manifest.
 

@@ -5496,14 +5496,14 @@ The failures the language raises by itself, and the library for an index out of 
 What to change in a project written for 0.22.0. The calls of the library keep their form.
 
 - **`fly lock` is gone.** `fly build` writes `Lock.fly` and follows it. A `Lock.fly` of an earlier release stops the build: run `fly build --update` once, which takes the newest versions the manifest allows (fly-lang/fly#494, fly-lang/fly#224).
-- **`Dependency` has five fields**: name, version, registry, git, path. A git dependency names a tag, in its version; a branch or a commit is refused (fly-lang/fly#494):
+- **`Dependency` has five fields**: name, version, registry, git, path. A git dependency names a tag, in its version; a branch or a commit is refused. A tag written as before, in the fifth place, is read as a path and the manifest is refused (fly-lang/fly#494):
 
   ```fly
   new Dependency("util", "v1.0.0", "", "https://github.com/acme/util")
   ```
 
 - **`local` is the registry of a dependency that names no other**, and a manifest cannot define a registry with that name (fly-lang/fly#494).
-- **`fly-registry` is the registry of one machine.** Its upload token and limits, `--storage`, `--host`, `--port`, `--once` and the `/v1` routes are gone. Make a release with `fly release`; `fly registry start <address>:<port>` opens the registry to a network, to read only (fly-lang/fly#495, fly-lang/fly#496).
+- **`fly-registry` is the registry of one machine.** Its upload token and limits, `--storage`, `--host`, `--port`, `--once` and the `/v1` routes are gone. Make a release with `fly release`; `fly registry start <address>:<port>` opens the registry to a network, to read only (fly-lang/fly#495, fly-lang/fly#496). Who runs a 0.22.0 `fly-registry` for other people should keep it, with its clients, on 0.22.0: a server for many people is planned apart (fly-lang/fly#493).
 - **`FLYLANG_CACHE` and `FLY_HOME` are read no more.** `FLYLANG_HOME` names the directory of Fly, and the registry is always inside it. Nothing is moved: the packages are downloaded again, and `~/.flylang/cache` and `~/.fly/registry` can be deleted (fly-lang/fly#494).
 - **`time.parse` refuses a date that does not exist**, such as month 13 or 30 February, with `BAD_FORMAT`; it used to return another date. `fly.csv` refuses a separator that is not a whole UTF-8 character (fly-lang/fly#491).
 - **Build your programs again** to get the corrected runtime: the order in which objects left undeleted are released (fly-lang/fly#507, fly-lang/fly#508), and, on macOS, the end of a child process (fly-lang/fly#506).

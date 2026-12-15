@@ -7,7 +7,7 @@ weight = 4
 
 The Fly standard library is organised in namespaces. Import a namespace with `import`, then call its functions through the namespace's last segment (`import fly.str` → `str.len(...)`). `const` parameters are read-only inputs; the return value is assigned directly at the call site.
 
-This reference documents the library shipped with Fly **0.22.0**. Every public function of `std/lib` is listed with the signature it has in the source.
+This reference documents the library shipped with Fly **0.23.0**. Every public function of `std/lib` is listed with the signature it has in the source.
 
 ## Conventions and guarantees
 
@@ -5491,6 +5491,25 @@ The failures the language raises by itself, and the library for an index out of 
 
 ---
 
+## From 0.22 to 0.23
+
+What to change in a project written for 0.22.0. The calls of the library keep their form.
+
+- **`fly lock` is gone.** `fly build` writes `Lock.fly` and follows it. A `Lock.fly` of an earlier release stops the build: run `fly build --update` once, which takes the newest versions the manifest allows (fly-lang/fly#494, fly-lang/fly#224).
+- **`Dependency` has five fields**: name, version, registry, git, path. A git dependency names a tag, in its version; a branch or a commit is refused (fly-lang/fly#494):
+
+  ```fly
+  new Dependency("util", "v1.0.0", "", "https://github.com/acme/util")
+  ```
+
+- **`local` is the registry of a dependency that names no other**, and a manifest cannot define a registry with that name (fly-lang/fly#494).
+- **`fly-registry` is the registry of one machine.** Its upload token and limits, `--storage`, `--host`, `--port`, `--once` and the `/v1` routes are gone. Make a release with `fly release`; `fly registry start <address>:<port>` opens the registry to a network, to read only (fly-lang/fly#495, fly-lang/fly#496).
+- **`FLYLANG_CACHE` and `FLY_HOME` are read no more.** `FLYLANG_HOME` names the directory of Fly, and the registry is always inside it. Nothing is moved: the packages are downloaded again, and `~/.flylang/cache` and `~/.fly/registry` can be deleted (fly-lang/fly#494).
+- **`time.parse` refuses a date that does not exist**, such as month 13 or 30 February, with `BAD_FORMAT`; it used to return another date. `fly.csv` refuses a separator that is not a whole UTF-8 character (fly-lang/fly#491).
+- **Build your programs again** to get the corrected runtime: the order in which objects left undeleted are released (fly-lang/fly#507, fly-lang/fly#508), and, on macOS, the end of a child process (fly-lang/fly#506).
+
+---
+
 ## From 0.21 to 0.22
 
 What to change in a project written for 0.21.0. No call of the library changes its form.
@@ -5499,7 +5518,7 @@ What to change in a project written for 0.21.0. No call of the library changes i
 - **`fly add` and `fly remove` are gone.** Write the dependency in `Manifest.fly`, then run `fly lock` (fly-lang/fly#499). Where 0.21.0 or earlier rewrote the manifest of a package in a workspace, delete the `version` and `flyVersion` it added if the package should follow its workspace (fly-lang/fly#498).
 - **On Windows a C function receives UTF-8**, as on Linux and macOS (fly-lang/fly#489): a call to a C function that converted the text to the system's code page must stop doing it.
 - **A workspace manifest that is not valid stops the build of all its packages** (fly-lang/fly#489).
-- **The package cache is `~/.flylang/cache`**; the old `~/.fly/cache` is no longer read and can be deleted (fly-lang/fly#261).
+- **The package cache is `~/.flylang/cache`** (up to 0.22.0); the old `~/.fly/cache` is no longer read and can be deleted (fly-lang/fly#261).
 
 ---
 

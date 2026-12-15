@@ -64,7 +64,7 @@ curl -fsSL https://flylang.org/install.sh | sh -s -- --no-modify-path
   versions/{{ config.extra.docs.latest }}/      the release archive, unpacked as it is
   current              a link to the version in use
   env                  the PATH line the shell profiles read (Linux, macOS)
-  cache/               the packages fly downloads
+  registry/            the local registry: releases made here, packages downloaded
 ```
 
 - **Linux and macOS:** `~/.flylang/current/bin` goes on `PATH`, through one line in
@@ -73,7 +73,7 @@ curl -fsSL https://flylang.org/install.sh | sh -s -- --no-modify-path
 - **Windows:** `%USERPROFILE%\.flylang\current` goes on the `Path` of your user. The other
   entries stay as they are.
 - Nothing is written elsewhere. Set `FLYLANG_HOME` to an absolute path for another directory,
-  and keep it set: `fly` reads it to find the package cache.
+  and keep it set: `fly` reads it to find the local registry.
 
 ### Upgrade and other versions
 
@@ -84,7 +84,7 @@ fly upgrade              # install the latest release; the version before stays
 fly versions             # the installed versions, and the current one
 fly use 0.22.0           # switch to an installed version, without a download
 fly uninstall 0.22.0     # remove one version, not the current one
-fly uninstall --all      # remove Fly and its PATH entry; the package cache stays
+fly uninstall --all      # remove Fly and its PATH entry; the local registry stays
 ```
 
 Versions before 0.22.0 do not have these commands: run the install command again, with
@@ -98,6 +98,9 @@ curl -fsSL https://flylang.org/install.sh | sh -s -- --uninstall
 ```powershell
 & ([scriptblock]::Create((irm https://flylang.org/install.ps1))) -Uninstall
 ```
+
+Up to 0.22.0 the packages were in `~/.flylang/cache`. Later versions do not read it: you can
+delete that directory once you no longer use 0.22.0.
 
 ### What is checked
 

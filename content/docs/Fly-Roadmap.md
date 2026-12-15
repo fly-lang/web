@@ -40,8 +40,8 @@ it; the `area:*` labels say which part of the toolchain it touches.
 | 3 — Sound bootstrap | done (v0.14.9 – v0.15.2) | [Phase 3](https://github.com/fly-lang/fly/milestone/10?closed=1) | [#230](https://github.com/fly-lang/fly/issues/230) |
 | 4 — Safe language | done (v0.16.0) | [Phase 4](https://github.com/fly-lang/fly/milestone/11?closed=1) | [#231](https://github.com/fly-lang/fly/issues/231) |
 | 4b — Power | in progress (v0.18.0 – v0.22.0) | [Phase 4b](https://github.com/fly-lang/fly/milestone/12) | [#232](https://github.com/fly-lang/fly/issues/232) |
-| 5 — Coherent std | in progress (v0.21.0 – v0.22.0) | [Phase 5](https://github.com/fly-lang/fly/milestone/13) | [#233](https://github.com/fly-lang/fly/issues/233) |
-| 6 — Ecosystem and 1.0 | in progress (v0.22.0) | [Phase 6](https://github.com/fly-lang/fly/milestone/14) | [#234](https://github.com/fly-lang/fly/issues/234) |
+| 5 — Coherent std | in progress (v0.21.0 – v0.23.0) | [Phase 5](https://github.com/fly-lang/fly/milestone/13) | [#233](https://github.com/fly-lang/fly/issues/233) |
+| 6 — Ecosystem and 1.0 | in progress (v0.22.0 – v0.23.0) | [Phase 6](https://github.com/fly-lang/fly/milestone/14) | [#234](https://github.com/fly-lang/fly/issues/234) |
 
 Releases: [v0.13.19](https://github.com/fly-lang/fly/releases/tag/v0.13.19) (the
 last C++ seed), [v0.14.9](https://github.com/fly-lang/fly/releases/tag/v0.14.9),
@@ -53,7 +53,8 @@ last C++ seed), [v0.14.9](https://github.com/fly-lang/fly/releases/tag/v0.14.9),
 [v0.19.0](https://github.com/fly-lang/fly/releases/tag/v0.19.0),
 [v0.20.0](https://github.com/fly-lang/fly/releases/tag/v0.20.0),
 [v0.21.0](https://github.com/fly-lang/fly/releases/tag/v0.21.0),
-[v0.22.0](https://github.com/fly-lang/fly/releases/tag/v0.22.0).
+[v0.22.0](https://github.com/fly-lang/fly/releases/tag/v0.22.0),
+[v0.23.0](https://github.com/fly-lang/fly/releases/tag/v0.23.0).
 
 ---
 
@@ -64,7 +65,7 @@ the **self-host** written in Fly — see [Building Fly](@/docs/Fly-Bootstrap.md)
 The end state the plan set out to reach is the one Rust and Go reached, and it
 is reached: **the seed of a release line is the previous self-host release**.
 v0.13.19 built the 0.14 line, v0.14.9 built the 0.15 line, v0.15.2 built the
-0.16 line, v0.16.0 built the 0.17 line, v0.17.0 built the 0.18 line, v0.18.0 built the 0.19 line, v0.19.0 built the 0.20 line, v0.20.0 built the 0.21 line, and v0.21.0 built the 0.22 line (`release/0.22.X`). Each line lives on its own `release/<version>.X` branch, so the whole
+0.16 line, v0.16.0 built the 0.17 line, v0.17.0 built the 0.18 line, v0.18.0 built the 0.19 line, v0.19.0 built the 0.20 line, v0.20.0 built the 0.21 line, v0.21.0 built the 0.22 line, and v0.22.0 built the 0.23 line (`release/0.23.X`). Each line lives on its own `release/<version>.X` branch, so the whole
 chain can be rebuilt in order from the C++ compiler. A change that needs a
 different seed opens the next line; every new feature, check and library goes
 into the self-host only.
@@ -295,19 +296,21 @@ instead of handles, networking, processes, time zones and cryptography shipped i
    and time limits; time zones. Done in 0.21.0 (fly-lang/fly#218).
 9. **New modules**: `fly.args`, `fly.uuid`, `fly.csv` (done in 0.21.0); regular
    expressions, `fly.regex` (done in 0.22.0, fly-lang/fly#219).
-10. **Quality**: fuzzing of every parser, reference benchmarks, a check that
-    every public function is documented (fly-lang/fly#220).
+10. **Quality**: fuzz suites for every module that reads outside data (done in
+    0.23.0, fly-lang/fly#491); reference benchmarks and a check that every public
+    function is documented are next (fly-lang/fly#220).
 
 **Exit:** no public function reports failure by a sentinel or a silent default.
 
 ## Phase 6 — Ecosystem and 1.0
 
-**Planned.**
+**In progress:** an installer and `fly upgrade` in 0.22.0; the local registry,
+`fly release` and packages checked against `Lock.fly` in 0.23.0.
 
 - A documentation generator and test coverage (the formatter, `fly fmt`, already
   ships). `fly build` builds the targets that do not depend on each other at the
   same time from 0.19.0.
-- Signed packages and audited dependencies in the registry.
+- A registry server for many people, with signed packages (fly-lang/fly#493), and audited dependencies.
 - A normative **specification with a conformance suite** as the source of truth.
 - A stability policy: semantic versioning, editions for incompatible changes,
   deprecation with one release of notice.

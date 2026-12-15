@@ -224,7 +224,7 @@ Fly has no signature of Windows or of Apple.
 - **Windows:** a file downloaded with a browser is marked as coming from the Internet, and
   SmartScreen warns about a program unpacked from it. A file downloaded by the installer does
   not get that mark. Smart App Control, where it is on, can block programs without a signature
-  however they arrive.
+  however they arrive. What will be signed, and by whom: [Code signing policy](/code-signing-policy/).
 - **macOS:** a browser puts an archive in quarantine, and macOS then stops the programs unpacked from it. After
   checking the download, `xattr -dr com.apple.quarantine ~/fly` takes the mark away. `curl`, and so the
   installer, does not set it.

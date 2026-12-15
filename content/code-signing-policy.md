@@ -4,8 +4,7 @@ title = "Code Signing Policy"
 
 ## Status
 
-The Windows programs of Fly are **not signed yet**. We are applying to the free code signing program for open source
-projects of [SignPath Foundation](https://signpath.org). This page will say when a release is the first to be signed.
+The Windows programs of Fly are **not signed yet**. This page will say when a release is the first to be signed.
 
 Until then, Windows may show "Windows protected your PC" with an unknown publisher when a program from the zip is
 started. To check what you downloaded, use the `SHA256SUMS` file and the attestations of the release, as described in

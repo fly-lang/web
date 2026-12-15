@@ -317,6 +317,18 @@ the C++ compiler with the first self-host, once kept outside the repository: eac
 one is now an accept, reject or trap probe, and none of them still diverges
 (fly-lang/fly#201).
 
+**The fuzz suites** (from 0.23.0, fly-lang/fly#491). The modules of the
+standard library that read data from outside the program (`fly.json`,
+`fly.codec`, `fly.targz`, `fly.net.http`, `fly.csv`, `fly.regex`, the numbers
+of `fly.str`, the dates and zones of `fly.os.time`) have a suite in
+`std/test/fuzz/` that damages good inputs: cut short, bytes changed, pieces
+repeated or moved, numbers out of range. The accepted answers are a right value
+or a failure with a code of the module. The dice start from a fixed seed, so a
+run can be repeated, and a failure prints the seed, the round and the input. They
+run with the std suites, and on Linux once more under Valgrind memcheck
+(`fuzz_valgrind`), which sees a read past the bytes that does not crash. How many
+rounds run at each push is `FuzzBudget.PERCENT` in `std/test/fuzz/fuzz.fly`.
+
 **The guards.** What a suite cannot drive stays a script, at the end of
 stage 2, and stage 3 follows it:
 
@@ -365,6 +377,9 @@ Useful switches, as environment variables:
 | `FLY_DEBUG_SYMBOLS=1` | DWARF in every stage: the seed emits it at stage 1, the self-host from stage 2 |
 | `STAGE=1\|2` | select the stage for an individual `test_*` script |
 | `FLY=<path>` | test another compiler binary with a `test_*` script |
+| `FLY_FUZZ_PERCENT=<n>` | run `n`% of the rounds of the fuzz suites (100 by default; `fuzz_valgrind` runs 20) |
+| `FLY_FUZZ_SEED=<n>` | another seed for the fuzz suites: other inputs, the same checks |
+| `FLY_FUZZ_TRACE=1` | print each input of the fuzz suites before it is tried, for a run that crashes |
 
 Each `test_*` script can be run on its own with `STAGE` set. There is no
 per-artifact build script: a single target is `fly build --target <name>`.

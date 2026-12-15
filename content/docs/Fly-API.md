@@ -2326,7 +2326,9 @@ one in the text.
 
 Fails with `TimeError.BAD_FORMAT` unless `s` is what `pattern` describes: digits
 where the pattern has a token, the pattern's own character everywhere else, and
-nothing after it.
+nothing after it. From 0.23.0 the date must also exist: a month from 1 to 12, a day
+of that month, an hour up to 23, minutes and seconds up to 59, an offset up to
+23:59; `2026-02-30` used to be read as 2 March (fly-lang/fly#491).
 
 ```fly
 Time t = time.parse("2026-03-09 14:05:00", "2006-01-02 15:04:05")
@@ -2371,7 +2373,9 @@ public Zone utc()
 system is set to. On Linux and macOS the variable `TZ` comes first, a name or a rule
 (`CET-1CEST,M3.5.0,M10.5.0/3`), and a system that is set to none is on UTC. `utc`
 needs no data. A name that does not exist, and a system without data, fail with
-`TimeError.NO_ZONE`.
+`TimeError.NO_ZONE`. So do, from 0.23.0, a rule with an offset past 24 hours or the
+time of a change past 167 hours, and a zone file whose changes go back in time:
+their table would give wrong offsets (fly-lang/fly#491).
 
 A `Zone` is a struct: only data, nothing to delete. `zone.name` is its name. Making
 one reads the rules: keep it, rather than asking for it at each use.
@@ -3794,7 +3798,8 @@ delete r
 - **An empty line is a row of one empty field**, so no row is lost.
 - The mark that some programs (Excel) write before UTF-8 text is skipped, at the
   start only.
-- The separator is one character: `","`, `";"`, `"\t"`.
+- The separator is one character: `","`, `";"`, `"\t"`. A byte that does not start a
+  whole UTF-8 character is none (from 0.23.0, fly-lang/fly#491).
 - Every field is a string. The whole text is in memory.
 
 The module fails with the constants of `CsvError` (see [Error codes](#error-codes)).

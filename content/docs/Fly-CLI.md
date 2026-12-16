@@ -165,7 +165,8 @@ A library directory holds those and the archive — no other textual file.
 
 - **The files of a namespace share its header**, one part each. Each part keeps
   its own head (`// fly-abi`, the `// fly-file <tag>` line of the file's private
-  symbols, the namespace, the file's imports), and the reader takes the parts
+  symbols, the `// fly-start <symbol>` line of a library with static fields to set
+  before `main`, the namespace, the file's imports), and the reader takes the parts
   apart again.
 - **Libraries of one output directory that declare one namespace share its
   header too**: each part is marked `// fly-lib <library>`, and building a

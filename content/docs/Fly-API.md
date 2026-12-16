@@ -124,6 +124,8 @@ What to change in a project written for 0.23.0. The calls of the library keep th
 - **`env.all` and `env.allCount` count the last variable on Windows**; it was left out (fly-lang/fly#525).
 - **On Linux a program sees all its arguments**, past 64 KiB too (fly-lang/fly#523).
 - **On Windows `fs.stat` of a link gives the time of the file it leads to**, as on Linux and macOS (fly-lang/fly#525).
+- **Static fields get their values before `main`.** An initializer that is not a constant, such as `static List<string> names = load()`, ran on the first use of its class; now it runs before `main`, whether the program uses the class or not, and reading the field runs no code. What `load()` prints comes before the output of `main`. A failing initializer ends the program with its code: to handle the failure, put the `handle` inside the function it calls. A field read before its initializer ran is at zero, where it was the error `static initialization cycle`. See [the rules for the order](@/docs/Fly-Language-Reference.md#6-4-class-members) (fly-lang/fly#529).
+- **Build your libraries again**: a header written by 0.23.0 is refused, because the library would wait for a first use that no longer exists (fly-lang/fly#529).
 
 ---
 

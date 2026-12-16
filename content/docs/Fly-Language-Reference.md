@@ -1625,13 +1625,13 @@ All other methods require a return type (`void` for methods that return nothing)
 
 **`const` fields** are read-only. A `static const` field takes its value from its initializer and is never assigned. An instance `const` field without an initializer is set once, by a constructor of the class that declares it, on its own object (`this.v = …`, `v = …`, or as a receiver of a multi-assignment, `a, v = f()`). Every other write is an error: another method, another object (`o.v = …`), a subclass constructor (`super.v = …`), a field that has an initializer, `+=`, `++`/`--` and `delete`. The error is the same as for a `const` local: `cannot assign to 'v': it is declared 'const'`.
 
-**Field initializers.** A field may be declared with an initializer (`int count = 4`). An **instance** field's initializer runs when the object is created: after the object is zeroed and before any constructor, for every field that has one, inherited fields first and then the class's own, in declaration order, whether or not the constructor calls `super(...)`. So a constructor already sees the initialized values. An initializer may read the fields declared before it, with `this` as a receiver only (see above). If it fails (a call that `fail`s), the `new` fails and releases the object (see [A `new` that fails](#class-heap-allocated-released-with-delete)). A **`static`** field's initializer that is a constant — a literal, an enum entry, a `static const` field, or the operators and casts over them (`static const int B = A * 2 + 1`, `static const byte W = (byte)300`) — is the field's initial value, and no code runs for it. Any other one (`static List<int> xs = new List<int>()`, `static int n = compute()`) runs on the first use, as described below. An initializer may call a method declared after it, and initializers are checked like a declaration's (`int f = "abc"` is an error). All of this is from 0.16.0. Up to 0.15.x an initializer was ignored and the field started at its zero value.
+**Field initializers.** A field may be declared with an initializer (`int count = 4`). An **instance** field's initializer runs when the object is created: after the object is zeroed and before any constructor, for every field that has one, inherited fields first and then the class's own, in declaration order, whether or not the constructor calls `super(...)`. So a constructor already sees the initialized values. An initializer may read the fields declared before it, with `this` as a receiver only (see above). If it fails (a call that `fail`s), the `new` fails and releases the object (see [A `new` that fails](#class-heap-allocated-released-with-delete)). A **`static`** field's initializer that is a constant — a literal, an enum entry, a `static const` field, or the operators and casts over them (`static const int B = A * 2 + 1`, `static const byte W = (byte)300`) — is the field's initial value, and no code runs for it. Any other one (`static List<int> xs = new List<int>()`, `static int n = compute()`) runs before `main`, as described below. An initializer may call a method declared after it, and initializers are checked like a declaration's (`int f = "abc"` is an error). All of this is from 0.16.0. Up to 0.15.x an initializer was ignored and the field started at its zero value.
 
-**Sized array fields.** A field declared with a size and no initializer (`int[2] a`, `Cell[3] cells`, `int[2][3] grid`) is built when the object is created, like a sized local (see [Arrays](#arrays-reference-counted-freed-automatically)): numbers at zero, struct elements with their field initializers, class elements with their no-argument constructor, every dimension. It is built with the field initializers, in declaration order, for a class (`new`) and for a struct (`P p`, `new P()`, a brace literal that does not give the field, a nested struct field, each element of a sized struct array). An element that fails to build fails the creation. A brace literal or an initializer that gives the field replaces the building. The array is an array like any other: a copy of the struct shares it (one more reference), and it goes with the last reference. From 0.16.0; up to 0.15.x the size was ignored and the field was an empty array (every subscript failed with `index out of range`). A `static` one (`static int[2] a`) is built on the first use, like a static initializer that is not a constant, from 0.22.0; up to 0.21.0 it was an empty array.
+**Sized array fields.** A field declared with a size and no initializer (`int[2] a`, `Cell[3] cells`, `int[2][3] grid`) is built when the object is created, like a sized local (see [Arrays](#arrays-reference-counted-freed-automatically)): numbers at zero, struct elements with their field initializers, class elements with their no-argument constructor, every dimension. It is built with the field initializers, in declaration order, for a class (`new`) and for a struct (`P p`, `new P()`, a brace literal that does not give the field, a nested struct field, each element of a sized struct array). An element that fails to build fails the creation. A brace literal or an initializer that gives the field replaces the building. The array is an array like any other: a copy of the struct shares it (one more reference), and it goes with the last reference. From 0.16.0; up to 0.15.x the size was ignored and the field was an empty array (every subscript failed with `index out of range`). A `static` one (`static int[2] a`) is built before `main` (see below), from 0.22.0 (on the first use up to 0.23.0); up to 0.21.0 it was an empty array.
 
-**Static initializers that are not constants.** They run **on first use**: the first read or write of such a field of a class runs every such initializer of that class, once, in declaration order. Nothing runs before `main`, and a class nobody uses runs nothing. Reading a static field with a constant initializer, or with none, starts nothing (but see sized arrays above and structs below); a write is a use like a read (the initializers run, then the value is stored).
+**Static initializers that are not constants** run **before `main`** (from 0.24.0, fly-lang/fly#529), whether the program uses the field or not. After that an access is a plain read or write of a variable: it runs no code, it cannot fail and it never waits. From 0.16.0 to 0.23.0 they ran on the first use of such a field of the class.
 
-**Static fields of a struct type.** The struct lies in the static variable, and it is read, assigned whole or member by member, copied and passed like a struct field of an object. Declared with no value, it starts at zero, or from the initializers of the struct's members when it has any; those run on first use:
+**Static fields of a struct type.** The struct lies in the static variable, and it is read, assigned whole or member by member, copied and passed like a struct field of an object. Declared with no value, it starts at zero, or from the initializers of the struct's members when it has any:
 
 ```fly
 struct Point {
@@ -1656,7 +1656,7 @@ From 0.22.0: up to 0.21.0 a program that read such a field stopped with an inval
 ```fly
 class Registry {
     static int version = 3                          // a constant: the initial value
-    static List<string> names = new List<string>()  // runs on first use
+    static List<string> names = new List<string>()  // runs before main
     static int loaded = load()                      // runs right after `names`
 
     static int load() {
@@ -1666,15 +1666,34 @@ class Registry {
 }
 
 void main() {
-    int v = Registry.version       // nothing runs
-    int n = Registry.loaded        // `names`, then `loaded`
+    int v = Registry.version       // 3
+    int n = Registry.loaded        // 1: a plain read, `load` ran before
 }
 ```
 
-- **Order among classes and modules** is the order of use: an initializer that reads a static field of another class, in the same file or in another module, has that class initialized first. The initializers of a library class run in the library, also for a program that uses it through `-L` (a static or a dynamic library).
-- **A failing initializer** makes the access that started it fail, like a call: `handle` catches it, and unhandled it reaches `main` (`error <code>: <message>` and the exit code). The fields initialized before it keep their values; the next access to such a field of the class runs the failed initializer again, then the ones after it.
-- **Cycles.** A field is never read before its initializer ran. An initializer that reaches a field of its class whose own initializer has not run yet — through a method it calls, or through another class whose initializer reads it back — fails with code `2990`, `static initialization cycle: <Class>`, a failure like any other. Reading a field declared before it is always fine.
-- **Threads.** One thread runs the initializers of a class; a thread that uses the class meanwhile waits for it.
+- **Constants come first.** What is made only of constants is ready before any initializer runs: a constant, an array with a constant size (`static int[3] slots`), a struct whose members start at constants, a brace literal of constants (`static string[] days = {"mon", "tue"}`), a function used as a value. A value that needs code of the program, such as a call, `new` or an array of objects, takes its turn with the others.
+- **Inside a file** the initializers run in the order they are written, across all its classes.
+- **Among files**, a file runs after those that hold the static fields its initializers use, also through the functions, constructors and lambdas they reach. Files with no link between them, or that need each other, go in the alphabetical order of their paths, so every build has the same order. Two uses are not followed: a method called through an interface, and the function called through a function value that another function made. A call to a method follows the method of the variable's type, not its overrides.
+- **Libraries** start before the program that uses them, each after the libraries it uses itself, and each once. A library is used when the program imports one of its namespaces or names something of it in full; then all its static fields get their values. Static and dynamic libraries work alike. One that is linked and never used does not start.
+- **Read too early**, a field holds its zero value: `0`, `false`, `""`, an empty array, `null`. This happens for a field written further down, and for two files that need each other:
+
+```fly
+class Pair {
+    static int early = Pair.next()     // 1: `last` is still 0
+    static int last = Pair.load()      // 5
+    static int late = Pair.next()      // 6
+
+    static int load() {
+        return 5
+    }
+
+    static int next() {
+        return last + 1
+    }
+}
+```
+
+- **A failing initializer** ends the program: no `handle` of the program can be around it. The failure is reported like one that `main` leaves behind (`error <code>: <message>`, with its trace), the exit code is the same, neither `main` nor the initializers after it run, and the objects made so far are released. A test program ends in the same way, before its first suite. To go on with another value, put the `handle` in the function the initializer calls.
 - **At the end of the program** the object a static field refers to is released with everything else and is not reported as not deleted (see [§6.6](#6-6-allocation-and-lifetime)).
 
 **Examples:**
@@ -2036,7 +2055,7 @@ The same holds for the function, array or string a `for … in` visits: the body
 
 **A place that gets another value releases the one it held**: a local, a field, an element, and from 0.22.0 (fly-lang/fly#502) a parameter that is not `const` and a static field, with a string, an array, a function value or a struct in it. Up to 0.21.0 the old value of those two was never released. Two threads that assign the same static field without a `Mutex` are a race, as for a field of an object.
 
-**Libraries.** A library header (`.fly.h`) starts with the line `// fly-abi 4`, the version of how values are laid out and passed. A header with an older version, or without the line, was written by an earlier Fly — up to 0.21.0 a parameter that is not `const` did not own its value — and is refused (`… was written by an older Fly, which lays out or passes values in another way: rebuild the library`). The compiler writes `keeps` after the parameters of a function that gives back no value a field, an element or a static field holds, so that its callers take no reference for it. The word belongs to headers: a source cannot write it.
+**Libraries.** A library header (`.fly.h`) starts with the line `// fly-abi 5`, the version of how values are laid out and passed. A header with an older version, or without the line, was written by an earlier Fly — up to 0.21.0 a parameter that is not `const` did not own its value, and up to 0.23.0 a library set its static fields on their first use — and is refused (`… was written by an older Fly, which lays out or passes values in another way: rebuild the library`). The compiler writes `keeps` after the parameters of a function that gives back no value a field, an element or a static field holds, so that its callers take no reference for it. The word belongs to headers: a source cannot write it.
 
 #### Arrays: reference-counted, freed automatically
 
@@ -2218,7 +2237,7 @@ void serve(Request r) wipe {
 - **`delete` inside** frees at once, destructor included; the call skips the object later.
 - **Where.** On functions and methods with a body, static methods included, alone or with `nofail` in either order. A compile error on a constructor, a destructor, a method without a body (abstract or of an interface) and on `main`, which already frees everything at its end (`nofail` on `main` is an error too). An override may drop or add it; it is not part of the function's type (a `wipe` function called through a value still frees) and is not written into a `.fly.h` header.
 - **Threads.** Each thread has its own `wipe` calls. A thread started inside a `wipe` call does not belong to it: what the thread creates is freed by the thread (`delete`, a `wipe` function of its own) or at the end of `main`. The `}` of a `wipe` call does not wait for threads; a thread that uses an object of the call after it is the program's mistake, like a `delete` too early. To have the call wait, write [`wait`](#functions-that-wait-for-their-threads-wait) beside `wipe`: the threads end first, then the objects are freed.
-- **Statics.** A static field's initializer runs on the class's first use: when that happens inside a `wipe` call, the object is created by the call (see below). Touch the class before the call.
+- **Statics.** The objects made by a static field's initializer are never created by a `wipe` call: it runs before `main` (from 0.24.0; up to 0.23.0 a first use inside the call created them there).
 
 **An object must not outlive its call.** Freeing an object something else still points to would leave a reference to freed memory, which another request may then reuse. So while a `wipe` call runs, every store of an object reference is checked, and the program stops with **`error 134`** where an object of the call would be stored into something that outlives the call:
 
@@ -2353,7 +2372,7 @@ void main() {
 
 `Wrapper<string>` and `Wrapper<int>` are entirely separate types: the compiler emits a distinct LLVM struct and a distinct set of methods for each instantiation. From 0.22.0 an object or a library holds only the instantiations its own code uses: one that a header merely names, in a field or a signature, costs a program nothing.
 
-**Static fields are one per generic class.** A `static` field of a generic class is a single variable shared by all its instantiations, named through the generic class (`Tally.made`), or bare inside it. Its initializer runs once, the first time any instantiation uses it (see Field initializers in [§6.4](#6-4-class-members)). Because the field is shared, its type cannot name a type parameter: `static T last` is an error (`a static field of a generic class is one for all its instances: its type cannot name 'T'`).
+**Static fields are one per generic class.** A `static` field of a generic class is a single variable shared by all its instantiations, named through the generic class (`Tally.made`), or bare inside it. Its initializer runs once, before `main` (see Field initializers in [§6.4](#6-4-class-members)). Because the field is shared, its type cannot name a type parameter: `static T last` is an error (`a static field of a generic class is one for all its instances: its type cannot name 'T'`).
 
 ```fly
 class Tally<T> {
@@ -3794,7 +3813,7 @@ void main() {
 
 Nothing has to be written for this: no annotation on the function, no marker at the call. The check is a load and a branch after the call, and costs nothing else on the success path. Calls into C (the `fly.bridge.c` bridge) and the runtime intrinsics take no error pointer and are not checked.
 
-**Only a call that can bring a failure back is checked** (fly-lang/fly#317). The compiler follows what each function it compiles can do: a `fail` that leaves it, a run-time check whose failure leaves it (a null reference, an index, a shift, a conversion, an array size), a `new` whose constructor or field initializers can fail, a `delete` (a destructor can fail), a static initializer, a call to a function that can fail. A call to a function that can do none of these has no check: in the compiler itself most calls are of that kind. A call keeps its check when the function behind it is not known: a method an override can stand for (not `final`, of a class that is not `final`, or an interface method) and a function of a library whose header does not say `nofail` (next section). Up to 0.16.0 every call was checked. A run-time error that stops the program (integer overflow, division by zero, out of memory) is not a failure and never involved the check. A null reference is a failure since 0.17.0 (fly-lang/fly#367): an access the compiler cannot prove safe counts like an index, one it can (see [Null Initialization](#4-2-2-null-initialization)) does not.
+**Only a call that can bring a failure back is checked** (fly-lang/fly#317). The compiler follows what each function it compiles can do: a `fail` that leaves it, a run-time check whose failure leaves it (a null reference, an index, a shift, a conversion, an array size), a `new` whose constructor or field initializers can fail, a `delete` (a destructor can fail), a call to a function that can fail. A call to a function that can do none of these has no check: in the compiler itself most calls are of that kind. A call keeps its check when the function behind it is not known: a method an override can stand for (not `final`, of a class that is not `final`, or an interface method) and a function of a library whose header does not say `nofail` (next section). Up to 0.16.0 every call was checked. A run-time error that stops the program (integer overflow, division by zero, out of memory) is not a failure and never involved the check. A null reference is a failure since 0.17.0 (fly-lang/fly#367): an access the compiler cannot prove safe counts like an index, one it can (see [Null Initialization](#4-2-2-null-initialization)) does not.
 
 ##### Functions that cannot fail: `nofail`
 
@@ -4989,7 +5008,7 @@ void main() {
 }
 ```
 
-Inside its class a static field is named bare (`totalCount`) or through the class (`Counter.totalCount`); elsewhere through the class. Its initializer is the field's initial value when it is a constant, and runs on the first use otherwise (see Field initializers in [§6.4](#6-4-class-members)).
+Inside its class a static field is named bare (`totalCount`) or through the class (`Counter.totalCount`); elsewhere through the class. Its initializer is the field's initial value when it is a constant, and runs before `main` otherwise (see Field initializers in [§6.4](#6-4-class-members)).
 
 ### 11.4 Combining Modifiers
 

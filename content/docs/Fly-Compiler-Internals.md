@@ -1918,31 +1918,36 @@ the reader checks visibility, `const`, `final` and `abstract` as it does on
 source. A static field of such a class is the archive's variable: the reader
 declares it and never defines it.
 
-A static field whose initializer is not a constant is initialized on first use
-(from 0.16.0). The object that defines the class holds three variables,
-`<ns>.<T>.staticinit.done`, `.owner` and `.next`, and two routines:
-`staticinit.<ns>.<T>(err, k)`, the entry, and an internal body that runs the
-initializers in declaration order from `next` on. Every access to such a field
-reads `done` and calls the entry while it is 0 (`CodeGenClass.emitStaticGuard`,
-`emitStaticInitFns`); the entry takes the class for the calling thread, runs the
-body and marks the class done when it did not fail. A header writes such a
-field with `= 0` instead of its initializer, and the reader then checks the
-archive's `done` and calls the archive's entry. What the static fields hold is
-handed to the object heap before it counts the objects not deleted
-(`CodeGenClass.staticRootsFn`, `CodeGenModule.staticMarkFn`).
+A static field whose first value is not a constant gets it before `main` (from
+0.24.0, fly-lang/fly#529; `CodeGenStatics`). The module has one start routine,
+`void (ptr err)`, that does its work once: it calls the start routine of every
+library the code uses, stores the values made only of constants
+(`SemaReadyValue`), then calls one internal routine per source file, which stores
+the others in the order they are written. The order of the files is found once
+every body is generated, from the calls and the uses of static fields recorded
+while generating them. `main` calls the routine after the arguments, the crash
+handler and the teardown are set up, and a failure it leaves takes the path of
+one that `main` leaves.
+
+The start routine of a library has a name of its own,
+`staticinit.<library>.<namespace>`, and every part of its headers says it:
+`// fly-start <symbol>`. The compilation that reads the headers calls it when a
+source of its own imports the namespace (`Frontend.startImported`) or when the
+code refers to a symbol of the library (`CodeGenStatics.noteUsedLibraries`). A
+library with nothing to start has neither the routine nor the line. What the
+static fields hold is handed to the object heap before it counts the objects not
+deleted (`CodeGenClass.staticRootsFn`, `CodeGenModule.staticMarkFn`).
 
 A static field of a generic class is one variable for the generic class, not
 one per instantiation (since 0.17.0, fly-lang/fly#366). It is named after the
 generic class (`<ns>.<Class>.static.<field>`, no type arguments) and is
-defined, with the generic class's `staticinit` state and routines when an
-initializer is not a constant, by the object that compiles the generic class
+defined, and set before `main`, by the object that compiles the generic class
 from source, even when nothing there uses it (`CodeGenClass.emitGenericStatics`).
 An instantiation has no static variable of its own: an access through it, by
 the class name or bare inside the class, reaches the generic class's field
 (`CodeGenClass.staticOwner`). A generic class travels whole in its header, its
-static initializers included: the reader resolves them, so it knows a constant
-from an initializer that runs on first use, and declares the variables without
-defining them.
+static initializers included: the reader resolves them, so it knows the value of
+a constant one, and declares the variables without defining them.
 
 The methods a header lists are exactly the ones with a slot of the class's
 method table, in the same order (from 0.16.0): a method takes a slot unless it
@@ -1974,11 +1979,12 @@ A header does not describe a class's memory layout. Two compilers that lay out a
 class differently can therefore disagree across a header; this is why the
 bootstrap ships a guard for exactly that boundary (`test_abi`).
 
-**The header's first line is `// fly-abi 4`** (`HeaderGen.abiMark`): the layout of
+**The header's first line is `// fly-abi 5`** (`HeaderGen.abiMark`): the layout of
 the values its declarations pass, and how they are passed. Version 2 is the
 reference-counted string (fly-lang/fly#319, below), version 3 the failure with a
 descriptor in place of an object (fly-lang/fly#444), version 4 the parameter that is not
-`const` and owns its value (fly-lang/fly#502). `Frontend.loadHeadersFromDir` refuses a
+`const` and owns its value (fly-lang/fly#502), version 5 the library started before
+`main` (fly-lang/fly#529). `Frontend.loadHeadersFromDir` refuses a
 header it uses with an earlier version, or with no line when it names `string`
 (`HeaderGen.olderAbi`). The headers of
 `fly.runtime` and `fly.llvm` are exempt (`HeaderGen.abiExempt`): the runtime only

@@ -1984,7 +1984,8 @@ the values its declarations pass, and how they are passed. Version 2 is the
 reference-counted string (fly-lang/fly#319, below), version 3 the failure with a
 descriptor in place of an object (fly-lang/fly#444), version 4 the parameter that is not
 `const` and owns its value (fly-lang/fly#502), version 5 the library started before
-`main` (fly-lang/fly#529). `Frontend.loadHeadersFromDir` refuses a
+`main` (fly-lang/fly#529) and the number of an interface with its type arguments in it
+(fly-lang/fly#527). `Frontend.loadHeadersFromDir` refuses a
 header it uses with an earlier version, or with no line when it names `string`
 (`HeaderGen.olderAbi`). The headers of
 `fly.runtime` and `fly.llvm` are exempt (`HeaderGen.abiExempt`): the runtime only

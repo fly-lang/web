@@ -121,11 +121,16 @@ What to change in a project written for 0.23.0. The calls of the library keep th
 - **A range `1.2.x` stays below 1.3.0**, and `^0` and `^0.0` take the versions below 1.0.0 and 0.1.0. A package that `Lock.fly` holds outside `1.2.x` goes back to the highest 1.2 at the next `fly build` (fly-lang/fly#522).
 - **A bare `fail` ends at its line.** A code or a message written on the next line is no longer read as its own: put it next to the `fail` (fly-lang/fly#521).
 - **Methods that differ only by the namespace or the type argument of a parameter are two methods**, such as `f(List<int>)` and `f(List<string>)`: each call runs its own, and an override replaces only the one it declares again. Up to 0.23.0 the last one ran for both. Build a library that has such methods again (fly-lang/fly#520).
+- **`null` goes into an object, a function value or a `pointer` only.** `string s = null`, `int[] xs = null`, `int n = null`, `s == null` and `n + null` are errors: write `""`, `{}`, `0`. A default value of an array parameter is `{}` (`const string[] xs = {}`), no longer `null`. A `pointer` can now be compared with `null` (fly-lang/fly#526).
+- **An enum is compared with, and takes, its own enum only.** `c == 1` and `Color c = 1` are errors: write `c.value == 1`, and the constant. `error.code == FsError.NOT_FOUND` stays as it is; a code kept in an `int` variable compares with `FsError.NOT_FOUND.value` (fly-lang/fly#526).
+- **`d++` and `d--` work on a `float` and a `double`**; `d & 3` and `d << 1` are errors with their line (fly-lang/fly#526).
+- **A class has every method of its interfaces, with the same parameters.** One that has only the name of a method is an error that names the missing one: add it. Up to 0.23.0 a call through the interface ran nothing (fly-lang/fly#527).
+- **A class may implement one generic interface with two type arguments**, such as `Sink<int>` and `Sink<string>`: each call runs its own method (fly-lang/fly#527).
 - **`env.all` and `env.allCount` count the last variable on Windows**; it was left out (fly-lang/fly#525).
 - **On Linux a program sees all its arguments**, past 64 KiB too (fly-lang/fly#523).
 - **On Windows `fs.stat` of a link gives the time of the file it leads to**, as on Linux and macOS (fly-lang/fly#525).
 - **Static fields get their values before `main`.** An initializer that is not a constant, such as `static List<string> names = load()`, ran on the first use of its class; now it runs before `main`, whether the program uses the class or not, and reading the field runs no code. What `load()` prints comes before the output of `main`. A failing initializer ends the program with its code: to handle the failure, put the `handle` inside the function it calls. A field read before its initializer ran is at zero, where it was the error `static initialization cycle`. See [the rules for the order](@/docs/Fly-Language-Reference.md#6-4-class-members) (fly-lang/fly#529).
-- **Build your libraries again**: a header written by 0.23.0 is refused, because the library would wait for a first use that no longer exists (fly-lang/fly#529).
+- **Build your libraries again**: a header written by 0.23.0 is refused, because the library would wait for a first use that no longer exists (fly-lang/fly#529), and would look for the methods of a generic interface under another number (fly-lang/fly#527).
 
 ---
 

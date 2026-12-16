@@ -261,6 +261,20 @@ the compiler in the LLVM verifier (fly-lang/fly#519):
 | `-x`, `x++`, `x--` on what is no number, `!x` on what is neither a number nor a `bool` | `this operator cannot be applied to an operand of type 'Time'` |
 | An object or a string compared with a value of another kind (`obj == 5`) | `this operator cannot be applied to operands of type 'Node' and 'int'` |
 
+The same release closes the cases left (fly-lang/fly#526); up to 0.23.0 they stopped the
+compiler, or compiled and wrote past the end of the variable:
+
+| Program | From 0.24.0 |
+|---|---|
+| `null` stored into a number, a `bool`, an enum, a struct, a string or an array, also as an argument, a returned value or a default value | `cannot assign a value of type 'null' to a variable of type 'string'` |
+| `null` next to any operator but a comparison with an object or a `pointer` (`i + null`, `s == null`, `null && t`) | `this operator cannot be applied to operands of type 'int' and 'null'` |
+| `if null`, `case null`, `c ? 1 : null`, `(int)null` | the error of a value of the wrong type there, with `'null'` |
+| `&`, `\|`, `^`, `<<`, `>>` on a `float` or a `double` | `this operator cannot be applied to operands of type 'double' and 'int'` |
+| An enum compared with a number or another enum, or made from a number (`c == 1`, `Color c = n`) | `this operator cannot be applied to operands of type 'Color' and 'int'`, `cannot assign a value of type 'int' to a variable of type 'Color'` |
+| A class without a method its interface or its abstract base asks for, when it has one of the same name (fly-lang/fly#527) | `class 'C' must implement inherited abstract method 'f(int)'` |
+
+`p == null` on a `pointer` and `d++` on a `double` compile.
+
 **Redeclaration versus shadowing.** Declaring a name twice in the same scope is
 an error; declaring it again in a nested block shadows the outer variable and
 is allowed.

@@ -855,7 +855,26 @@ string message = "Hello"
 ```fly
 MyClass obj = null
 Type instance = null
+pointer p = null        // the address 0, as p = 0
 ```
+
+**What takes `null`.** An object, a function value and a `pointer`: there `null` is
+no object, no function and the address 0, where it is assigned, passed, returned and
+compared. Every other type has its own value for "nothing": `0`, `false`, `""`, `{}`,
+the first constant of an enum, a struct with its initial fields. From 0.24.0
+(fly-lang/fly#526) `null` there is an error at its place:
+
+```fly
+string s = null         // error: cannot assign a value of type 'null' to a variable
+                        //        of type 'string': write ""
+int[] xs = null         // error: write {}
+int n = null            // error
+bool none = s == null   // error: 'string' and 'null': write s == ""
+if null {               // error: a condition must be a 'bool' or a number, not 'null'
+```
+
+Up to 0.23.0 each of these stopped the compiler, or compiled and broke the memory of the
+program, and a `pointer` could be set to `null` but not compared with it.
 
 A method call or a field access on a `null` reference **fails** with code 2993,
 in every build (since 0.17.0, fly-lang/fly#367):
@@ -1034,7 +1053,7 @@ A parameter with `= value` may be left out of a call, which then passes that val
 
 From 0.21.0 (fly-lang/fly#486) the rules are checked where the function is declared, whether or not a call leaves the argument out:
 
-- **The value is a constant**: a literal, `null`, an enum constant, a `static const` field with a constant value, or an operation on them (`60 * 60`, `-1`, `!false`, a cast between integer types): what a [`case` label](#9-4-switch-statements) accepts, and strings, floating-point literals and `null` besides. A call, `new`, another parameter or a variable is `'attempts': its default value is not a constant (…)`.
+- **The value is a constant**: a literal, `null`, the empty array `{}` (from 0.24.0; up to 0.23.0 a parameter of an array type took `null`, and the call that left it out stopped the program at the first use), an enum constant, a `static const` field with a constant value, or an operation on them (`60 * 60`, `-1`, `!false`, a cast between integer types): what a [`case` label](#9-4-switch-statements) accepts, and strings, floating-point literals and `null` besides. A call, `new`, another parameter or a variable is `'attempts': its default value is not a constant (…)`.
 - **It fits the parameter**, like a written argument: `const int n = "three"` is `cannot assign a value of type 'string' to a variable of type 'int'`.
 - **Every parameter after one with a default value has one too**: `int f(const int a = 1, const int b)` is `'b': a parameter after one with a default value ('a') needs a default value too`.
 
@@ -1547,7 +1566,29 @@ InterfaceMember ::= ReturnType Identifier '(' [ ParamList ] ')'
 
 An interface method declares its return type like any function (`void` included)
 and has no body; a class that implements the interface defines every method with
-the same signature.
+the same signature, or inherits it from a base class.
+
+A method with the name alone is not enough: from 0.24.0 (fly-lang/fly#527) a class that
+lacks one with the same parameters is an error that names it, and so is a class that
+leaves out an `abstract` method of its base. Up to 0.23.0 it was accepted, and a call
+through the interface ran no method.
+
+```fly
+interface Shape {
+    int scale(const int by)
+}
+
+class Square : Shape {       // error: class 'Square' must implement inherited
+                             //        abstract method 'scale(int)'
+    public int scale(const long by) {
+        return 1
+    }
+}
+```
+
+**A generic interface with two type arguments is two interfaces**: `class C : Sink<int>,
+Sink<string>` has the methods of both, and a call through a `Sink<string>` runs the ones
+for `string`. Up to 0.23.0 it ran the ones for `int` (fly-lang/fly#527).
 
 From 0.16.0 the compiler checks all of it: a method of an interface with a body (`'sides': a method of an interface has no body: an interface declares only signatures`) and a field in an interface (`'count': an interface declares only methods, not fields`) are errors. So is a method that implements an interface method, or overrides a method of a base class, with another return type: `'name' returns another type than the method it overrides in 'Named': an override has the same signature, return types included`, with a note at the method it overrides. Up to 0.15.x the call through the interface read the result as the interface's type (an invalid memory access for `string` against `int`), the call through a base class ran the base's method, and an interface method with a body was taken as a default the class inherited.
 
@@ -2055,7 +2096,7 @@ The same holds for the function, array or string a `for … in` visits: the body
 
 **A place that gets another value releases the one it held**: a local, a field, an element, and from 0.22.0 (fly-lang/fly#502) a parameter that is not `const` and a static field, with a string, an array, a function value or a struct in it. Up to 0.21.0 the old value of those two was never released. Two threads that assign the same static field without a `Mutex` are a race, as for a field of an object.
 
-**Libraries.** A library header (`.fly.h`) starts with the line `// fly-abi 5`, the version of how values are laid out and passed. A header with an older version, or without the line, was written by an earlier Fly — up to 0.21.0 a parameter that is not `const` did not own its value, and up to 0.23.0 a library set its static fields on their first use — and is refused (`… was written by an older Fly, which lays out or passes values in another way: rebuild the library`). The compiler writes `keeps` after the parameters of a function that gives back no value a field, an element or a static field holds, so that its callers take no reference for it. The word belongs to headers: a source cannot write it.
+**Libraries.** A library header (`.fly.h`) starts with the line `// fly-abi 5`, the version of how values are laid out and passed. A header with an older version, or without the line, was written by an earlier Fly — up to 0.21.0 a parameter that is not `const` did not own its value, and up to 0.23.0 a library set its static fields on their first use and gave `Sink<int>` and `Sink<string>` one table of methods — and is refused (`… was written by an older Fly, which lays out or passes values in another way: rebuild the library`). The compiler writes `keeps` after the parameters of a function that gives back no value a field, an element or a static field holds, so that its callers take no reference for it. The word belongs to headers: a source cannot write it.
 
 #### Arrays: reference-counted, freed automatically
 
@@ -2987,12 +3028,14 @@ another kind is an error at the operator:
 
 | Operators | Operands |
 |---|---|
-| `+` `-` `*` `/` `%` `<<` `>>`, `-x`, `x++`, `x--` | numbers, a `pointer` included; `+` also joins two strings |
+| `+` `-` `*` `/` `%`, `-x`, `x++`, `x--` | numbers, a `pointer` included; `+` also joins two strings |
+| `<<` `>>` | two integers |
 | `&` `\|` `^` | two integers, or two `bool` |
 | `&&` `\|\|` `!` | `bool` and numbers (a [truth value](#3-1-4-numeric-conversions)) |
 
-A struct, an object, an array and an enum value are none of these, and a `bool` is
-no number. The compound assignments follow their operator.
+A struct, an object, an array, an enum value and `null` are none of these, and a `bool`
+is no number. The compound assignments follow their operator. On a `float` or a `double`
+`x++` is `x += 1` and `x--` is `x -= 1`.
 
 ```fly
 Time a = time.monotonic()
@@ -3000,6 +3043,7 @@ Time b = time.monotonic()
 Time d = b - a               // error: this operator cannot be applied to operands
                              //        of type 'Time' and 'Time'
 int n = 3 + true             // error: 'int' and 'bool': write 3 + (int)true
+double e = 1.5 << 1          // error: 'double' and 'int': a shift works on bits
 Color c = Color.RED + 1      // error: 'Color' and 'int'; Color.RED.value is an int
 bool both = isOpen & isFull  // ok: both operands are evaluated
 ```
@@ -3041,7 +3085,22 @@ Up to 0.15.x `<` `<=` `>` `>=` on strings compiled as `==`.
 
 Two objects compare by identity, and an object with `null`. An object or a string
 next to a value of another kind (`obj == 5`, `s == n`) is an error at the operator
-(from 0.24.0; up to 0.23.0 an internal error of the compiler).
+(from 0.24.0; up to 0.23.0 an internal error of the compiler). A `pointer` compares with
+`null` as with `0` (from 0.24.0).
+
+**An enum value compares with its own enum** (from 0.24.0, fly-lang/fly#526), and with a
+number through `.value`:
+
+```fly
+c == Color.RED       // ok
+c == 1               // error: 'Color' and 'int'
+c.value == n         // ok, n of any integer type
+c == Size.SMALL      // error: 'Color' and 'Size'
+```
+
+`error.code` compares with a constant of any enum ([9.7.4](#9-7-4-handle-statement)); once
+in an `int` variable it is a number, `code == AppError.NO_USER.value`. Up to
+0.23.0 an enum also compared with an `int`; next to a `long` the compiler stopped.
 
 Arrays are not compared: `a == b`, `a < b` and the others on an array are a compile
 error (`this operator cannot be applied to operands of type 'array' and 'array'`,
@@ -3118,7 +3177,7 @@ assignments on strings are not yet supported by the self-host compiler`.
 
 **An object is not its address** (from 0.24.0, fly-lang/fly#519). No number, a `pointer` included, goes into a class or a struct variable, and neither goes into a number: `long n = obj`, `pointer p = obj`, `Node x = p` and `Node x = 5` are errors (`cannot assign a value of type 'Node' to a variable of type 'long'`), in an array literal too. Up to 0.23.0 they compiled: the number was the address of the object, and an object made from a number was read at that address.
 
-**What a class or an enum variable takes.** A class value is accepted where its own class, one of its bases or one of its interfaces is expected: in a declaration, an assignment, a `return`, a field initializer and a struct literal. An unrelated class, or a base where a subclass is expected, is an error (`cannot assign a value of type 'Cat' to a variable of type 'Dog'`); two classes with the same short name from two namespaces are named in full (`probe.right.P`, `probe.left.P`). An enum variable takes only its own enum. `null` goes into any class variable. Up to 0.15.x (the v0.15.2 seed included) only the kind was checked, so any class went into any class variable and any enum into any enum variable.
+**What a class or an enum variable takes.** A class value is accepted where its own class, one of its bases or one of its interfaces is expected: in a declaration, an assignment, a `return`, a field initializer and a struct literal. An unrelated class, or a base where a subclass is expected, is an error (`cannot assign a value of type 'Cat' to a variable of type 'Dog'`); two classes with the same short name from two namespaces are named in full (`probe.right.P`, `probe.left.P`). An enum variable takes only its own enum, not a number (`Color c = 7` is an error from 0.24.0; it made a value that is no constant of `Color`). `null` goes into any class variable. Up to 0.15.x (the v0.15.2 seed included) only the kind was checked, so any class went into any class variable and any enum into any enum variable.
 
 ```fly
 class Animal {
@@ -3215,7 +3274,7 @@ signed and an unsigned mix only as in arithmetic, see [3.1.4](#3-1-4-numeric-con
 and `c ? 1 : aUint` is a `uint`), two strings, two `bool`s, two arrays of one
 type, two values of one enum, or two classes of which one derives from the
 other (the base: `c ? aDog : anAnimal` is an `Animal`). `null` goes with a
-class. From 0.22.0 two function values go together when their parameters and
+class or a `pointer`, and with nothing else (an error from 0.24.0). From 0.22.0 two function values go together when their parameters and
 returns are the same: named functions, lambdas, variables, in any mix. When only
 one side is `nofail`, the result can fail (fly-lang/fly#504):
 

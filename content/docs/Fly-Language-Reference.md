@@ -3690,6 +3690,23 @@ fail StrError.OUT_OF_RANGE, "out of the range of an int"
 fail error                            // the handled failure again (see below)
 ```
 
+**The code or the message starts on the line of the `fail`** (from 0.24.0,
+fly-lang/fly#521). A `fail` alone on its line is the whole statement, and the
+next line is a statement of its own; after a comma the message may go on the
+next line:
+
+```fly
+void check(const bool ok) {
+    if ok == false {
+        fail
+    }
+    fail 404,
+            "not found"
+}
+```
+
+Up to 0.23.0 a bare `fail` read the next line as its code or its message.
+
 **The code** is an `int` or an **enum value** (from 0.20.0, fly-lang/fly#443):
 
 - An integer operand converts as an `int` declaration would take it, so

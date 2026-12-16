@@ -118,6 +118,12 @@ What to change in a project written for 0.23.0. The calls of the library keep th
 - **`path.ext("..")` is `""` and `path.stem("..")` is `".."`** (fly-lang/fly#518).
 - **On Windows**, a variable set to the empty text is set, for `env.get` and `env.find`; `O_EXCL` in `fs.openOpts` refuses a name that is taken; `fs.dirCreateAll` takes `\` between the directories; `fs.lstat` takes a final `/`; `time.sleep` waits as long as it is told past 49 days (fly-lang/fly#517).
 - **The compiler refuses a struct, an object, a `bool` or an enum value where a number is needed**, and a number where an object is. `long n = obj`, `pointer p = obj`, `Node x = p`, `true + true` and `Color.RED + 1` are errors; they gave an address or a wrong value. Read a field, or write `(int)flag` and `Color.RED.value` (fly-lang/fly#519).
+- **A range `1.2.x` stays below 1.3.0**, and `^0` and `^0.0` take the versions below 1.0.0 and 0.1.0. A package that `Lock.fly` holds outside `1.2.x` goes back to the highest 1.2 at the next `fly build` (fly-lang/fly#522).
+- **A bare `fail` ends at its line.** A code or a message written on the next line is no longer read as its own: put it next to the `fail` (fly-lang/fly#521).
+- **Methods that differ only by the namespace or the type argument of a parameter are two methods**, such as `f(List<int>)` and `f(List<string>)`: each call runs its own, and an override replaces only the one it declares again. Up to 0.23.0 the last one ran for both. Build a library that has such methods again (fly-lang/fly#520).
+- **`env.all` and `env.allCount` count the last variable on Windows**; it was left out (fly-lang/fly#525).
+- **On Linux a program sees all its arguments**, past 64 KiB too (fly-lang/fly#523).
+- **On Windows `fs.stat` of a link gives the time of the file it leads to**, as on Linux and macOS (fly-lang/fly#525).
 
 ---
 

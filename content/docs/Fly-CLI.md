@@ -1089,11 +1089,16 @@ The version requirement of a registry dependency is:
 |---|---|
 | `*`, or left out | the highest canonical version |
 | `1.2.3` | that version |
-| `^1.2.3` | the highest canonical version from 1.2.3 up to, not including, 2.0.0 (`^0.2.3`: below 0.3.0) |
+| `^1.2.3` | the highest canonical version from 1.2.3 up to, not including, 2.0.0 (`^0.2.3`: below 0.3.0; `^0.0.3`: 0.0.3 alone; `^0.0`: below 0.1.0; `^0`: below 1.0.0) |
 | `~1.2.3` | from 1.2.3 up to, not including, 1.3.0 |
 | `>=1.0`, `>1.0`, `<=2.0`, `<2.0`, joined by `,` | the highest canonical version in the interval (`>=1.0,<2.0`) |
 | `1.x`, `1.*` | the highest 1.something |
+| `1.2.x`, `1.2.*` | the highest 1.2.something, below 1.3.0 |
 | a free version, in full: `1.0.0-RC1`, `nightly` | that very version |
+
+Up to 0.23.0 `1.2.x` took any version below 2.0.0, and `^0` and `^0.0` took 0.0.0
+alone (fly-lang/fly#522). A version that `Lock.fly` holds and that such a range no
+longer takes is chosen again by the next `fly build`.
 
 **No operator selects a free version.** With `1.0.0-RC1`, `1.0.0`, `1.0.0.1`
 and `nightly` in the registry:

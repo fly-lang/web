@@ -297,8 +297,9 @@ instead of handles, networking, processes, time zones and cryptography shipped i
 9. **New modules**: `fly.args`, `fly.uuid`, `fly.csv` (done in 0.21.0); regular
    expressions, `fly.regex` (done in 0.22.0, fly-lang/fly#219).
 10. **Quality**: fuzz suites for every module that reads outside data (done in
-    0.23.0, fly-lang/fly#491); reference benchmarks and a check that every public
-    function is documented are next (fly-lang/fly#220).
+    0.23.0, fly-lang/fly#491); a warning for a public declaration with no
+    documentation (planned for 0.24.0, fly-lang/fly#222); reference benchmarks are
+    next (fly-lang/fly#492).
 
 **Exit:** no public function reports failure by a sentinel or a silent default.
 
@@ -307,8 +308,8 @@ instead of handles, networking, processes, time zones and cryptography shipped i
 **In progress:** an installer and `fly upgrade` in 0.22.0; the local registry,
 `fly release` and packages checked against `Lock.fly` in 0.23.0.
 
-- A documentation generator and test coverage (the formatter, `fly fmt`, already
-  ships). `fly build` builds the targets that do not depend on each other at the
+- A documentation generator, `fly doc` (planned for 0.24.0, fly-lang/fly#222), and
+  test coverage (the formatter, `fly fmt`, already ships). `fly build` builds the targets that do not depend on each other at the
   same time from 0.19.0.
 - A registry server for many people, with signed packages (fly-lang/fly#493), and audited dependencies.
 - A normative **specification with a conformance suite** as the source of truth.

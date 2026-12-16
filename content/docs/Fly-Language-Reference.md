@@ -5033,7 +5033,7 @@ void calculate() {
 }
 ```
 
-**Note:** Block comments can span multiple lines and are preserved by the parser for documentation purposes. A block comment ends only at a literal `*/`: since Fly has no line-splicing, a backslash-newline between `*` and `/` does not terminate the comment. A block comment, a string, a character or a raw string literal that the end of the file leaves open is a compile-time error, reported where it starts (`unterminated comment: the closing '*/' is missing`); from 0.16.0 that holds after the last declaration too, where up to 0.15.x an open comment was accepted (fly-lang/fly#343).
+**Note:** Block comments can span multiple lines; they are never documentation ([12.4](#12-4-documentation-comments)). A block comment ends only at a literal `*/`: since Fly has no line-splicing, a backslash-newline between `*` and `/` does not terminate the comment. A block comment, a string, a character or a raw string literal that the end of the file leaves open is a compile-time error, reported where it starts (`unterminated comment: the closing '*/' is missing`); from 0.16.0 that holds after the last declaration too, where up to 0.15.x an open comment was accepted (fly-lang/fly#343).
 
 ### 12.3 No Line Splicing
 
@@ -5041,6 +5041,45 @@ Unlike C and C++, Fly performs **no line-splicing** anywhere: a backslash
 followed by a newline is never a line continuation. Inside comments it is
 ordinary comment text; outside comments and string literals a stray backslash
 is a lexical error.
+
+### 12.4 Documentation Comments
+
+The `//` lines **directly above** a declaration are its documentation: above a
+class, a struct, an interface, an enum, a field, a constant of an enum, a
+constructor, a method or a function. The ones above `namespace` present the
+module. From 0.24.0 [`fly doc`](@/docs/Fly-CLI.md#fly-doc) writes the documentation
+of what is `public` as Markdown.
+
+```fly
+// A bank account.                         documentation of the class
+public class Account {
+
+    // The balance, in cents.              documentation of the field
+    public long balance    // never below 0: a private note
+
+    // TODO: a better name                 private: a blank line detaches it
+
+    // Adds `cents` to the balance.        documentation of the method
+    //
+    // A negative amount fails with `BankError.NEGATIVE`.
+    public void deposit(const long cents) {
+        // inside a body: private
+    }
+}
+```
+
+- A blank line between the comment and the declaration detaches it: the comment is
+  a note for who reads the source.
+- A comment inside a body, one on the same line as a declaration, and a `/* */`
+  block are never documentation.
+- A comment belongs to one declaration, the first one below it.
+- The text is **Markdown**. The `//` and one space after it are taken away, and the
+  rest of the line stays: a line with `//` alone starts a new paragraph, lists and
+  blocks of code keep their indentation.
+- The members of a struct and of an interface are part of the documentation unless
+  they are `private`; those of a class when they are `public`.
+
+The compiler itself reads none of this: a comment changes nothing in a program.
 
 ---
 
@@ -5467,9 +5506,10 @@ private void processNumber(const int num) {
 
 ### 15.4 Comments
 
-- Use line comments for brief explanations
-- Use block comments for detailed documentation
-- Document public APIs thoroughly
+- Write the documentation of every public declaration in the `//` lines right above
+  it ([12.4](#12-4-documentation-comments)): what it gives back, when it fails and with
+  what, who deletes what
+- Keep notes about the implementation inside the body
 - Explain complex algorithms and business logic
 
 ---

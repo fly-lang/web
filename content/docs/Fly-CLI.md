@@ -551,6 +551,7 @@ builds its own libraries and tools with `--warnings-as-errors`.
 | `Manifest.fly` does not respect the schema (each issue is printed with its place) | 212 |
 | `fly fmt`: a path that does not exist or is not a `.fly` file, a file that does not parse, a directory that cannot be read | 2 |
 | `fly fmt --check`: a file would change | 1 |
+| `fly doc`: a path that does not exist or is not a `.fly` file, a file that does not parse or cannot be read (a missing comment is a warning, exit 0) | 2 |
 | `--suite` run | the **run's** code: 0 = every case passed, 1 = any failure |
 | running a built program | `main()`'s error protocol: 0 clean, otherwise the code of the last unhandled failure (printed as `error <code>: <message>`) |
 
@@ -1152,6 +1153,7 @@ Run from the directory holding the manifest.
 | `fly why <name>` | explain why a package is in the graph |
 | `fly version` | the toolchain version |
 | `fly fmt [--check] <path>...` | lay out the `.fly` files under each path in the house style (from 0.14.9; see below) |
+| `fly doc [--out-dir <dir>] [<path>...]` | write the documentation of the project, or of the paths given, as Markdown files (from 0.24.0; see [`fly doc`](#fly-doc)) |
 | `fly upgrade`, `fly versions`, `fly use <version>`, `fly uninstall <version> \| --all` | the versions of Fly itself, in any directory (from 0.22.0; see [The versions of Fly](#the-versions-of-fly)) |
 
 No command changes a `Manifest.fly` that is already there: dependencies are
@@ -1320,6 +1322,63 @@ like every source walk of Fly.
 
 Long calls, long conditions and long string literals are not broken: where to
 break them is a judgement call.
+
+### `fly doc`
+
+`fly doc` (from 0.24.0) writes the documentation of Fly sources as Markdown: what
+they declare `public`, each declaration with its signature and the comment above
+it ([documentation comments](@/docs/Fly-Language-Reference.md#12-4-documentation-comments)).
+
+```fly
+// src/shop.fly
+
+// Sells things.
+namespace shop
+
+// The price of `n` pieces, in cents. From 10 pieces on, each costs 10% less.
+public long price(const int n, const long each) {
+```
+
+```
+$ fly doc
+doc: 1 file(s) written to .fly/doc, 0 declaration(s) without a comment
+```
+
+There is one file for each namespace, `.fly/doc/shop.md`:
+
+````markdown
+## shop
+
+Sells things.
+
+### `price`
+
+```fly
+public long price(const int n, const long each)
+```
+
+The price of `n` pieces, in cents. From 10 pieces on, each costs 10% less.
+````
+
+With no path it reads the sources of the project's targets, and, in a workspace,
+those of every package. With paths it reads those files, and every `.fly` file
+below those directories; then no `Manifest.fly` is needed. `--out-dir` names
+another directory for the files.
+
+The declarations keep the order of the source. Under a type come its fields or
+constants, as a list, then its constructors and methods; overloads that follow
+each other share a heading. A file with no `namespace` has no page: nothing
+outside the program can use what it declares.
+
+A public declaration with no comment is on the page with its signature alone, and
+a warning names it. The exit code stays 0:
+
+```
+src/shop.fly:9:13: warning: 'discount' is public and has no comment
+```
+
+The text is copied as it is. An example in a comment is text too: `fly doc` does
+not compile it.
 
 ### The lockfile
 

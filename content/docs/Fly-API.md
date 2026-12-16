@@ -107,6 +107,19 @@ The comparison matches the enum and the number, so two enums that both have a `1
 
 ---
 
+## From 0.23 to 0.24
+
+What to change in a project written for 0.23.0. The calls of the library keep their form.
+
+- **`fs.dirDeleteAll` never follows a link.** A symbolic link, or a junction of Windows, is removed and what it leads to stays, whether it is in the directory or is the path itself. Up to 0.23.0 the files behind a junction were deleted too, and so were those of a directory given through a link. `fs.del` removes a link to a directory on Windows as well (fly-lang/fly#514).
+- **`JsonValue.asInt` and `asLong` read the exponent**: `1e3` is 1000, where it was 1. `2.9` still gives 2 (fly-lang/fly#516).
+- **`assert.assertApprox` and `assertApproxEps` fail on NaN**, against a number and against NaN. A test that expects one writes `assert.assertTrue(math.isNaN(x), code)` (fly-lang/fly#518).
+- **`SyncError.NOT_SUPPORTED` is gone**: nothing raised it. Delete the branch that names it (fly-lang/fly#518).
+- **`path.ext("..")` is `""` and `path.stem("..")` is `".."`** (fly-lang/fly#518).
+- **On Windows**, a variable set to the empty text is set, for `env.get` and `env.find`; `O_EXCL` in `fs.openOpts` refuses a name that is taken; `fs.dirCreateAll` takes `\` between the directories; `fs.lstat` takes a final `/`; `time.sleep` waits as long as it is told past 49 days (fly-lang/fly#517).
+
+---
+
 ## From 0.22 to 0.23
 
 What to change in a project written for 0.22.0. The calls of the library keep their form.

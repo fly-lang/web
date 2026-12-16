@@ -458,6 +458,7 @@ optimizer derived above it.
 | any integer into `pointer` (address arithmetic: a negative offset wraps) | yes |
 | any number into `bool`, a `pointer` included: `0` is `false`, anything else `true` (a float: `0.0` and `-0.0` are `false`, NaN is `true`) | yes (from 0.16.0) |
 | `bool` into a number | no — cast: `(int)b` is `0` or `1`, in every numeric type (`(double)true` is `1.0`; up to 0.15.x `true` became `-1`) |
+| an object or a struct into a number, a `pointer` included, or a number into one | never, not even with a cast (see below) |
 
 **A number is a truth value** (from 0.16.0, fly-lang/fly#199). Wherever a `bool` is
 expected — a declaration, an assignment, a field, an argument, a `return`, a
@@ -2962,6 +2963,32 @@ constants wrapped silently (`2147483647 + 1` was `-2147483648`, `65536 * 65536`
 was `0`), and a division by the constant 0 or a constant shift count out of range
 stopped only when the program ran.
 
+**What an operator computes with** (from 0.24.0, fly-lang/fly#519). An operand of
+another kind is an error at the operator:
+
+| Operators | Operands |
+|---|---|
+| `+` `-` `*` `/` `%` `<<` `>>`, `-x`, `x++`, `x--` | numbers, a `pointer` included; `+` also joins two strings |
+| `&` `\|` `^` | two integers, or two `bool` |
+| `&&` `\|\|` `!` | `bool` and numbers (a [truth value](#3-1-4-numeric-conversions)) |
+
+A struct, an object, an array and an enum value are none of these, and a `bool` is
+no number. The compound assignments follow their operator.
+
+```fly
+Time a = time.monotonic()
+Time b = time.monotonic()
+Time d = b - a               // error: this operator cannot be applied to operands
+                             //        of type 'Time' and 'Time'
+int n = 3 + true             // error: 'int' and 'bool': write 3 + (int)true
+Color c = Color.RED + 1      // error: 'Color' and 'int'; Color.RED.value is an int
+bool both = isOpen & isFull  // ok: both operands are evaluated
+```
+
+Up to 0.23.0 most of these stopped the compiler with an internal error, and some
+compiled: `true + true` was `false`, and `Color.BLUE + Color.BLUE` gave a value that
+is no constant of `Color`.
+
 #### 8.3.2 Comparison Operators
 
 ```fly
@@ -2992,6 +3019,10 @@ first:
 ```
 
 Up to 0.15.x `<` `<=` `>` `>=` on strings compiled as `==`.
+
+Two objects compare by identity, and an object with `null`. An object or a string
+next to a value of another kind (`obj == 5`, `s == n`) is an error at the operator
+(from 0.24.0; up to 0.23.0 an internal error of the compiler).
 
 Arrays are not compared: `a == b`, `a < b` and the others on an array are a compile
 error (`this operator cannot be applied to operands of type 'array' and 'array'`,
@@ -3066,7 +3097,9 @@ built, so `s += s` doubles `s`. No other compound operator applies to a string.
 Up to 0.15.x (the v0.15.2 seed included) `s += t` was refused with `compound
 assignments on strings are not yet supported by the self-host compiler`.
 
-**What a class or an enum variable takes.** A class value is accepted where its own class, one of its bases or one of its interfaces is expected: in a declaration, an assignment, a `return`, a field initializer and a struct literal. An unrelated class, or a base where a subclass is expected, is an error (`cannot assign a value of type 'Cat' to a variable of type 'Dog'`); two classes with the same short name from two namespaces are named in full (`probe.right.P`, `probe.left.P`). An enum variable takes only its own enum. `null`, and the integer and `pointer` conversions of a class handle, stay as they are. Up to 0.15.x (the v0.15.2 seed included) only the kind was checked, so any class went into any class variable and any enum into any enum variable.
+**An object is not its address** (from 0.24.0, fly-lang/fly#519). No number, a `pointer` included, goes into a class or a struct variable, and neither goes into a number: `long n = obj`, `pointer p = obj`, `Node x = p` and `Node x = 5` are errors (`cannot assign a value of type 'Node' to a variable of type 'long'`), in an array literal too. Up to 0.23.0 they compiled: the number was the address of the object, and an object made from a number was read at that address.
+
+**What a class or an enum variable takes.** A class value is accepted where its own class, one of its bases or one of its interfaces is expected: in a declaration, an assignment, a `return`, a field initializer and a struct literal. An unrelated class, or a base where a subclass is expected, is an error (`cannot assign a value of type 'Cat' to a variable of type 'Dog'`); two classes with the same short name from two namespaces are named in full (`probe.right.P`, `probe.left.P`). An enum variable takes only its own enum. `null` goes into any class variable. Up to 0.15.x (the v0.15.2 seed included) only the kind was checked, so any class went into any class variable and any enum into any enum variable.
 
 ```fly
 class Animal {

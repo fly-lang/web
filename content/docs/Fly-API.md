@@ -117,6 +117,7 @@ What to change in a project written for 0.23.0. The calls of the library keep th
 - **`SyncError.NOT_SUPPORTED` is gone**: nothing raised it. Delete the branch that names it (fly-lang/fly#518).
 - **`path.ext("..")` is `""` and `path.stem("..")` is `".."`** (fly-lang/fly#518).
 - **On Windows**, a variable set to the empty text is set, for `env.get` and `env.find`; `O_EXCL` in `fs.openOpts` refuses a name that is taken; `fs.dirCreateAll` takes `\` between the directories; `fs.lstat` takes a final `/`; `time.sleep` waits as long as it is told past 49 days (fly-lang/fly#517).
+- **The compiler refuses a struct, an object, a `bool` or an enum value where a number is needed**, and a number where an object is. `long n = obj`, `pointer p = obj`, `Node x = p`, `true + true` and `Color.RED + 1` are errors; they gave an address or a wrong value. Read a field, or write `(int)flag` and `Color.RED.value` (fly-lang/fly#519).
 
 ---
 

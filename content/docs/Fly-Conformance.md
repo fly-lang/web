@@ -248,6 +248,19 @@ stopped at run time (fly-lang/fly#338):
 
 `s += t` on a string, which 0.15.x refused, appends.
 
+**A struct, an object, a `bool` and an enum value are no numbers, from 0.24.0.** Up to
+0.23.0 each of these compiled and computed with an address or a wrong value, or stopped
+the compiler in the LLVM verifier (fly-lang/fly#519):
+
+| Program | From 0.24.0 |
+|---|---|
+| A struct or an object stored into a number, a `pointer` included (`long c = aTime`, `n += obj`, `long[] xs = {obj}`) | `cannot assign a value of type 'Time' to a variable of type 'long'` |
+| A number stored into a class or a struct variable (`Node x = 5`, `Node x = aPointer`) | `cannot assign a value of type 'int' to a variable of type 'Node'` |
+| An arithmetic, bitwise or logical operator on a struct, an object, an array or an enum value, and on a string but for `+` (`b - a`, `n && obj`, `Color.RED + 1`) | `this operator cannot be applied to operands of type 'Time' and 'Time'` |
+| Arithmetic and shifts on a `bool` (`true + true` was `false`); `&`, `\|` and `^` of a `bool` with a number | `this operator cannot be applied to operands of type 'bool' and 'bool'`; two `bool` still go with `&`, `\|` and `^` |
+| `-x`, `x++`, `x--` on what is no number, `!x` on what is neither a number nor a `bool` | `this operator cannot be applied to an operand of type 'Time'` |
+| An object or a string compared with a value of another kind (`obj == 5`) | `this operator cannot be applied to operands of type 'Node' and 'int'` |
+
 **Redeclaration versus shadowing.** Declaring a name twice in the same scope is
 an error; declaring it again in a nested block shadows the outer variable and
 is allowed.

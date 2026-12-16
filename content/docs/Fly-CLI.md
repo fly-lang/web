@@ -323,10 +323,10 @@ write 'out/missing/app.o'`.
 depend on the platform's TLS library, so a build without it still links on a
 machine that has none. On Windows the library is part of the system, and from
 0.21.0 it is always linked. Elsewhere, without the flag,
-[`fly.net.tls.available()`](@/docs/Fly-API.md) returns `false` and every
+[`fly.net.tls.available()`](@/docs/Fly-API-net-tls.md) returns `false` and every
 connect attempt fails cleanly instead of pretending otherwise.
 
-On Linux the encryption and the signatures of [`fly.crypto`](@/docs/Fly-API.md) (from 0.21.0) come from
+On Linux the encryption and the signatures of [`fly.crypto`](@/docs/Fly-API-crypto.md) (from 0.21.0) come from
 the same library, so they need `--tls` too: without it creating a key fails with
 `CryptoError.NOT_AVAILABLE`. Windows and macOS need no option for them.
 
@@ -365,11 +365,11 @@ green result for suites that never ran).
 | `-static` / `-pie` | link-mode flags (ELF/Linux targets; ignored by the Windows linker). From 0.16.0 a program is position independent (PIE) by default and `-pie` changes nothing; `-static` links it at a fixed address. Up to 0.15.x a program was PIE only with `-pie`. The protections every link adds are listed in [Conformance](@/docs/Fly-Conformance.md#protections-of-the-programs) |
 | `--debug-symbols` | emit DWARF: functions, files, source lines, parameters and locals (from 0.14.8; ignored with a warning in 0.14.7, silently in 0.14.6) |
 | `--debug-prefix-map=OLD=NEW` | write `NEW` instead of the directory prefix `OLD` in the DWARF file names and, from 0.15.0, in the source positions of run-time trap messages (repeatable; the last match wins; `/` and `\` compare equal). Keeps the build machine's paths out of the object (from 0.14.8) |
-| `--trace-calls` | log every call of your code through [`fly.log`](@/docs/Fly-API.md): the values it takes, what it returns, the failure that leaves it (see below) |
+| `--trace-calls` | log every call of your code through [`fly.log`](@/docs/Fly-API-log.md): the values it takes, what it returns, the failure that leaves it (see below) |
 | `--no-guard-cf` | build without Control Flow Guard (Windows). A program is built with it by default since 0.17.0: every indirect call (a virtual or interface method, a function pointer) is checked against the table of valid targets, which costs up to +49% on a loop of virtual calls; ignored on the other targets (fly-lang/fly#357) |
 | `--no-cet` | build without Intel CET (x86-64 Linux). A program is built with it by default since 0.17.0: every function reachable through a pointer starts with `endbr64` (IBT) and the program is marked for the hardware shadow stack (SHSTK), at no measurable cost at run time; ignored on the other targets (fly-lang/fly#358) |
 | `--no-gc-sections` | keep the functions and the data nothing in the program reaches. They are left out by default since 0.22.0 (see [Only what the program reaches](#only-what-the-program-reaches)) |
-| `--no-error-trace` | build without the trace of failures (from 0.20.0). A program is built with it by default: an unhandled failure prints where it was raised and the calls it went through, and `error.trace` gives the same text (see [Where a failure comes from](@/docs/Fly-Language-Reference.md#9-7-5-where-a-failure-comes-from)). Without it the program holds no origin, no call positions and none of the names of files and functions the trace needs; `error.trace` is `""`, and from 0.21.0 the lines of [`fly.log`](@/docs/Fly-API.md#fly-log) name no file and line. It costs size only (about +6% on the compiler library), nothing at run time while nothing fails |
+| `--no-error-trace` | build without the trace of failures (from 0.20.0). A program is built with it by default: an unhandled failure prints where it was raised and the calls it went through, and `error.trace` gives the same text (see [Where a failure comes from](@/docs/Fly-Language-Reference.md#9-7-5-where-a-failure-comes-from)). Without it the program holds no origin, no call positions and none of the names of files and functions the trace needs; `error.trace` is `""`, and from 0.21.0 the lines of [`fly.log`](@/docs/Fly-API-log.md) name no file and line. It costs size only (about +6% on the compiler library), nothing at run time while nothing fails |
 | `--no-wipe-check` | build without the check that no object outlives the `wipe` call that created it. It is on by default since 0.19.0 in a program that has a `wipe` function and in every library: a store of an object reference that would outlive its call stops the program with `error 134` (fly-lang/fly#431) |
 
 ### Only what the program reaches
@@ -437,7 +437,7 @@ FLY_LOG_LEVEL=trace ./app
 2026-12-12 17:42:29 [TRACE] #0 main.fly:46 < app.main
 ```
 
-Like every line of [`fly.log`](@/docs/Fly-API.md#fly-log), from 0.21.0 a trace
+Like every line of [`fly.log`](@/docs/Fly-API-log.md), from 0.21.0 a trace
 line names its thread and its place (fly-lang/fly#468): `#0` is the thread of
 `main`, `#1`, `#2`, … the threads the program starts, in the order of the
 starts; then the file, without its directory, and the line. The lines are not
@@ -606,7 +606,7 @@ the schema below): `fly init --name "Bad Name"` prints why and writes nothing
 
 The fields are those of `fly.meta.Manifest`, and every one is optional. From
 0.16.0 `fly.meta` is a module of the standard library (`std/lib/meta.fly`), so
-the toolchain ships its header in `lib/` ([API](@/docs/Fly-API.md#fly-meta)). Object
+the toolchain ships its header in `lib/` ([API](@/docs/Fly-API-meta.md)). Object
 collections are array literals of `new T(...)` with **positional** arguments,
 and trailing arguments may be omitted.
 
@@ -812,7 +812,7 @@ SmartScreen about an unknown publisher stays.
 **Every `.exe` also carries an application manifest**, whichever way Fly builds it.
 It asks for no administrator rights, declares Windows 10 and 11, and sets **UTF-8 as
 the code page of the process**: the text a program passes to a
-[C function](@/docs/Fly-API.md#fly-bridge-c) arrives as it is, as on Linux and macOS.
+[C function](@/docs/Fly-API-bridge-c.md) arrives as it is, as on Linux and macOS.
 Up to 0.21.x it was read in the code page of the computer, so a C function did not find
 a file named `caffè.txt`. It takes Windows 10 1903 or later; an older one ignores it.
 A C library that counts on the code page of the computer has to convert its own text.

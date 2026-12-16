@@ -2245,7 +2245,7 @@ Measured (2 million requests of 20 objects linked by a field, `-O2`): every obje
 
 #### Functions that wait for their threads: `wait`
 
-From 0.19.0 a function or a method marked **`wait`** ends, by a return or by a failure, only when every thread started during the call has ended: the threads it started, those started by what it called, and those started by those threads (fly-lang/fly#208, fly-lang/fly#433). It is to threads what `wipe` is to objects: nothing started inside is left behind. Threads are started with `fly.sync.spawn` (see the [API](@/docs/Fly-API.md#fly-sync)).
+From 0.19.0 a function or a method marked **`wait`** ends, by a return or by a failure, only when every thread started during the call has ended: the threads it started, those started by what it called, and those started by those threads (fly-lang/fly#208, fly-lang/fly#433). It is to threads what `wipe` is to objects: nothing started inside is left behind. Threads are started with `fly.sync.spawn` (see the [API](@/docs/Fly-API-sync.md)).
 
 ```fly
 void serve(const Request r) wait {
@@ -3489,7 +3489,7 @@ for item in items {
 }
 ```
 
-The collection is evaluated once. It is an **array** (the loop walks its elements, see [Arrays](#arrays-reference-counted-freed-automatically)) or an object of a class that is or implements `Iterable<T>` of `fly.data` (from 0.18.0, fly-lang/fly#394; see [the API](@/docs/Fly-API.md#iterable-iterator)). For such an object the loop is
+The collection is evaluated once. It is an **array** (the loop walks its elements, see [Arrays](#arrays-reference-counted-freed-automatically)) or an object of a class that is or implements `Iterable<T>` of `fly.data` (from 0.18.0, fly-lang/fly#394; see [the API](@/docs/Fly-API-data.md#iterable)). For such an object the loop is
 
 ```fly
 Iterator<T> it = items.iterator()
@@ -3499,7 +3499,7 @@ while it.hasNext() {
 }
 ```
 
-and the iterator is **deleted when the loop is left** — at its end, by a `break`, a `return`, or a failure from the body or from the iterator itself; a destructor of the iterator that fails is a failure of the loop (attached to the failure in flight when there is one). The item has the type `T` and is a copy of what `next()` gives, as a local initialized from it. Any other type is an error: `for-in requires an array or a class that implements 'Iterable<T>' (fly.data); type 'Box' does not`. Up to 0.17.0 a class was walked when it had a `pointer size()` and a `get(pointer)` method, by index; `List` now implements `Iterable<T>`, and a class of your own with those two methods implements it to be walked (see [the API](@/docs/Fly-API.md#iterable-iterator)).
+and the iterator is **deleted when the loop is left** — at its end, by a `break`, a `return`, or a failure from the body or from the iterator itself; a destructor of the iterator that fails is a failure of the loop (attached to the failure in flight when there is one). The item has the type `T` and is a copy of what `next()` gives, as a local initialized from it. Any other type is an error: `for-in requires an array or a class that implements 'Iterable<T>' (fly.data); type 'Box' does not`. Up to 0.17.0 a class was walked when it had a `pointer size()` and a `get(pointer)` method, by index; `List` now implements `Iterable<T>`, and a class of your own with those two methods implements it to be walked (see [the API](@/docs/Fly-API-data.md#iterable)).
 
 **The loop variable is read-only** (from 0.18.0, fly-lang/fly#397). The variable of a `for … in` — over an array, an `Iterable<T>` or a range — is a copy of the element, or the counter's value: a new value in it would change neither the collection nor the count, so assigning it is a compile error, `cannot assign to 'x': it is the variable of a 'for … in'`. The same holds for `+=` and the other compound assignments, `++` and `--`, a receiver of a multi-assignment, and passing it to a parameter that is not `const`. What it refers to stays writable: a field (`c.count = 1`), an element (`row[0] = 9`), and `delete c` deletes the object it holds. To change the value, copy it into a variable of your own (`int n = i`). Up to 0.17.0 the assignment compiled and changed only the copy.
 

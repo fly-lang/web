@@ -3,6 +3,8 @@
 #
 #   scripts/preview-drafts.sh [zola serve options]
 #
+# Run scripts/api-pages.sh first: it writes the pages of the standard library.
+#
 # The drafts are never published (`ignored_content` in config.toml). This copies
 # them into content/docs/draft/ (gitignored), serves the site with `zola serve`
 # and removes the copy on exit. The preview is at /docs/draft/; rerun the script

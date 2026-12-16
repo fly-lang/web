@@ -158,11 +158,25 @@ and not just the latest. Nothing describing an unreleased version goes online.
   builds from its own tag with the toolchain of its time. `/install/<version>/` links
   straight to them.
 
+### The pages of the standard library
+
+The page of each module (`Fly-API-str.md`, `Fly-API-os-fs.md`, …) is generated from the
+sources of the library, never written by hand: to change one, change the comment above
+the declaration in `std/lib` of fly-lang/fly. The script runs `fly doc` (from 0.24.0):
+
+```bash
+scripts/api-pages.sh ../fly_0.24.x          # a checkout with its stage 2 built
+```
+
+Git does not keep them in `content/docs/`; the snapshot of a release does. `Fly-API.md`,
+with the conventions and the index of the modules, is written by hand.
+
 ### Adding a release
 
 When a new Fly version is released:
 
-1. Publish its docs from the drafts, then move the `/docs/fly-*/` redirects onto it:
+1. Generate the pages of the standard library from the sources of the release (above).
+   Publish its docs from the drafts, then move the `/docs/fly-*/` redirects onto it:
    ```bash
    scripts/snapshot-docs.sh 0.16.0
    scripts/snapshot-docs.sh --latest 0.16.0

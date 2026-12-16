@@ -82,6 +82,13 @@ if [ -n "$ref" ]; then
     done
 else
     source_desc="working tree, $(date +%F)"
+    # the pages of the standard library are not in git: scripts/api-pages.sh
+    # writes them from the sources of the release
+    if ! ls "$root"/content/docs/Fly-API-*.md > /dev/null 2>&1; then
+        rmdir "$dest"
+        echo "error: no pages of the standard library: run scripts/api-pages.sh <fly-checkout> first" >&2
+        exit 1
+    fi
     for f in "$root"/content/docs/Fly-*.md; do
         rewrite < "$f" > "$dest/$(basename "$f")"
     done

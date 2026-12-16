@@ -34,11 +34,30 @@
       <ul>
         {# Generated from this version's docs section (ordered by `weight`), so a
            new page shows up here without touching this template. #}
+        {# The pages of the standard library (scripts/api-pages.sh, `extra.api`)
+           are listed under Fly API, and only there and on each other. #}
+        {% set api_page = page.extra.api or false %}
         {% for doc in docs_section.pages %}
+        {% set doc_api = doc.extra.api or false %}
+        {% if not doc_api %}
+        {% set doc_name = doc.relative_path | split(pat="/") | last %}
         <li><a href="{{ doc.permalink | safe }}"
           {% if doc.relative_path == page.relative_path %}class="active"{% endif %}>
           {{ doc.title }}
-        </a></li>
+        </a>
+        {% if doc_name == "Fly-API.md" and (api_page or fname == "Fly-API.md") %}
+        <ul class="docs-nav-modules">
+          {% for mod in docs_section.pages %}
+          {% set mod_api = mod.extra.api or false %}
+          {% if mod_api %}
+          <li><a href="{{ mod.permalink | safe }}"
+            {% if mod.relative_path == page.relative_path %}class="active"{% endif %}>{{ mod.title }}</a></li>
+          {% endif %}
+          {% endfor %}
+        </ul>
+        {% endif %}
+        </li>
+        {% endif %}
         {% endfor %}
       </ul>
     </nav>

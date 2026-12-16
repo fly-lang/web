@@ -35,6 +35,8 @@
     <div class="docs-index-grid">
 
       {% for page in vs.pages %}
+      {% set page_api = page.extra.api or false %}
+      {% if not page_api %}
       <a href="{{ page.permalink }}" class="docs-index-card">
         <div class="docs-index-card-inner">
           <h2>{{ page.title }}</h2>
@@ -44,6 +46,7 @@
           <span class="docs-read-link">Read →</span>
         </div>
       </a>
+      {% endif %}
       {% endfor %}
 
     </div>

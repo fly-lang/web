@@ -877,6 +877,15 @@ footer {
     &:hover { background: var(--bg-alt); color: var(--blue); }
     &.active { background: var(--bg-alt); color: var(--blue); font-weight: 700; }
   }
+
+  // the modules of the standard library, under Fly API
+  .docs-nav-modules {
+    margin: 0.15rem 0 0.35rem 0.6rem;
+    padding-left: 0.4rem;
+    border-left: 1px solid var(--border);
+
+    a { padding: 0.2rem 0.5rem; font-size: 0.82rem; }
+  }
 }
 
 .docs-toc {

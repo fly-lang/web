@@ -298,8 +298,9 @@ instead of handles, networking, processes, time zones and cryptography shipped i
    expressions, `fly.regex` (done in 0.22.0, fly-lang/fly#219).
 10. **Quality**: fuzz suites for every module that reads outside data (done in
     0.23.0, fly-lang/fly#491); a warning for a public declaration with no
-    documentation (planned for 0.24.0, fly-lang/fly#222); reference benchmarks are
-    next (fly-lang/fly#492).
+    documentation (planned for 0.24.0, fly-lang/fly#222), and a comment on every
+    public declaration, from which the API pages are generated (planned for 0.24.0,
+    fly-lang/fly#512); reference benchmarks are next (fly-lang/fly#492).
 
 **Exit:** no public function reports failure by a sentinel or a silent default.
 

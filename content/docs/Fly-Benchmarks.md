@@ -1,6 +1,6 @@
 +++
 title = "Benchmarks"
-description = "How fast Fly programs are: against C++, Rust, Go, Java and Python on four programs, and on the Benchmarks Game and Are We Fast Yet beside their C and Java programs and against their published results, measured on Linux, Windows and macOS at each release."
+description = "How fast Fly programs are: against C++, Rust, Go, Java and Python on four programs, and on the Benchmarks Game and Are We Fast Yet beside their C and Java programs and against their published results, measured on Linux and Windows at each release."
 template = "docs-page.html"
 weight = 9
 +++
@@ -13,7 +13,7 @@ with every run to download, are its [releases](https://github.com/fly-lang/bench
 
 ## Fly against other languages
 
-Four programs, the same in Fly, C++, Rust, Go, Java and Python, and Swift on macOS:
+Four programs, the same in Fly, C++, Rust, Go, Java and Python (and Swift, when macOS is measured):
 
 | Program | What it does |
 |---|---|
@@ -276,109 +276,6 @@ Median of 2 runs; the medians of two runs differ by 11.8% at most (margin 10.0%)
 | Towers | 600 | 71.7 ms | 20.1 ms | 3.57 | 1.43 | 2.89 | 4 MB |
 
 **Against the published results.** Geometric mean over Java (Java = 1.00): Fly 3.91 here; published in 2016 (https://github.com/smarr/are-we-fast-yet/blob/master/docs/performance.md, Java 1.8 at peak performance): Crystal 1.85, SOMns 2.00, TruffleSOM 2.20, Graal.js 2.23, JRuby+Truffle 2.36, Node.js 2.89, JRuby 12.83, Rubinius 25.09, MRI 45.62.
-
-| Language | Version | Options |
-|---|---|---|
-| Fly 0.23.0 | fly 0.23.0 | -O2 (every run-time check on) |
-| Java | openjdk version "21.0.13.1" 2026-11-17 LTS | the Java harness of Are We Fast Yet, 100 iterations, the second half counted (after warmup) |
-
-## Fly 0.23.0 on macOS
-
-### Fly against other languages
-
-Apple M1 (Virtual), 3 cores, macOS-26.7.3-arm64-arm-64bit-Mach-O; 2026-12-17 20:51 UTC.
-Shortest of 2 rounds of 5 runs; the shortest runs of two rounds differ by 45.3% at most (margin 10.0%). Memory: median.
-
-**Time (× C++)**
-
-| Program | Fly 0.23.0 | C++ | Rust | Go | Swift | Java | Python |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| list | 0.77 s (4.5×) | 0.17 s | 0.12 s (0.7×) | 0.46 s (2.7×) | 0.46 s (2.7×) | 1.75 s (10.3×) | 2.93 s (17.2×) |
-| map | 0.32 s (2.1×) | 0.15 s | 0.25 s (1.7×) | 0.22 s (1.5×) | 0.17 s (1.1×) | 0.22 s (1.4×) | 0.75 s (5.0×) |
-| strings | 0.21 s (1.6×) | 0.14 s | 0.06 s (0.5×) | 0.10 s (0.8×) | 0.49 s (3.6×) | 0.25 s (1.8×) | 0.55 s (4.1×) |
-| objects | 0.63 s (2.1×) | 0.30 s | 0.31 s (1.0×) | 0.22 s (0.7×) | 0.55 s (1.8×) | 0.14 s (0.5×) | 2.90 s (9.6×) |
-
-**Peak memory**
-
-| Program | Fly 0.23.0 | C++ | Rust | Go | Swift | Java | Python |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| list | 23 MB | 52 MB | 23 MB | 142 MB | 88 MB | 241 MB | 244 MB |
-| map | 13 MB | 8 MB | 11 MB | 15 MB | 14 MB | 125 MB | 26 MB |
-| strings | 63 MB | 64 MB | 32 MB | 52 MB | 97 MB | 199 MB | 167 MB |
-| objects | 9 MB | 5 MB | 6 MB | 15 MB | 10 MB | 324 MB | 26 MB |
-
-**Executable size**
-
-| Program | Fly 0.23.0 | C++ | Rust | Go | Swift |
-|---|---:|---:|---:|---:|---:|
-| list | 117 KB | 36 KB | 478 KB | 2391 KB | 52 KB |
-| map | 148 KB | 38 KB | 480 KB | 2373 KB | 53 KB |
-| strings | 136 KB | 38 KB | 480 KB | 2390 KB | 56 KB |
-| objects | 93 KB | 35 KB | 462 KB | 2373 KB | 52 KB |
-
-| Language | Version | Options |
-|---|---|---|
-| Fly 0.23.0 | fly 0.23.0 | -O2 (every run-time check on) |
-| C++ | Apple clang version 21.0.0 (clang-2100.1.1.101) | -O2 -std=c++17 |
-| Rust | rustc 1.100.1 (20ddd0171 2026-11-25) | rustc -O (opt-level 2: no overflow check) |
-| Go | go version go1.27.5 darwin/arm64 | go build, default options |
-| Swift | Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101) | swiftc -O (overflow checked) |
-| Java | openjdk version "21.0.13.1" 2026-11-17 LTS | javac; java with default options |
-| Python | Python 3.13.17 | CPython, default options |
-
-Every program printed the same line in every language:
-
-- `list n=5000000 checksum=671401124`
-- `map words=2000000 distinct=100000 squares=41998746`
-- `strings bytes=13778402 lines=1000000 sum=500395200111`
-- `objects depth=16 nodes=14985902`
-
-### The Benchmarks Game
-
-The programs of [The Computer Language Benchmarks Game](https://benchmarksgame-team.pages.debian.net/benchmarksgame/) at the sizes of its published results: Fly beside the C and Java programs of the Benchmarks Game that ran fastest there on one core, every output checked by its SHA-256.
-
-Apple M1 (Virtual), 3 cores, macOS-26.7.3-arm64-arm-64bit-Mach-O; 2026-12-17 21:14 UTC.
-Shortest of 2 rounds of 2 runs; the shortest runs of two rounds differ by 30.3% at most (margin 10.0%). Memory: median.
-
-| Program | Size | Fly | Fly memory |
-|---|---:|---:|---:|
-| n-body | 50 000 000 | 3.64 s | 1 MB |
-| spectral-norm | 5 500 | 2.08 s | 2 MB |
-| fannkuch-redux | 12 | 27.66 s | 1 MB |
-| mandelbrot | 16 000 | 16.25 s | 1 MB |
-| fasta | 25 000 000 | 4.76 s | 2 MB |
-| k-nucleotide | fasta 25 000 000 | 22.60 s | 367 MB |
-| regex-redux | fasta 5 000 000 | 17.81 s | 390 MB |
-
-| Language | Version | Options |
-|---|---|---|
-| Fly 0.23.0 | fly 0.23.0 | -O2 (every run-time check on) |
-
-### Are We Fast Yet
-
-The benchmarks of [Are We Fast Yet](https://github.com/smarr/are-we-fast-yet), each run by its harness at the sizes of its configuration: the median time of one iteration, the result checked by the harness. Fly beside the Java version, measured after warmup as the published results are.
-
-Apple M1 (Virtual), 3 cores, macOS-26.7.3-arm64-arm-64bit-Mach-O; 2026-12-17 21:35 UTC.
-Median of 2 runs; the medians of two runs differ by 110.4% at most (margin 10.0%). Memory: median.
-
-| Benchmark | Inner iterations | Fly per iteration | Java per iteration | Fly ÷ Java | Crystal ÷ Java (published) | Node.js ÷ Java (published) | Fly memory |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Bounce | 1500 | 139.0 ms | 16.6 ms | 8.39 | 1.27 | 12.25 | 2 MB |
-| CD | 250 | 96.2 ms | 40.9 ms | 2.35 | 4.18 | 2.46 | 3 MB |
-| DeltaBlue | 12000 | 50.4 ms | 16.4 ms | 3.07 | 1.55 | 3.93 | 10 MB |
-| Havlak | 1500 | 487.5 ms | 59.2 ms | 8.23 | 6.79 | 10.24 | 10 MB |
-| Json | 100 | 180.2 ms | 69.3 ms | 2.60 | 1.70 | 1.14 | 3 MB |
-| List | 1500 | 33.8 ms | 25.2 ms | 1.34 | 0.96 | 2.25 | 2 MB |
-| Mandelbrot | 500 | 48.6 ms | 51.8 ms | 0.94 | 1.10 | 1.14 | 2 MB |
-| NBody | 250000 | 24.0 ms | 22.7 ms | 1.06 | 0.97 | 1.62 | 2 MB |
-| Permute | 1000 | 68.1 ms | 31.7 ms | 2.15 | 2.37 | 2.13 | 2 MB |
-| Queens | 1000 | 36.1 ms | 18.5 ms | 1.95 | 1.74 | 2.62 | 2 MB |
-| Richards | 100 | 174.4 ms | 122.9 ms | 1.42 | 0.79 | 4.12 | 2 MB |
-| Sieve | 3000 | 71.4 ms | 50.3 ms | 1.42 | 1.41 | 3.61 | 2 MB |
-| Storage | 1000 | 556.5 ms | 75.5 ms | 7.37 | 8.90 | 2.03 | 2 MB |
-| Towers | 600 | 47.2 ms | 20.9 ms | 2.26 | 1.43 | 2.89 | 2 MB |
-
-**Against the published results.** Geometric mean over Java (Java = 1.00): Fly 2.42 here; published in 2016 (https://github.com/smarr/are-we-fast-yet/blob/master/docs/performance.md, Java 1.8 at peak performance): Crystal 1.85, SOMns 2.00, TruffleSOM 2.20, Graal.js 2.23, JRuby+Truffle 2.36, Node.js 2.89, JRuby 12.83, Rubinius 25.09, MRI 45.62.
 
 | Language | Version | Options |
 |---|---|---|

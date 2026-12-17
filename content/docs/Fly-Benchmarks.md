@@ -8,8 +8,9 @@ weight = 9
 # Benchmarks
 
 Four programs, written in Fly, C++, Java and Python, measured at each release of Fly against the release
-before it. The numbers inform: no threshold blocks a release. Sources, method and every table are in
-[fly-lang/benchmarks](https://github.com/fly-lang/benchmarks).
+before it. The numbers inform: no threshold blocks a release. Sources and method are in
+[fly-lang/benchmarks](https://github.com/fly-lang/benchmarks); the tables of each version, with every run to
+download, are its [releases](https://github.com/fly-lang/benchmarks/releases).
 
 | Program | What it does |
 |---|---|

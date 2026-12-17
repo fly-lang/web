@@ -178,6 +178,7 @@ and the missing modifier are in the
 | `setup()` | Exact name | Once, before all test-methods |
 | `teardown()` | Exact name | Once, after all test-methods (even on failure) |
 | `nameTest()` | `Test` suffix | Automatically, in declaration order |
+| `nameFuzz(const string data)` | `Fuzz` suffix | Once with each input it saved; fuzzed by `fly test --fuzz` ([Fuzzing](#fuzzing-fuzz), from 0.24.0) |
 | Any other name | — | Helper; callable from cases, never run directly |
 
 `setup` and `teardown` are **not** language keywords — they are plain identifiers that the
@@ -644,6 +645,122 @@ fly --suite --src-dir src --coverage=src/lib --out-dir build
 The marks and `lcov.info` go to `coverage` in the output directory, or to the
 directory `--coverage-data` names. The marks of several runs on the same
 directory add up: delete it to start again.
+
+## Fuzzing — `--fuzz`
+
+A suite tests the inputs someone thought of. A fuzzer makes up the others. From
+0.24.0 a method of a suite whose name ends in `Fuzz`, and that takes one `const
+string`, is a fuzz target:
+
+```fly
+namespace shop
+
+import fly.str
+
+// parseHeader — the version after the magic "FLY1"
+public int parseHeader(const string data) {
+    if str.startsWith(data, "FLY1") && str.len(data) > 4 {
+        int n = (int)str.byteAt(data, 4) & 255
+        if n > 200 {
+            return 1000 / (n - 222)
+        }
+        return n
+    }
+    return 0
+}
+```
+
+```fly
+import shop
+
+suite HeaderSuite {
+
+    void parseFuzz(const string data) {
+        shop.parseHeader(data)
+    }
+}
+```
+
+`fly test --fuzz` runs the method with inputs it makes up, one after another, for
+60 seconds (`--fuzz-time <seconds>` changes it), and stops at the first **finding**:
+an input with which a failure leaves the method, a run-time error stops it, it
+crashes, or it does not end. A failure the method handles is an answer like any
+other: the method says, with `handle`, which failures are fine.
+
+```
+> fly test --fuzz
+suite HeaderSuite
+  parseFuzz
+    fuzz 60 s ... FOUND(134): the process ended
+      input: /home/me/shop/test/fuzz/HeaderSuite/parseFuzz/d5933b2146ae1950 (15 bytes) 46 4c 59 31 de 61 03 cf d2 35 82 f5 1a 34 8c "FLY1.a...5...4."
+      error 134: division by zero at src/shop.fly:10:13
+suite HeaderSuite: 1 cases, 0 passed, 1 failed
+  FAIL  test/HeaderSuite
+```
+
+Changing bytes at random, an input that starts with `FLY1` and has 222 after it
+comes once in 2^40 tries. The fuzzer gets there in a second, because the code built
+for it tells it two things:
+
+- **which blocks of code each input ran**, and about how many times: an input that
+  reaches a block, or a count, that no input reached before is kept, and the next
+  inputs are made from those kept;
+- **what the code compared the input with**: a number (`n > 200`), two strings
+  (`==`), the strings given to a function of `fly.str` that compares or looks for
+  one in the other (`startsWith`, `equals`, `indexOf`…). The fuzzer puts those
+  values in the input: `FLY1` comes from the `startsWith`.
+
+The input of a finding is saved next to the suite, in
+`fuzz/<suite>/<method>/`, named by its hash: commit it. A plain **`fly test`**
+runs the method once with each saved input, as a case of the suite:
+
+```
+> fly test
+suite HeaderSuite
+  parseFuzz
+    d5933b2146ae1950 ... ok
+suite HeaderSuite: 1 cases, 1 passed, 0 failed
+```
+
+so the input that found the defect stays as a test that it is gone, in the CI
+too. A suite without saved inputs shows nothing for the method. `fly test` does not
+fuzz, and a CI should not either: fuzzing takes minutes, and an input found on one
+run may not be found on the next.
+
+The inputs kept between runs (the ones that reached something new) are in
+`.fly/fuzz/<suite>/<method>/`; the next `fly test --fuzz` starts from them, and
+from the saved ones. To give it a start, put some inputs there by hand: a valid
+document, a header. The suites are built into `.fly/fuzz-build/`: a fuzz build
+never replaces the one of `fly test`. Only the suites that have a fuzz method run.
+
+What to know:
+
+- **The fuzzer sees the code built with `--fuzz`**: the sources of the project and
+  the suites. The dependencies and the standard library are libraries already built:
+  the fuzzer does not see their blocks, only the strings given to `fly.str`.
+- Each method runs in a process of its own, started by the suite's: a crash or a
+  run-time error ends that process, and the suite's reports it. A method that runs
+  more than 30 seconds past the time given to it is stopped, and its input is a
+  finding.
+- An input is at most 4096 bytes. It is a `string` of any bytes: not always text.
+- A method may keep the input, or change state of the suite: each input should run
+  as if it were the first. Objects it leaves are reported at the end, as for a case.
+- `FLY_FUZZ_TIME` is the same as `--fuzz-time`; `FLY_FUZZ_SEED` (a number) starts
+  the random numbers in the same place, to make the same inputs again on the same
+  machine.
+
+### Without a project
+
+`fly --suite --fuzz` builds the suites with `--fuzz` and fuzzes their fuzz methods,
+`FLY_FUZZ_TIME` seconds each:
+
+```sh
+FLY_FUZZ_TIME=30 fly --suite --fuzz --src-dir src --out-dir build
+```
+
+The fuzz methods of the standard library's suites, in `std/test/fuzz`, are fuzzed by
+`ci/linux/fuzz_std.sh` (`ci\windows\fuzz_std.ps1` on Windows), which first builds
+the standard library itself with `--fuzz`: by hand, never in the CI.
 
 ---
 

@@ -600,7 +600,10 @@ parameter types in parentheses, then `nofail` when the function cannot fail:
   specialized for the types that target binds (`(int)(const int) f = identity`).
   Without a function type to choose by, an overloaded or generic name is an
   error. Methods are not values.
-- **A value is called like a function**: `f(21)`, `this.cmp(a, b)` for a field.
+- **A value is called like a function**: `f(21)`, `this.cmp(a, b)` for a field,
+  `Sorter.cmp(a, b)` for a static field, named through its class (from 0.24.0,
+  fly-lang/fly#530; up to 0.23.0 that call was `no function or method named 'cmp'`).
+  A method of the same name comes first when the arguments fit it.
   The call fails as a direct call does, and the caller checks for a failure after
   it, unless the type is `nofail`. A program skips the check also when no
   function it makes a value of the same shape (the same parameters and return
@@ -662,6 +665,9 @@ int r = twice((const int x) { return x * 3 }, 2)    // 18
   target type, `const` included: `(const string s) { … }` given to a parameter of
   type `(int)(const int)` is
   `a lambda of type '(int)(const string)' does not fit the function type '(int)(const int)'`.
+  A parameter written without its type, `(s) { … }`, is the error
+  `the lambda parameter 's' has no type: …` (from 0.24.0, fly-lang/fly#530; up to
+  0.23.0 the message was about something else: `expected a type`, or `cannot find 's'`).
 - **A lambda whose target type is `nofail`** follows the rules of a `nofail`
   function (see [Functions that cannot fail](#functions-that-cannot-fail-nofail)): a
   `fail` outside every `handle` is a compile error, and a failure that reaches its

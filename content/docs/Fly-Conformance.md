@@ -338,6 +338,8 @@ was a parse error (`expected an identifier here`) (fly-lang/fly#349).
 | Methods that differ only by the namespace or the type argument of a parameter (`f(List<int>)`, `f(List<string>)`) | **Up to 0.23.0**: both calls ran the last one. **Fixed in 0.24.0** (fly-lang/fly#520). |
 | A generic interface with two type arguments in one class (`Sink<int>, Sink<string>`); a class whose method has the name but not the parameters the interface asks for | Accepted, and a call through the interface gives a meaningless value (open: fly-lang/fly#527). |
 | A `fail` with nothing after it on its line | **Up to 0.23.0**: the next line was read as its code or its message. **Fixed in 0.24.0**: it is the whole statement (fly-lang/fly#521). |
+| A static field holding a function, called through its class (`T.hello("Fly")`) | **Up to 0.23.0**: `no function or method named 'hello' matches this call`. **Fixed in 0.24.0**: the call goes through the field, as for an object's field; a static method of the same name answers first when the arguments fit it (fly-lang/fly#530). |
+| A lambda parameter written without its type (`(s) { … }`) | Refused, as the Language Reference 3.6 says. **Up to 0.23.0** the error named something else (`expected a type`, `cannot find 's'`); **from 0.24.0** it is one error on the parameter, `the lambda parameter 's' has no type` (fly-lang/fly#530). |
 
 ### Warnings
 

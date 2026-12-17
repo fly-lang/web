@@ -316,7 +316,8 @@ instead of handles, networking, processes, time zones and cryptography shipped i
 - A normative **specification with a conformance suite** as the source of truth.
 - A stability policy: semantic versioning, editions for incompatible changes,
   deprecation with one release of notice.
-- More platforms, starting with Linux aarch64, through the same chain.
+- More platforms: Linux aarch64 is planned for 0.24.0 (fly-lang/fly#227), with
+  `fly build --platform` to build for Linux on the other processor.
 
 ### Criteria for 1.0
 

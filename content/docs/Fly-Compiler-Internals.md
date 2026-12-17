@@ -1938,6 +1938,21 @@ library with nothing to start has neither the routine nor the line. What the
 static fields hold is handed to the object heap before it counts the objects not
 deleted (`CodeGenClass.staticRootsFn`, `CodeGenModule.staticMarkFn`).
 
+With `--coverage` (from 0.24.0, fly-lang/fly#223) every function with a body and
+every statement has a **mark**, one byte that the code sets to 1 when it starts.
+`CoverageMap` numbers them on the syntax tree, before any code, so what is never
+compiled has its marks too and the instances of a template share those of its
+text; it writes the file of the module: the marks, then the source, line and column
+of each. `CodeGenCoverage` adds a store for each mark and, at the start of each
+function, a call that finds where they are, once (`coverage_base` in the runtime):
+the file, mapped as memory shared by every process that runs the module. So the
+marks need no exit routine, which a run-time error would skip, and no merge.
+A template is compiled by who uses it, from the text in the header: there each
+text has a line `// fly-cov <line> <crc32> <path>` above it, which takes its marks
+back to the source. `CoverageReport`, in the driver, puts the files together.
+The runtime itself has no marks, and a build without the option has no trace of
+all this.
+
 A static field of a generic class is one variable for the generic class, not
 one per instantiation (since 0.17.0, fly-lang/fly#366). It is named after the
 generic class (`<ns>.<Class>.static.<field>`, no type arguments) and is

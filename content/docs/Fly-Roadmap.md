@@ -310,7 +310,7 @@ instead of handles, networking, processes, time zones and cryptography shipped i
 `fly release` and packages checked against `Lock.fly` in 0.23.0.
 
 - A documentation generator, `fly doc` (planned for 0.24.0, fly-lang/fly#222), and
-  test coverage (the formatter, `fly fmt`, already ships). `fly build` builds the targets that do not depend on each other at the
+  test coverage, `fly test --coverage` (planned for 0.24.0, fly-lang/fly#223) (the formatter, `fly fmt`, already ships). `fly build` builds the targets that do not depend on each other at the
   same time from 0.19.0.
 - A registry server for many people, with signed packages (fly-lang/fly#493), and audited dependencies.
 - A normative **specification with a conformance suite** as the source of truth.

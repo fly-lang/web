@@ -558,6 +558,95 @@ Notes:
 
 ---
 
+## Coverage — `--coverage`
+
+Which lines of the project do the suites run? From 0.24.0 `fly test --coverage`
+answers. Take a function with a check that no suite reaches:
+
+```fly
+namespace shop
+
+public int discount(const int price, const int percent) {
+    if percent < 0 || percent > 100 {
+        fail 1, "bad percent"
+    }
+    int cut = price * percent / 100
+    return price - cut
+}
+```
+
+```
+> fly test --coverage
+…
+suite PriceSuite: 1 cases, 1 passed, 0 failed
+  PASS  test/PriceSuite
+coverage
+  src/price.fly   lines 3/4 75.0%   functions 1/1 100.0%   not run: 5
+  total           lines 3/4 75.0%   functions 1/1 100.0%
+written: .fly/coverage/lcov.info
+```
+
+Line 5, the `fail`, has never run. The report is printed whatever the suites
+say, and a low number is not a failure: the exit code is that of the suites.
+
+`.fly/coverage/lcov.info` is the same report in the format of `lcov`. Editors
+that color the lines (in VS Code, the extensions that read `lcov.info`) and web
+services read it, and `genhtml` makes HTML pages of it. It is below `.fly/`,
+like everything a build writes: a tool that looks for it elsewhere needs its path.
+
+What is counted:
+
+- **The sources of the targets** of `Manifest.fly`, also the files no suite
+  reaches. The suites, the files beside them and the `test { }` blocks are not;
+  nor are the dependencies. A project with no target reports every source of its own
+  the suites are built with.
+- **A line** is one where a statement starts, or an `elsif`. It has run when
+  every statement that starts on it has: in `if n > 100 return 3` the line stays
+  among those not run until the `return` runs too. Fly says whether a line has
+  run, not how many times: in `lcov.info` the count is 1 or 0. Which values a
+  condition took is not reported.
+- **A function** is each function, method, constructor and destructor with a
+  body. A lambda is part of the function that holds it.
+- **A template** (`Box<T>`, `pick<T>`) is counted once, whatever its instances.
+
+A line counts as soon as it starts, so what ran before a run-time error, in
+another thread or in the process of a case with an `expect` is in the report.
+
+### A program the suites start
+
+A suite may start a program of the same project, with `fly.os.proc`. What it
+runs is counted when the program is built with the option too:
+
+```sh
+fly build --coverage      # into .fly/coverage/debug
+fly test --coverage
+```
+
+The suite must start the program in `.fly/coverage/debug`: a build with
+`--coverage` never replaces the one in `.fly/debug`. Build it again after a change of
+its sources: a source that changed after the build is left out of what the program
+ran, and the report says so.
+
+A program built with `--coverage` works everywhere, but the marks go to the
+files of the directory it was built in: on another machine they are lost. It is
+bigger and slower than a plain one; do not ship it. A build without the option
+is the same as ever, byte for byte.
+
+### Without a project
+
+`fly --suite --coverage` reports, after the run, the sources below the source
+directories; `--coverage=<dir>`, repeatable, only those below `<dir>`:
+
+```sh
+fly --suite --src-dir src --coverage=src/lib --out-dir build
+```
+
+The marks and `lcov.info` go to `coverage` in the output directory, or to the
+directory `--coverage-data` names. The marks of several runs on the same
+directory add up: delete it to start again.
+
+---
+
 ## Complete example
 
 **`src/math.fly`** — production code with inline tests:

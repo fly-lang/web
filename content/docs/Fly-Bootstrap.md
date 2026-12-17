@@ -383,6 +383,14 @@ Useful switches, as environment variables:
 | `FLY_FUZZ_SEED=<n>` | another seed for the fuzz suites: other inputs, the same checks |
 | `FLY_FUZZ_TRACE=1` | print each input of the fuzz suites before it is tried, for a run that crashes |
 
+`ci/linux/test_coverage.sh` (`ci\windows\test_coverage.ps1`) says how much of the
+standard library and of the compiler the suites run, line by line (from 0.24.0,
+fly-lang/fly#223): it builds the toolchain again with `fly build --coverage`, in
+`.fly/bootstrap/coverage`, and runs the suites of `std`, `compiler` and `driver`
+on it. The CI runs it on Linux at every push, in a job of its own (`coverage-linux`)
+that needs stage 1 alone: the numbers are in the summary of the run, the files for
+`lcov` among its artifacts. A low number does not fail the job, a suite that fails does.
+
 Each `test_*` script can be run on its own with `STAGE` set. There is no
 per-artifact build script: a single target is `fly build --target <name>`.
 
@@ -397,6 +405,7 @@ per-artifact build script: a single target is `fly build --target <name>`.
                    obj/ (the objects stage 3 compares), .state/ (build state)
   stage3/          the compiler library and fly again, built by stage 2
   test/            suite binaries and probe output
+  coverage/        the toolchain built with --coverage, and the reports (test_coverage)
 ```
 
 The bootstrap lives in `.fly/bootstrap/`, beside what any `fly build` of the

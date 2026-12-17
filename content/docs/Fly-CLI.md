@@ -367,6 +367,8 @@ green result for suites that never ran).
 | `--debug-symbols` | emit DWARF: functions, files, source lines, parameters and locals (from 0.14.8; ignored with a warning in 0.14.7, silently in 0.14.6) |
 | `--debug-prefix-map=OLD=NEW` | write `NEW` instead of the directory prefix `OLD` in the DWARF file names and, from 0.15.0, in the source positions of run-time trap messages (repeatable; the last match wins; `/` and `\` compare equal). Keeps the build machine's paths out of the object (from 0.14.8) |
 | `--trace-calls` | log every call of your code through [`fly.log`](@/docs/Fly-API-log.md): the values it takes, what it returns, the failure that leaves it (see below) |
+| `--coverage[=<dir>]` | mark the lines and the functions that run (from 0.24.0); with `--suite`, report after the run those of the sources below the source directories, or below `<dir>` (repeatable), and write `lcov.info`; see [Testing](@/docs/Fly-Testing.md#coverage-coverage) |
+| `--coverage-data <dir>` | the directory of the marks and of `lcov.info` (default: `coverage`, in `--out-dir`) |
 | `--no-guard-cf` | build without Control Flow Guard (Windows). A program is built with it by default since 0.17.0: every indirect call (a virtual or interface method, a function pointer) is checked against the table of valid targets, which costs up to +49% on a loop of virtual calls; ignored on the other targets (fly-lang/fly#357) |
 | `--no-cet` | build without Intel CET (x86-64 Linux). A program is built with it by default since 0.17.0: every function reachable through a pointer starts with `endbr64` (IBT) and the program is marked for the hardware shadow stack (SHSTK), at no measurable cost at run time; ignored on the other targets (fly-lang/fly#358) |
 | `--no-gc-sections` | keep the functions and the data nothing in the program reaches. They are left out by default since 0.22.0 (see [Only what the program reaches](#only-what-the-program-reaches)) |
@@ -1149,9 +1151,9 @@ Run from the directory holding the manifest.
 | Command | Meaning |
 |---|---|
 | `fly init [--name N] [--version V]` | scaffold `Manifest.fly` + `src/main.fly` |
-| `fly build [--target N] [--out-dir D] [--keep-objects] [-j N]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, from 0.17.0, of each dynamic library next to it. From 0.19.0 `-j N` (or `--jobs N`) is how many compiler runs go at once, by default one per processor, at most 64 ([Parallel builds](#parallel-builds)) |
+| `fly build [--target N] [--out-dir D] [--keep-objects] [--coverage] [-j N]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, from 0.17.0, of each dynamic library next to it. From 0.19.0 `-j N` (or `--jobs N`) is how many compiler runs go at once, by default one per processor, at most 64 ([Parallel builds](#parallel-builds)). From 0.24.0 `--coverage` builds programs that mark what they run, into `.fly/coverage/<profile>` ([Testing](@/docs/Fly-Testing.md#coverage-coverage)) |
 | `fly run [--bin N]` | build, then run the (named) executable target. It takes no other argument: `fly run a b` is an error (up to 0.15.x `a` and `b` were dropped) |
-| `fly test [--target N] [--out-dir D]` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line. A case with an `expect` runs in a process of its own ([Testing](@/docs/Fly-Testing.md)). A suite is compiled like the package's program: with the `linkLibs`, `libDirs`, `flags` and `rpaths` of its first executable target built on this system, or of target `N`, `@out` being the output of the package's builds - `D` when given, the suites then going to `D/test/<package name>` (since 0.17.0, fly-lang/fly#297; before, a suite got no setting of a target) |
+| `fly test [--target N] [--out-dir D] [--coverage]` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line. A case with an `expect` runs in a process of its own ([Testing](@/docs/Fly-Testing.md)). A suite is compiled like the package's program: with the `linkLibs`, `libDirs`, `flags` and `rpaths` of its first executable target built on this system, or of target `N`, `@out` being the output of the package's builds - `D` when given, the suites then going to `D/test/<package name>` (since 0.17.0, fly-lang/fly#297; before, a suite got no setting of a target). From 0.24.0 `--coverage` reports the lines and the functions of the project the suites run, and writes `.fly/coverage/lcov.info` (with `--out-dir D`, `D/test/<package name>/lcov.info`); in a workspace, one report for each package ([Testing](@/docs/Fly-Testing.md#coverage-coverage)) |
 | `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays. In a workspace, each package's too |
 | `fly verify` | check every package `Lock.fly` holds against the files it has now (from 0.23.0; see [The lockfile](#the-lockfile)) |
 | `fly release [--override]` | make a release of the project in the local registry (from 0.23.0; see [`fly release`](#fly-release)) |
@@ -1492,6 +1494,10 @@ my-project/
     test/                  fly test: one executable per suite, by its path
       x/FooSuite
       .state/
+    coverage/              --coverage: the same directories again, for the builds that mark what they run
+      debug/  test/
+      data/                the marks
+      lcov.info            the report of fly test --coverage
 ~/.flylang/                shared by every project of the user; FLYLANG_HOME moves it
   registry/                the local registry: releases made here, packages downloaded
   versions/  current       Fly itself, when the installer put it there

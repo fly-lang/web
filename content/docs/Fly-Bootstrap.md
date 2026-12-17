@@ -15,8 +15,8 @@ the released toolchain is the **staged bootstrap**.
 This page describes the bootstrap as it is implemented in `ci/linux/*.sh` and
 `ci/windows/*.ps1` of the `release/0.21.X` branch. The scripts are the source of
 truth; the two sets mirror each other step for step. The POSIX scripts serve
-both Linux x86_64 and macOS arm64 (from 0.14.9): what differs between the two
-systems is set once in `ci/linux/platform.sh`.
+Linux x86_64, macOS arm64 (from 0.14.9) and Linux aarch64 (from 0.24.0): what
+differs between the systems is set once in `ci/linux/platform.sh`.
 
 ---
 
@@ -420,6 +420,30 @@ the seed then picks up `.fly/bootstrap/stage1/lib` rather than its own.
 
 ---
 
+## Linux aarch64: the bridge (0.24.0)
+
+The seed of a line is the release before it, and the first release with a Linux
+aarch64 archive is 0.24.0: on the 0.24 line an aarch64 machine has no seed to
+start from. Its stage 1 is a **bridge**, made on Linux x86_64
+(`build-linux-aarch64.yml`, fly-lang/fly#227):
+
+1. on x86_64, stage 0 and stage 1 as always, from the 0.23.0 seed;
+2. `ci/linux/bridge_aarch64.sh`: the stage-1 `fly` builds the whole toolchain
+   again, for aarch64 — `fly build --platform linux-aarch64` with the LLVM of
+   aarch64 from `fly-lang/llvm` (pinned in `stage0.sh`) and the C library of the
+   cross package `libc6-dev-arm64-cross` — and builds a program for aarch64 the
+   way a user does, run once under qemu;
+3. on an aarch64 machine (`ubuntu-24.04-arm`), stage 0 fetches LLVM alone
+   (`FLY_STAGE0_NO_SEED=1`), `ci/linux/stage1_bridge.sh` puts the bridge where
+   stage 1 goes, and stage 2, the suites and stage 3 run unchanged: stage 2 is
+   built natively, and stage 3 checks the fixpoint byte for byte.
+
+The bridge is the same tree compiled by the same stage-1 compiler, so it is as
+rebuildable as any stage 1: from the 0.23.0 seed and the sources. From the 0.25
+line, whose seed is 0.24.0, Linux aarch64 starts from the seed like the others.
+
+---
+
 ## Releases
 
 `release.yml` runs on a push to `main`. It calls the Linux and Windows build
@@ -427,7 +451,9 @@ workflows without debug symbols, takes the version from the root
 `Manifest.fly` — the single source of truth since 0.15.2 (before, it was
 `compiler/lib/basic/Version.fly`; the compiler now reads it through the
 generated `fly.meta.package` module) — and publishes
-`fly-<version>-linux-x86_64.tar.gz` and `fly-<version>-win-x64.zip`.
+`fly-<version>-linux-x86_64.tar.gz`, `fly-<version>-win-x64.zip`, from 0.14.9
+`fly-<version>-macos-arm64.tar.gz` and from 0.24.0
+`fly-<version>-linux-aarch64.tar.gz`.
 
 ---
 
@@ -436,9 +462,9 @@ generated `fly.meta.package` module) — and publishes
 These are properties of the bootstrap today, tracked in the
 [roadmap](@/docs/Fly-Roadmap.md):
 
-- **Platforms.** CI builds Linux x86_64, Windows x64 and, from 0.14.9, macOS
-  arm64 (Apple Silicon), each through stage 3. Linux aarch64 (ARM 64-bit Linux)
-  is a later platform.
+- **Platforms.** CI builds Linux x86_64, Windows x64, macOS arm64 (Apple
+  Silicon, from 0.14.9) and Linux aarch64 (from 0.24.0), each through stage 3.
+  Linux aarch64 starts from a bridge on the 0.24 line (below).
 - **Debug information without class fields.** From 0.14.8 the self-host emits
   DWARF with `--debug-symbols`: functions, files, source lines, parameters and
   locals, enough for breakpoints, backtraces, stepping and `frame variable`. The

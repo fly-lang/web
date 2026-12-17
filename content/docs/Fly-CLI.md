@@ -250,6 +250,7 @@ shipped artifact.
 | `-L <dir>` | package dir: its `.fly.h` headers resolve imports, its `.a`/`.lib` archives and its dynamic libraries (`.so`, `.dylib` or `.dll`, the target system's) are linked; where the directory holds an archive and a dynamic library of one name, the archive is linked. **Repeatable** — one per library directory: every directory resolves imports and is linked, in the order given (up to 0.15.2 only the last one was read, and no dynamic library was linked). Each must be a directory that exists (from 0.16.0) |
 | `--runtime-lib-dir <dir>` | dir holding `fly_std_lib.a` / `fly_runtime_lib.a` (default: `<exe>/../lib`). From 0.17.0 the default is the `lib/` of the installation `fly` belongs to, `<exe>/lib` (a Windows release) then `<exe>/../lib` (Linux and macOS); when neither exists, this directory also holds the standard library's headers (fly-lang/fly#365) |
 | `--mingw-sysroot <dir>` | mingw/UCRT sysroot for Windows linking (default: `<exe>/mingw`) |
+| `--sysroot <dir>` | the root of the target machine's C library, for a Linux link on another processor (`--target aarch64-unknown-linux-gnu` from an x86_64 machine, or the reverse): the start-up files and `libc.so` are looked for in `<dir>/usr/<target>/lib` (the layout of the Debian and Ubuntu cross packages, such as `libc6-dev-arm64-cross`), then `<dir>/lib/<target>`, `<dir>/usr/lib/<target>` and the plain `lib` directories. Without it, a link for another processor looks under `/`. From 0.24.0 |
 | `--llvm-lib-dir <dir>` | dir holding `LLVM-22.lib` for programs using the LLVM-C API (default: `<exe>/llvm/lib`) |
 | `--link-lib <name>` | link a native library (`-lname`) |
 | `--keep-object` | keep the object of a linked build (`<output>.o`) next to the output instead of deleting it |
@@ -1145,14 +1146,46 @@ namespace (`json2`). Up to 0.18.x each requirement was resolved alone and the
 first one fetched won: `yaml` could be built against a `json` it never asked
 for.
 
-### Commands
+### Building for another platform (0.24.0)
+
+`fly build --platform <platform>` builds the project for another machine, named
+like the release archives: `linux-x86_64` or `linux-aarch64`. For now it runs on
+Linux and builds for Linux; the platform of the machine itself is a plain build.
+
+```text
+$ sudo apt install libc6-dev-arm64-cross       # the C library of aarch64, once
+$ fly build --platform linux-aarch64
+Downloading Fly 0.24.0 for linux-aarch64 ...
+  fly hello
+$ file .fly/linux-aarch64/debug/hello
+.fly/linux-aarch64/debug/hello: ELF 64-bit LSB pie executable, ARM aarch64, …
+```
+
+What the link needs from the other platform:
+
+- **Fly's runtime and standard library** for that processor, with its compiler-rt
+  builtins: the `lib/` of the release archive of the same version for that
+  platform. `fly build` downloads it the first time, checked against the release's
+  `SHA256SUMS` (and its attestation, with a signed-in `gh`) like an install, into
+  `~/.flylang/platforms/<version>/<platform>/` (`FLYLANG_HOME` names another
+  directory). `--platform-dir <dir>` names a release directory instead: for a
+  machine without network, or a version of Fly that was never released.
+- **The C library** of the target system: the cross package of the distribution
+  (`libc6-dev-arm64-cross` for aarch64, `libc6-dev-amd64-cross` for x86_64 on
+  Debian and Ubuntu), found by itself, or a copied root named with
+  `--sysroot <dir>`.
+
+The output goes to `.fly/<platform>/<profile>` (or `--out-dir`), the
+dependencies included, so it never mixes with the build for the machine itself.
+The `fly uninstall` of a version removes the platforms downloaded for it.
+
 
 Run from the directory holding the manifest.
 
 | Command | Meaning |
 |---|---|
 | `fly init [--name N] [--version V]` | scaffold `Manifest.fly` + `src/main.fly` |
-| `fly build [--target N] [--out-dir D] [--keep-objects] [--coverage] [-j N]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, from 0.17.0, of each dynamic library next to it. From 0.19.0 `-j N` (or `--jobs N`) is how many compiler runs go at once, by default one per processor, at most 64 ([Parallel builds](#parallel-builds)). From 0.24.0 `--coverage` builds programs that mark what they run, into `.fly/coverage/<profile>` ([Testing](@/docs/Fly-Testing.md#coverage-coverage)) |
+| `fly build [--target N] [--out-dir D] [--keep-objects] [--coverage] [-j N] [--platform P [--platform-dir R] [--sysroot S]]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, from 0.17.0, of each dynamic library next to it. From 0.19.0 `-j N` (or `--jobs N`) is how many compiler runs go at once, by default one per processor, at most 64 ([Parallel builds](#parallel-builds)). From 0.24.0 `--coverage` builds programs that mark what they run, into `.fly/coverage/<profile>` ([Testing](@/docs/Fly-Testing.md#coverage-coverage)). From 0.24.0 `--platform P` builds for another platform, `linux-x86_64` or `linux-aarch64`, into `.fly/<P>/<profile>` ([Building for another platform](#building-for-another-platform-0-24-0)) |
 | `fly run [--bin N]` | build, then run the (named) executable target. It takes no other argument: `fly run a b` is an error (up to 0.15.x `a` and `b` were dropped) |
 | `fly test [--target N] [--out-dir D] [--coverage] [--fuzz [--fuzz-time S]]` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line. A case with an `expect` runs in a process of its own ([Testing](@/docs/Fly-Testing.md)). A suite is compiled like the package's program: with the `linkLibs`, `libDirs`, `flags` and `rpaths` of its first executable target built on this system, or of target `N`, `@out` being the output of the package's builds - `D` when given, the suites then going to `D/test/<package name>` (since 0.17.0, fly-lang/fly#297; before, a suite got no setting of a target). From 0.24.0 `--coverage` reports the lines and the functions of the project the suites run, and writes `.fly/coverage/lcov.info` (with `--out-dir D`, `D/test/<package name>/lcov.info`); in a workspace, one report for each package ([Testing](@/docs/Fly-Testing.md#coverage-coverage)). From 0.24.0 `--fuzz` fuzzes the fuzz methods of the suites (a method `…Fuzz(const string data)`), `S` seconds each (60 by default), builds them into `.fly/fuzz-build/test`, keeps its inputs in `.fly/fuzz` and saves the input of a finding next to the suite, in `fuzz/<suite>/<method>/`, which a plain `fly test` runs again ([Testing](@/docs/Fly-Testing.md#fuzzing-fuzz)) |
 | `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays. In a workspace, each package's too |

@@ -22,6 +22,11 @@ function detectOS() {
   return 'linux';
 }
 
+// Whether the browser says it runs on a 64-bit ARM processor ("Linux aarch64").
+function onArm() {
+  return /aarch64|arm64|armv8/.test(navigator.userAgent.toLowerCase());
+}
+
 // fly-0.15.2-linux-x86_64.tar.gz → x86_64; fly-0.15.2-win-x64.zip → x64
 function archOf(name) {
   const m = name.match(/(x86_64|x64|amd64|arm64|aarch64)/i);
@@ -112,7 +117,10 @@ function renderDownloads(version) {
   // the other platforms are in the table below
   const os = detectOS();
   const platform = PLATFORMS.find(p => p.key === os);
-  const mine = assets.find(a => platform.match(a.name));
+  // Linux has an archive per processor from 0.24.0: the one of this machine first
+  const ours = assets.filter(a => platform.match(a.name));
+  const arm = a => /arm64|aarch64/i.test(archOf(a.name));
+  const mine = ours.find(a => arm(a) === onArm()) || ours[0];
   if (mine) {
     btns.innerHTML = `
       <a href="${mine.browser_download_url}" class="btn btn-primary" download>

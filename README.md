@@ -173,28 +173,56 @@ with the conventions and the index of the modules, is written by hand.
 
 ### Adding a release
 
-When a new Fly version is released:
+The release workflow of fly-lang/fly publishes each release here by itself: its last job,
+`site`, runs `scripts/publish-release.sh` and pushes the result to `main`, whose deploy puts
+it online. The job waits for the benchmarks of the release (a release of
+[fly-lang/benchmarks](https://github.com/fly-lang/benchmarks), a few minutes after) and
+writes nothing when a piece is missing; "Re-run failed jobs" once the piece is there. Run
+again on the same release, it pushes nothing. It needs the secret `SITE_TOKEN` of
+fly-lang/fly: a fine-grained token with Contents: read and write on fly-lang/web only.
 
-1. Generate the pages of the standard library from the sources of the release (above).
-   Publish its docs from the drafts, then move the `/docs/fly-*/` redirects onto it:
-   ```bash
-   scripts/snapshot-docs.sh 0.16.0
-   scripts/snapshot-docs.sh --latest 0.16.0
-   ```
-   The first command copies `content/docs/Fly-*.md` into `content/docs/0.16.0/` and
-   rewrites the internal links so the snapshot only links to itself (pass a commit of
-   this repo as a second argument to snapshot the docs as they were at that commit).
-2. In `config.toml`, add the version at the front of `extra.docs.versions` and set
-   `extra.docs.latest`.
-3. Add `content/install/<version>.md` with its build instructions (`git clone --branch
-   v<version>`), copying the previous release's page.
-4. Copy the installer of the release, the files behind <https://flylang.org/install.sh>
-   and `install.ps1` (their source is `tools/installer/` in fly-lang/fly), and verify it:
+What the drafts need before the release, by hand: `content/docs/Fly-*.md` describe it;
+`content/install/<version>.md` when its build changed (otherwise the script makes it from
+the page of the release before, replacing the versions, the seed, the branch, the date and
+LLVM); `content/install/_index.md` when installing changed.
+
+By hand, the same steps, from a checkout of fly-lang/fly at the tag and the `fly` of the
+release (signed in to `gh`, `zola` on PATH):
+
+```bash
+git clone --branch v0.24.0 --config core.autocrlf=false https://github.com/fly-lang/fly.git ../fly-0.24.0
+scripts/publish-release.sh 0.24.0 ../fly-0.24.0 ~/.flylang/versions/0.24.0/bin/fly
+git add -A && git commit -m "Release 0.24.0: docs, standard library pages, benchmarks, install page" && git push
+```
+
+The script:
+
+1. generates the pages of the standard library (above);
+2. puts the tables of the release `v<version>` of fly-lang/benchmarks at the end of
+   `content/docs/Fly-Benchmarks.md`, in place of the ones below its line
+   `<!-- The tables of the release ... -->`;
+3. freezes the docs and moves the `/docs/fly-*/` redirects onto them:
+   `scripts/snapshot-docs.sh <version>` copies `content/docs/Fly-*.md` into
+   `content/docs/<version>/` and rewrites the internal links so the snapshot only links
+   to itself; `scripts/snapshot-docs.sh --latest <version>` moves the redirects;
+4. adds the version at the front of `extra.docs.versions` in `config.toml` and sets
+   `extra.docs.latest`;
+5. writes `content/install/<version>.md` when it is not there;
+6. copies the installer of the release, the files behind <https://flylang.org/install.sh>
+   and `install.ps1` (their source is `tools/installer/` in fly-lang/fly), and verifies
+   their attestations:
    ```bash
    gh release download v<version> -R fly-lang/fly -p 'install.*' -D static --clobber
    gh attestation verify static/install.sh -R fly-lang/fly
    gh attestation verify static/install.ps1 -R fly-lang/fly
    ```
+7. builds the site and checks that it has the pages of the release.
+
+It publishes only a release newer than every snapshot in `content/docs/`. A release of an
+older line (say 0.24.1 after 0.25.0) stops the job: the drafts describe a later version.
+Publish it by hand with the steps above: freeze the docs as they were at its release
+(`scripts/snapshot-docs.sh 0.24.1 <commit of this repo>`), and leave out `--latest`, its
+installer in `static/` and `extra.docs.latest`, which stay on the newest release.
 
 ## Deployment
 

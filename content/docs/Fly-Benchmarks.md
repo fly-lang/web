@@ -34,8 +34,10 @@ download, are its [releases](https://github.com/fly-lang/benchmarks/releases).
 - **Time, memory, size.** The time of the whole process (start of the JVM or of the interpreter included) and
   how many times the C++ time it is; the median peak memory; the size of the executable for Fly and C++.
 
-The release workflow of Fly starts the measure of each version it publishes; its table replaces the one
-below.
+The release workflow of Fly starts the measure of each version it publishes, and then publishes the docs of
+the release on this site with its tables in place of the ones below.
+
+<!-- The tables of the release: scripts/publish-release.sh replaces everything below this line. -->
 
 ## Fly 0.23.0 on Linux
 

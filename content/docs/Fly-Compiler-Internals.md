@@ -2154,3 +2154,63 @@ prefix (`import fly.runtime`, then `runtime.mem_alloc(...)`); the full name
 the compiler and the driver (whose build has `namespace llvm.api`, which would
 make the prefix `llvm` ambiguous) and for `fly.runtime`'s own primitives inside
 `fly.runtime` (fly-lang/fly#355).
+
+## 20. Speed with the checks on (from 0.24.0)
+
+Every run-time check stays in the generated code: an index out of range, a null
+receiver, an object used after its `delete`, a second `delete`, a failure nobody
+handled. What 0.24.0 changes is what the checks cost when they pass
+(fly-lang/fly#534, fly-lang/fly#535, fly-lang/fly#536). All of it applies to an
+optimized build; a build without optimizations is generated as before.
+
+**The failing side is cold.** A call that only runs when a check fails
+(`__fly_trap_at`, the null trap, the out-of-memory stop, the calls that attach a
+message or a trace to a failure) carries the attribute `cold` and an inline cost
+of zero. The inliner then measures a function by the code that runs when nothing
+fails, so a small function with three checks is merged into its caller as the same
+function without checks would be, and the block layout keeps the failing blocks
+out of the loop. The message of a `fail "text"` is copied by one runtime call
+instead of an allocation and a copy written at each `fail`.
+
+**Slots that do not overlap.** The error slot a function receives, the slots of
+its return values and its `const` parameters passed by address are declared
+`noalias`; the ones the function cannot keep are `captures(none)`. A loop that
+reads an array and writes a result no longer reloads the array after every store.
+
+**A method nobody overrides is called directly.** For `p.area()` the generated
+code loads the address from the object's table, as before, and compares it with
+the method, when no class of the compilation puts another one in that slot:
+
+```
+  %fn = load ptr, ptr %slot
+  %same = icmp eq ptr %fn, @Shape.area
+  br i1 %same, label %direct, label %table
+direct:
+  call @Shape.area(...)        ; may be inlined
+table:
+  call %fn(...)                ; cold
+```
+
+The load is still there, so an object that was deleted, whose table is the dead
+table, still stops the program at its call. The direct call is what the inliner
+can merge; it is also what makes an optimized executable larger (about a quarter
+for the compiler itself, less for a program with few classes). A class another
+compilation derives may put its own method in the slot: its objects take the
+table side.
+
+**`for … in`** looks the iterator's `hasNext` and `next` up once, before the
+loop, and calls them directly when the class `iterator()` returns is known.
+
+**`new` and `delete`.** The object heap answers a `new` from a per-class list of
+free slots without a search, finds the slot of an address without a division,
+and keeps sixteen empty spans ready instead of returning them. A `delete` checks
+that the object is live and marks it as dying in one visit of the heap instead of
+two. An array buffer of up to 2048 bytes comes from spans of the same heap, by
+size; a larger one, and any buffer made by a second thread or while a `wipe`
+call runs, comes from the system allocator.
+
+**`fly.regex`.** A search first runs the expression as a table of states built
+while it reads: one lookup per character. The table holds at most 1 MB; past
+that, and for an expression with `^`, `$`, `\b` or `\B`, the search uses the
+step-by-step engine of 0.22.0. Both take time that grows with the text, and both
+give the same matches.

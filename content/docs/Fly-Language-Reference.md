@@ -2117,6 +2117,8 @@ An array is a **fat pointer**, `{data, size}`, held in the variable's own storag
       └─────────────────────────── points HERE
 ```
 
+**Where the buffer comes from.** From 0.24.0 a buffer of up to 2048 bytes comes from the runtime's own heap, next to the object heap, and a larger one from the system allocator; up to 0.23.0 every buffer came from the system allocator. A program cannot tell the two apart: the count, the checks on an index and the moment the buffer is freed are the same.
+
 Arrays therefore have **reference semantics**, and this is the one place where Fly deliberately diverges from the rest of the language — structs and strings copy, arrays do not:
 
 ```fly
@@ -2306,7 +2308,7 @@ void serve(Request r) wipe {
 | `return new Node()` from a `wipe` function | `… is returned by 'build', which frees it` |
 | a struct holding such an object copied into a field | the same as the field |
 
-An array is a buffer of its own that variables share, outside the object heap: an array that can hold objects (of a class, of structs holding objects, of such arrays), made while a `wipe` call runs, is recorded as the call's (fly-lang/fly#437). It may then hold the call's objects and may not outlive the call; any other array lives as long as anyone holds it, and no object of a `wipe` call may go into it. The elements of an array literal and the default elements of `T[N]` are not checked: the array is made right there. A store is checked only in a program that has a `wipe` function, and always in the non-generic code of a library (`--lib`, `--lib-dyn`), which is compiled before it knows its program; generic code (`List`, `Map`…) is compiled in the program. With no `wipe` call running, a check is a load and a compare. **`--no-wipe-check`** turns the check off, for a program or a library.
+An array is a buffer of its own that variables share, not an object of the object heap: an array that can hold objects (of a class, of structs holding objects, of such arrays), made while a `wipe` call runs, is recorded as the call's (fly-lang/fly#437). It may then hold the call's objects and may not outlive the call; any other array lives as long as anyone holds it, and no object of a `wipe` call may go into it. The elements of an array literal and the default elements of `T[N]` are not checked: the array is made right there. A store is checked only in a program that has a `wipe` function, and always in the non-generic code of a library (`--lib`, `--lib-dyn`), which is compiled before it knows its program; generic code (`List`, `Map`…) is compiled in the program. With no `wipe` call running, a check is a load and a compare. **`--no-wipe-check`** turns the check off, for a program or a library.
 
 Measured (2 million requests of 20 objects linked by a field, `-O2`): every object deleted by hand 3.42 s; a `wipe` function 1.29 s; the same with `--no-wipe-check` 1.09 s. With an array of 10 objects made in each of 1 million calls: 0.48 s, 0.41 s with `--no-wipe-check` (the record of the array). A program with no `wipe` function pays nothing.
 

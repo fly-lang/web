@@ -1149,31 +1149,54 @@ for.
 ### Building for another platform (0.24.0)
 
 `fly build --platform <platform>` builds the project for another machine, named
-like the release archives: `linux-x86_64` or `linux-aarch64`. For now it runs on
-Linux and builds for Linux; the platform of the machine itself is a plain build.
+like the release archives: `linux-x86_64`, `linux-aarch64` or `win-x64` from any
+machine Fly runs on, and `macos-arm64` from a Mac. The platform of the machine
+itself is a plain build. Nothing has to be installed beyond Fly:
 
 ```text
-$ sudo apt install libc6-dev-arm64-cross       # the C library of aarch64, once
-$ fly build --platform linux-aarch64
+> fly build --platform linux-aarch64
 Downloading Fly 0.24.0 for linux-aarch64 ...
+Checked the SHA-256 and the attestation.
+Fly 0.24.0 for linux-aarch64 is in C:\Users\me\.flylang\platforms\0.24.0\linux-aarch64.
   fly hello
-$ file .fly/linux-aarch64/debug/hello
-.fly/linux-aarch64/debug/hello: ELF 64-bit LSB pie executable, ARM aarch64, …
+> dir .fly\linux-aarch64\debug
+hello
 ```
 
-What the link needs from the other platform:
+What the link needs from the other platform comes from its release, downloaded
+the first time and checked against the release's `SHA256SUMS` (and its
+attestation, with a signed-in `gh`) like an install, into
+`~/.flylang/platforms/<version>/<platform>/` (`FLYLANG_HOME` names another
+directory):
 
-- **Fly's runtime and standard library** for that processor, with its compiler-rt
+- **Fly's runtime and standard library** for that platform, with its compiler-rt
   builtins: the `lib/` of the release archive of the same version for that
-  platform. `fly build` downloads it the first time, checked against the release's
-  `SHA256SUMS` (and its attestation, with a signed-in `gh`) like an install, into
-  `~/.flylang/platforms/<version>/<platform>/` (`FLYLANG_HOME` names another
-  directory). `--platform-dir <dir>` names a release directory instead: for a
-  machine without network, or a version of Fly that was never released.
-- **The C library** of the target system: the cross package of the distribution
-  (`libc6-dev-arm64-cross` for aarch64, `libc6-dev-amd64-cross` for x86_64 on
-  Debian and Ubuntu), found by itself, or a copied root named with
-  `--sysroot <dir>`.
+  platform.
+- **The system files of the link.** For Windows, the mingw/UCRT files the
+  Windows release carries in its `mingw/`. For Linux, the files of the C library
+  (glibc: start files, `libc`, `libm`, the loader) and OpenSSL's `libssl` and
+  `libcrypto` for `--tls`, without headers: a separate download of a few MB,
+  `fly-<version>-sysroot-<platform>.tar.gz`, unpacked into the platform's
+  `sysroot/`. They come from the Ubuntu the release is built on, so a program
+  needs that glibc or a later one, as a program built there; their licenses and
+  the address of their sources are in `sysroot/licenses/`.
+
+`--platform-dir <dir>` names a release directory instead: for a machine without
+network, or a version of Fly that was never released; a Linux platform's C
+library is then its `sysroot/`, or on Linux the system's cross package
+(`libc6-dev-arm64-cross`, `libc6-dev-amd64-cross` on Debian and Ubuntu).
+`--sysroot <dir>` names another root for the C library of a Linux platform, such
+as a copy of the target machine's own disk.
+
+The linker is Fly's own: the release of macOS, which ships it as `ld64.lld`, runs
+the same program for an ELF or a Windows link.
+
+A program for macOS is built on a Mac only: the SDK of macOS, whose files the
+link reads, may be used on a Mac only, so Fly neither ships it nor reads one on
+another system.
+
+A program for another platform is built, never run: `fly run` and `fly test`
+refuse `--platform`. Copy the program to its platform to run it.
 
 The output goes to `.fly/<platform>/<profile>` (or `--out-dir`), the
 dependencies included, so it never mixes with the build for the machine itself.
@@ -1185,7 +1208,7 @@ Run from the directory holding the manifest.
 | Command | Meaning |
 |---|---|
 | `fly init [--name N] [--version V]` | scaffold `Manifest.fly` + `src/main.fly` |
-| `fly build [--target N] [--out-dir D] [--keep-objects] [--coverage] [-j N] [--platform P [--platform-dir R] [--sysroot S]]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, from 0.17.0, of each dynamic library next to it. From 0.19.0 `-j N` (or `--jobs N`) is how many compiler runs go at once, by default one per processor, at most 64 ([Parallel builds](#parallel-builds)). From 0.24.0 `--coverage` builds programs that mark what they run, into `.fly/coverage/<profile>` ([Testing](@/docs/Fly-Testing.md#coverage-coverage)). From 0.24.0 `--platform P` builds for another platform, `linux-x86_64` or `linux-aarch64`, into `.fly/<P>/<profile>` ([Building for another platform](#building-for-another-platform-0-24-0)) |
+| `fly build [--target N] [--out-dir D] [--keep-objects] [--coverage] [-j N] [--platform P [--platform-dir R] [--sysroot S]]` | build every target, or one (a name no target has is an error); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, from 0.17.0, of each dynamic library next to it. From 0.19.0 `-j N` (or `--jobs N`) is how many compiler runs go at once, by default one per processor, at most 64 ([Parallel builds](#parallel-builds)). From 0.24.0 `--coverage` builds programs that mark what they run, into `.fly/coverage/<profile>` ([Testing](@/docs/Fly-Testing.md#coverage-coverage)). From 0.24.0 `--platform P` builds for another platform, `linux-x86_64`, `linux-aarch64`, `win-x64` or (on a Mac) `macos-arm64`, into `.fly/<P>/<profile>` ([Building for another platform](#building-for-another-platform-0-24-0)) |
 | `fly run [--bin N]` | build, then run the (named) executable target. It takes no other argument: `fly run a b` is an error (up to 0.15.x `a` and `b` were dropped) |
 | `fly test [--target N] [--out-dir D] [--coverage] [--fuzz [--fuzz-time S]]` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line. A case with an `expect` runs in a process of its own ([Testing](@/docs/Fly-Testing.md)). A suite is compiled like the package's program: with the `linkLibs`, `libDirs`, `flags` and `rpaths` of its first executable target built on this system, or of target `N`, `@out` being the output of the package's builds - `D` when given, the suites then going to `D/test/<package name>` (since 0.17.0, fly-lang/fly#297; before, a suite got no setting of a target). From 0.24.0 `--coverage` reports the lines and the functions of the project the suites run, and writes `.fly/coverage/lcov.info` (with `--out-dir D`, `D/test/<package name>/lcov.info`); in a workspace, one report for each package ([Testing](@/docs/Fly-Testing.md#coverage-coverage)). From 0.24.0 `--fuzz` fuzzes the fuzz methods of the suites (a method `…Fuzz(const string data)`), `S` seconds each (60 by default), builds them into `.fly/fuzz-build/test`, keeps its inputs in `.fly/fuzz` and saves the input of a finding next to the suite, in `fuzz/<suite>/<method>/`, which a plain `fly test` runs again ([Testing](@/docs/Fly-Testing.md#fuzzing-fuzz)) |
 | `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays. In a workspace, each package's too |

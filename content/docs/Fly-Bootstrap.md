@@ -446,8 +446,18 @@ line, whose seed is 0.24.0, Linux aarch64 starts from the seed like the others.
 
 ## Releases
 
-`release.yml` runs on a push to `main`. It calls the Linux and Windows build
-workflows without debug symbols, takes the version from the root
+Every push to a `release/*` branch runs one workflow, `build.yml`, where each
+platform is a switch (from 0.24.0). A push builds Linux x86_64 and Windows x64;
+"Run workflow" can turn on macOS arm64, Linux aarch64 and the cross builds between
+the platforms it builds (`cross.yml`, which tries only those pairs). The version
+commit of a release — the push whose `Manifest.fly` version has no tag yet — builds
+the four platforms without debug symbols and runs the cross builds, whatever the
+switches.
+
+`release.yml` runs on a push to `main`. It publishes the files that version commit
+built and tested, when the merge changed nothing; otherwise it calls the four build
+workflows without debug symbols and then the cross builds, which must pass before
+anything is published. It takes the version from the root
 `Manifest.fly` — the single source of truth since 0.15.2 (before, it was
 `compiler/lib/basic/Version.fly`; the compiler now reads it through the
 generated `fly.meta.package` module) — and publishes
@@ -463,7 +473,8 @@ These are properties of the bootstrap today, tracked in the
 [roadmap](@/docs/Fly-Roadmap.md):
 
 - **Platforms.** CI builds Linux x86_64, Windows x64, macOS arm64 (Apple
-  Silicon, from 0.14.9) and Linux aarch64 (from 0.24.0), each through stage 3.
+  Silicon, from 0.14.9) and Linux aarch64 (from 0.24.0), each through stage 3:
+  the first two on every push, all four for a release (see Releases).
   Linux aarch64 starts from a bridge on the 0.24 line (below).
 - **Debug information without class fields.** From 0.14.8 the self-host emits
   DWARF with `--debug-symbols`: functions, files, source lines, parameters and

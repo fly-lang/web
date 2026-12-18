@@ -2209,6 +2209,28 @@ two. An array buffer of up to 2048 bytes comes from spans of the same heap, by
 size; a larger one, and any buffer made by a second thread or while a `wipe`
 call runs, comes from the system allocator.
 
+**The usual `new`, `delete` and small array are code of the module**
+(fly-lang/fly#539). Each of them was a call into the runtime. An optimized
+module has five internal functions that do the usual case themselves and call
+the runtime for every other one:
+
+| Function | Does | Calls for the rest |
+|---|---|---|
+| `__fly_heap_new(size, state)` | takes the first free slot of the class's current span | `obj_alloc_in` |
+| `__fly_heap_begin(object)` | checks that the object is the heap's, is the start of a slot, is live and is not being deleted, and marks it | `obj_begin` |
+| `__fly_heap_free(object)` | clears the slot's bits and the span's count | `obj_free` |
+| `__fly_heap_array(size)` | takes a slot of the size's class and clears it | `arr_alloc` |
+| `__fly_heap_array_free(buffer)` | clears the slot's bits and the span's count | `arr_free` |
+
+The usual case is one thread, no `wipe` call running and `main` not over: the
+runtime keeps that in a word the module reads first (`obj_heap_gate`, asked
+once). A second `delete` of an object and a `delete` from the object's own
+destructor are found by the same bits as before and stop the program with the
+same message. The optimizer merges these functions where it pays and keeps one
+copy elsewhere; a build without optimizations calls the runtime each time. The
+functions read the layout of a span directly, so that layout is part of what a
+compiler and its runtime share.
+
 **`fly.regex`.** A search first runs the expression as a table of states built
 while it reads: one lookup per character. The table holds at most 1 MB; past
 that, and for an expression with `^`, `$`, `\b` or `\B`, the search uses the

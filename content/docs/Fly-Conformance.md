@@ -700,7 +700,7 @@ build when one is missing.
 
 | Protection | Windows | Linux | macOS |
 |---|---|---|---|
-| Address randomization (ASLR) of the program itself | on, 64-bit range (high entropy) | **on from 0.16.0**: the program is position independent (PIE); `-static` links it at a fixed address. Up to 0.15.x it was always at a fixed address | on (PIE) |
+| Address randomization (ASLR) of the program itself | on, 64-bit range (high entropy) | **on from 0.16.0**: the program is position independent (PIE); up to 0.23.0 `-static` linked it at a fixed address. Up to 0.15.x it was always at a fixed address | on (PIE) |
 | Data and stack never executable (NX) | on | on | on |
 | Relocated data read-only after start-up (full RELRO) | — | **on from 0.16.0** (up to 0.15.x partial) | — |
 | Hardware shadow stack (CET) | **compatible from 0.16.0**: the CPU checks every return, where it can | **on since 0.17.0** (fly-lang/fly#358), x86-64: every program and the shipped tools carry the `IBT, SHSTK` property, so where the CPU, kernel and glibc support it the CPU checks every return against its shadow stack. No measurable cost at run time, +1.5–3% of code. The program keeps the property only when every object linked in has it: a C archive built without `-fcf-protection` drops it, silently, as with gcc and clang. `--no-cet` builds without it | — |

@@ -22,6 +22,7 @@ Each module has a page with everything it declares `public`. The pages are gener
 | [`fly.os.io`](@/docs/Fly-API-os-io.md) | the console, buffered reading and writing |
 | [`fly.os.path`](@/docs/Fly-API-os-path.md) | the text of paths |
 | [`fly.os.proc`](@/docs/Fly-API-os-proc.md) | other programs |
+| [`fly.os.signal`](@/docs/Fly-API-os-signal.md) | stop cleanly on Ctrl+C, `kill`, `docker stop` (from 0.24.0) |
 | [`fly.os.time`](@/docs/Fly-API-os-time.md) | dates, durations, time zones |
 | [`fly.sync`](@/docs/Fly-API-sync.md) | threads, locks, channels, atomic numbers |
 | [`fly.data`](@/docs/Fly-API-data.md) | containers: lists, maps, sets, queues, trees |

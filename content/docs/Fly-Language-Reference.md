@@ -1659,6 +1659,27 @@ public class Tree {
 
 **`this`** is available inside any instance method and refers to the current object. Use `this.field` to access members.
 
+**A method of the object called without `this.`** (from 0.24.0, fly-lang/fly#541) is called on `this`: inside an instance method, a constructor or a suite, `name()` is `this.name()`, dispatched the same way (a subclass that overrides `name` runs its own). The methods of the base classes are found too, before a function of the same name from outside the class, which is then called with its namespace (`app.name()`). Where there is no object (a `static` method, the initializer of a `static` field) the call is an error, `'name' is a method of the object: here there is no 'this' to call it on`. Inside a lambda `this.` is still written (see [Lambdas](#3-6-lambdas)). Up to 0.23.0 such a call compiled and ran with a null `this`: it crashed as soon as the method used it.
+
+```fly
+class Box {
+
+    string tag = "box"
+
+    string name() {
+        return this.tag
+    }
+
+    string outer() {
+        return name()       // this.name()
+    }
+
+    static string label() {
+        return name()       // error: no `this` in a static method
+    }
+}
+```
+
 **In a constructor `this` is only a receiver** (from 0.16.0). In a constructor, and in an instance field initializer, `this` may be used to read or set a field and to call a method — `this.x`, `this.x = v`, `this.m()` — and nothing else. The object is not complete yet, and a constructor that fails releases it (see [A `new` that fails](#class-heap-allocated-released-with-delete)), so a copy of `this` kept elsewhere would point at released memory. Any other use is a compile error, `'this' can only be a receiver (this.x, this.m()) in a constructor or a field initializer`: assigned (`Reg.last = this`, `Node self = this`), passed as an argument (`list.add(this)`, `f(this)`), placed in an array value (`{this}`), compared. In every other method `this` is an ordinary value. A program that registers a new object does it after the `new`, where the object is complete:
 
 ```fly

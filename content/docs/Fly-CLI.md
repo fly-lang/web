@@ -360,7 +360,7 @@ green result for suites that never ran).
 |---|---|
 | `-O<n>`, `-O <n>` | optimisation level 0–3; any other value is an error (from 0.16.0; up to 0.15.x `-O4` was `-O3`, `-Ox` was `-O0` and a huge number stopped the driver). At 1–3, LLVM's optimization pipeline (`default<O1>` to `default<O3>`) runs before the module is written, whatever the output: object, assembly, `--emit-ll` or `--emit-bc`. At 0 none runs. From 0.16.0; up to 0.15.x every level wrote the code of `-O0`. |
 | `--target <triple>` | target triple (default: the host; on Windows `x86_64-w64-windows-gnu` — Fly links UCRT-only through its bundled toolchain, no MSVC) |
-| `--target-cpu <cpu>` | the CPU LLVM generates code for, e.g. `x86-64-v3` (default: generic). A name LLVM does not know is reported by LLVM (`'…' is not a recognized processor for this target`) and the code is built for a generic CPU. From 0.16.0; up to 0.15.x the option was read and not used |
+| `--target-cpu <cpu>` | the CPU LLVM generates code for, e.g. `x86-64-v3` (default: generic); `native` is the processor of the machine that builds, see [below](#the-processor-a-program-is-built-for). A name LLVM does not know is reported by LLVM (`'…' is not a recognized processor for this target`) and the code is built for a generic CPU. From 0.16.0; up to 0.15.x the option was read and not used |
 | `-j`, `--jobs <n>` | LLVM parallelism (0 = auto); anything but a number is an error (from 0.16.0) |
 | `--mcmodel <m>` | the code model: `tiny`, `small`, `kernel`, `medium`, `large` or `default` (the target's). x86 builds `small`, `kernel`, `medium` and `large`; AArch64 `small` and `large`, and `tiny` on ELF; other targets `small`. Another name, or a model the target does not build, is an error. From 0.16.0; up to 0.15.x any value was taken and not used |
 | `--mthread-model <m>` | `posix` (default) or `single` — validated, not yet applied by the backend (a warning says so; silent in 0.14.6) |
@@ -376,6 +376,31 @@ green result for suites that never ran).
 | `--no-gc-sections` | keep the functions and the data nothing in the program reaches. They are left out by default since 0.22.0 (see [Only what the program reaches](#only-what-the-program-reaches)) |
 | `--no-error-trace` | build without the trace of failures (from 0.20.0). A program is built with it by default: an unhandled failure prints where it was raised and the calls it went through, and `error.trace` gives the same text (see [Where a failure comes from](@/docs/Fly-Language-Reference.md#error-trace)). Without it the program holds no origin, no call positions and none of the names of files and functions the trace needs; `error.trace` is `""`, and from 0.21.0 the lines of [`fly.log`](@/docs/Fly-API-log.md) name no file and line. It costs size only (about +6% on the compiler library), nothing at run time while nothing fails |
 | `--no-wipe-check` | build without the check that no object outlives the `wipe` call that created it. It is on by default since 0.19.0 in a program that has a `wipe` function and in every library: a store of an object reference that would outlive its call stops the program with `error 134` (fly-lang/fly#431) |
+
+### The processor a program is built for
+
+A program is built for a generic processor of its architecture, optimized or not: on x86-64 it runs on
+every 64-bit PC, on AArch64 on every ARMv8 machine. `--target-cpu` asks for more, and a program built
+for a newer processor stops with an illegal instruction on an older one:
+
+| `--target-cpu` | Runs on |
+|---|---|
+| none, or `generic` | every processor of the architecture |
+| `x86-64-v2` | x86-64 with SSE4.2 and POPCNT (Intel from 2008, AMD from 2011) |
+| `x86-64-v3` | x86-64 with AVX2, FMA and BMI2 (Intel Haswell from 2013, AMD Excavator from 2015) |
+| `native` | the processor of the machine that builds, and those with the same features (from 0.24.0) |
+
+`native` takes the name and the features LLVM reads from the machine that runs `fly`, as clang's
+`-march=native` does. It means nothing for code built for another machine: with a `--target` that is not
+the machine's own it is an error. Up to 0.23.0 `native` was
+not recognized and stopped the compiler. `fly build` takes the option from a target's `flags`, e.g.
+`flags = { "--target-cpu", "x86-64-v3" }`.
+
+The default stays generic (fly-lang/fly#548), because the gain does not pay for programs that no longer
+start. Measured in 0.24.0 on an Intel i7-8750H, `-O2`, Benchmarks Game programs, time with
+`x86-64-v3` against generic: spectral-norm −8%, n-body −2% to −5%, mandelbrot unchanged, fannkuch-redux
++10% (slower). The run-time checks keep most loops from using the wider instructions; the release
+of Fly itself is built for a generic processor.
 
 ### Only what the program reaches
 

@@ -16,8 +16,9 @@
 #   1. the pages of the standard library, with scripts/api-pages.sh;
 #   2. the tables of the release v<version> of fly-lang/benchmarks, in place of the ones
 #      at the end of content/docs/Fly-Benchmarks.md;
-#   3. the docs frozen in content/docs/<version>/ and /docs/fly-*/ moved onto them,
-#      with scripts/snapshot-docs.sh;
+#   3. the specification (spec/Fly-Language-Reference.md of the release) and the Conformance
+#      page (scripts/conformance-page.sh) written into content/docs/, then the docs frozen in
+#      content/docs/<version>/ and /docs/fly-*/ moved onto them, with scripts/snapshot-docs.sh;
 #   4. config.toml: <version> in extra.docs.versions and in extra.docs.latest;
 #   5. content/install/<version>.md, made from the page of the release before when it
 #      was not written by hand (its text is to be read again);
@@ -135,7 +136,12 @@ if [ "$fresh" = 1 ]; then
     } > "$page.new"
     mv "$page.new" "$page"
 
-    # 3. The docs of the release.
+    # 3. The docs of the release: the specification and the conformance page come from the
+    # release's own tree (fly-lang/fly#225), the other pages are the drafts.
+    if [ -f "$checkout/spec/Fly-Language-Reference.md" ]; then
+        cp "$checkout/spec/Fly-Language-Reference.md" content/docs/Fly-Language-Reference.md
+        bash scripts/conformance-page.sh "$checkout"
+    fi
     bash scripts/snapshot-docs.sh "$version"
 fi
 bash scripts/snapshot-docs.sh --latest "$version"

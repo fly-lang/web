@@ -21,8 +21,8 @@ Four principles decide every item below and settle conflicts in this order:
 3. **Security** — unsafe operations are visible, bounded and opt-in.
 4. **Power** — added only once the first three hold.
 
-The current status of every rule mentioned here is recorded in
-[Conformance](@/docs/Fly-Conformance.md).
+The [Language Reference](@/docs/Fly-Language-Reference.md) is the specification; the divergences
+still open between it and the compiler are listed in [Conformance](@/docs/Fly-Conformance.md).
 
 ## Where to follow it
 

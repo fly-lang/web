@@ -76,26 +76,17 @@ test {
 A value a function is about to return is reachable the same way: keep it in a local, assert
 on that local, and `return` it — a test block cannot see the value of a `return` itself.
 
-> ⚠️ Read-only enforcement is **not yet active** in the current compiler. The resolver tracks
-> that it is inside a test block (an `InTestBlock` flag) but does not yet reject writes, so
-> the example above currently compiles. Follow the convention until the check is wired up.
+> The compiler does not reject a write: the example above compiles, and the block changes the
+> local. Follow the convention.
 
 ### Release vs test builds
 
 In a release build (any compile without `--test`/`--suite`), the compiler
 strips every `test {}` block at the Sema stage — no IR is emitted, no binary size increase.
 
-In test mode (`fly --test`, implied by `fly --suite`), each block is wrapped
-in a TLS-guarded branch:
-
-```
-load @__fly_test_ctx_ptr
-if null → skip (production call path, no suite active)
-if non-null → execute the test block
-```
-
-This means production calls to the same function — made from non-suite code even during a
-test run — skip the blocks silently.
+In test mode (`fly --test`, implied by `fly --suite`), a block runs each time it is reached on
+the thread that runs `main` or the suite; reached in a thread the program started, it is skipped
+(see the [Language Reference](@/docs/Fly-Language-Reference.md#test-block)).
 
 ---
 
@@ -169,7 +160,7 @@ The rule is about code compiled from source with the suite; a library linked fro
 directory shows only what its header declares (of a `public` class: every field, and
 the methods that are not `private`). The full rules of `private`, `protected`
 and the missing modifier are in the
-[Language Reference](@/docs/Fly-Language-Reference.md#11-1-visibility-modifiers).
+[Language Reference](@/docs/Fly-Language-Reference.md#modifiers-visibility).
 
 ### Method roles
 

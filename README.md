@@ -181,7 +181,11 @@ writes nothing when a piece is missing; "Re-run failed jobs" once the piece is t
 again on the same release, it pushes nothing. It needs the secret `SITE_TOKEN` of
 fly-lang/fly: a fine-grained token with Contents: read and write on fly-lang/web only.
 
-What the drafts need before the release, by hand: `content/docs/Fly-*.md` describe it;
+What the drafts need before the release, by hand: `content/docs/Fly-*.md` describe it, except
+`Fly-Language-Reference.md`, the specification, which lives in fly-lang/fly as
+`spec/Fly-Language-Reference.md` and is copied from the release's tree, and `Fly-Conformance.md`,
+which `scripts/conformance-page.sh` writes from the release's `conformance/` (edit
+`scripts/conformance-static.md` for its platforms and protections);
 `content/install/<version>.md` when its build changed (otherwise the script makes it from
 the page of the release before, replacing the versions, the seed, the branch, the date and
 LLVM); `content/install/_index.md` when installing changed.

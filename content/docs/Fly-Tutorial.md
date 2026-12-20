@@ -498,5 +498,5 @@ See [Testing](@/docs/Fly-Testing.md) for the full model.
 
 - [Language Reference](@/docs/Fly-Language-Reference.md) — the complete syntax and semantics.
 - [Fly API](@/docs/Fly-API.md) — the standard library.
-- [Conformance](@/docs/Fly-Conformance.md) — exactly what the compiler checks today, and what it does not yet.
+- [Conformance](@/docs/Fly-Conformance.md) — the conformance suite, and the divergences still open between the specification and the compiler.
 - [Command Line](@/docs/Fly-CLI.md) — builds, libraries, projects and tools.

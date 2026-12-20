@@ -57,7 +57,7 @@ Each module has a page with everything it declares `public`. The pages are gener
 - The end of the data is not a failure. A read returns `0` bytes or `""` at the end; a line read returns `bool, string`, and the `bool` is `false` at the end.
 - `print*` and `fly.log` never fail.
 
-Each module has one error enum, with written numbers, listed on its page (see [Error codes](#error-codes)). An index out of range, in a string or a container, is `RuntimeError.INDEX`, as in an array. After a `handle`, `error.code` compared with a constant tells which failure it was. The comparison matches the enum and the number, so the `1` of one module is never taken for the `1` of another (see [Handle Statement](@/docs/Fly-Language-Reference.md#9-7-4-handle-statement)):
+Each module has one error enum, with written numbers, listed on its page (see [Error codes](#error-codes)). An index out of range, in a string or a container, is `RuntimeError.INDEX`, as in an array. After a `handle`, `error.code` compared with a constant tells which failure it was. The comparison matches the enum and the number, so the `1` of one module is never taken for the `1` of another (see [Handle Statement](@/docs/Fly-Language-Reference.md#handle-statement)):
 
 ```fly
 handle {
@@ -86,7 +86,37 @@ Code written for 0.20.0 is brought over with the table in [From 0.20 to 0.21](#f
 
 **Thread safety.** Unless a page says otherwise, nothing in the library is safe to share between threads without a `fly.sync` lock.
 
-See [Conformance](@/docs/Fly-Conformance.md) for the security-relevant limits of individual modules.
+### Limits of the modules {#limits-of-the-modules}
+
+- A failure nobody handles ends the program with its code, its enum constant, its message and its
+  trace: a missing file, a refused connection or a text that is not a number never goes on as `""`,
+  `-1` or `0`. `fs.read`, `fs.readStr` and `fs.readBytes` fail with `FsError.NOT_FOUND` for a missing
+  file; an empty result means an empty file.
+- An index out of range in a string or a container fails with `RuntimeError.INDEX` (2989), as in an
+  array; `Map.get` and `Tree.get` of a missing key fail with `DataError.NO_KEY`, `pop`/`peek`/`dequeue`
+  on an empty container with `DataError.EMPTY`. Use `size()`, `isEmpty()`, `has()` or `find()` when
+  the element may be missing. The end of the data is not a failure: a read returns `0` bytes or `""`,
+  a line read returns `bool, string`. `print*` and `fly.log` never fail.
+- `fly.data.Tree` is an AVL tree: O(log n) whatever order the keys arrive in. `Map` and `Set` hash
+  with a key drawn at random once per process, so their key order is unspecified and changes between
+  runs.
+- `json.parse` accepts 512 levels of nested arrays and objects; deeper fails with
+  `JsonError.TOO_DEEP` (`json.parseDepth` takes another limit).
+- `fly.math` random functions are a fast statistical generator (xoshiro256\*\*), **not** a
+  cryptographic one. For secrets use `fly.crypto`: `randomBytes` and `randomLong` draw from the
+  system's generator, and a system that gives none stops the program instead of falling back to
+  weaker bytes; `equalsConstantTime` compares secrets in a time that does not depend on their content.
+- `fly.net` takes IPv6 and IPv4, and tries the addresses of a name in turn. `fly.net.http` bounds what
+  a peer can do: a client waits 30 s and keeps at most 64 MiB of a body, a server 30 s, 64 KB of
+  headers and 10 MiB of a body (the limits are fields); neither sends a header with a line break in
+  it, and a client sends `Authorization` and `Cookie` to no other server than the one asked.
+- `fly.net.tls` verifies certificates and host names by default; only a `TlsConnection` made with
+  `verify = false` turns that off.
+- `fly.targz` rejects absolute paths and `..` components when extracting, and stops at 256 MiB of
+  decompressed output with `TarGzError.TOO_LARGE` (`inflateMax`, `gunzipMax`, `extractTarGzMax` take
+  another limit).
+- Containers are not thread-safe, and the language does not check it: two threads share one under a
+  `Mutex` or an `RWMutex`.
 
 ---
 
@@ -130,7 +160,7 @@ What to change in a project written for 0.23.0. The calls of the library keep th
 - **`env.all` and `env.allCount` count the last variable on Windows**; it was left out (fly-lang/fly#525).
 - **On Linux a program sees all its arguments**, past 64 KiB too (fly-lang/fly#523).
 - **On Windows `fs.stat` of a link gives the time of the file it leads to**, as on Linux and macOS (fly-lang/fly#525).
-- **Static fields get their values before `main`.** An initializer that is not a constant, such as `static List<string> names = load()`, ran on the first use of its class; now it runs before `main`, whether the program uses the class or not, and reading the field runs no code. What `load()` prints comes before the output of `main`. A failing initializer ends the program with its code: to handle the failure, put the `handle` inside the function it calls. A field read before its initializer ran is at zero, where it was the error `static initialization cycle`. See [the rules for the order](@/docs/Fly-Language-Reference.md#6-4-class-members) (fly-lang/fly#529).
+- **Static fields get their values before `main`.** An initializer that is not a constant, such as `static List<string> names = load()`, ran on the first use of its class; now it runs before `main`, whether the program uses the class or not, and reading the field runs no code. What `load()` prints comes before the output of `main`. A failing initializer ends the program with its code: to handle the failure, put the `handle` inside the function it calls. A field read before its initializer ran is at zero, where it was the error `static initialization cycle`. See [the rules for the order](@/docs/Fly-Language-Reference.md#class-members) (fly-lang/fly#529).
 - **Build your libraries again**: a header written by 0.23.0 is refused, because the library would wait for a first use that no longer exists (fly-lang/fly#529), and would look for the methods of a generic interface under another number (fly-lang/fly#527).
 - **New: `fly test --coverage`** says which lines and functions of the project the suites run. Nothing to change, and a build without it is the same as before. See [Testing](@/docs/Fly-Testing.md#coverage-coverage) (fly-lang/fly#223).
 

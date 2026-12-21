@@ -16,8 +16,9 @@
 #   1. the pages of the standard library, with scripts/api-pages.sh;
 #   2. the tables of the release v<version> of fly-lang/benchmarks, in place of the ones
 #      at the end of content/docs/Fly-Benchmarks.md;
-#   3. the specification (spec/Fly-Language-Reference.md of the release) and the Conformance
-#      page (scripts/conformance-page.sh) written into content/docs/, then the docs frozen in
+#   3. the specification (spec/Fly-Language-Reference.md of the release), the list of the
+#      diagnostics (spec/Fly-Diagnostics.md, from 0.24.0) and the Conformance page
+#      (scripts/conformance-page.sh) written into content/docs/, then the docs frozen in
 #      content/docs/<version>/ and /docs/fly-*/ moved onto them, with scripts/snapshot-docs.sh;
 #   4. config.toml: <version> in extra.docs.versions and in extra.docs.latest;
 #   5. content/install/<version>.md, made from the page of the release before when it
@@ -136,10 +137,17 @@ if [ "$fresh" = 1 ]; then
     } > "$page.new"
     mv "$page.new" "$page"
 
-    # 3. The docs of the release: the specification and the conformance page come from the
-    # release's own tree (fly-lang/fly#225), the other pages are the drafts.
+    # 3. The docs of the release: the specification, the list of the diagnostics and the
+    # conformance page come from the release's own tree (fly-lang/fly#225, fly-lang/fly#563),
+    # the other pages are the drafts. The list exists from 0.24.0, and the specification of a
+    # release that has it links to it.
     if [ -f "$checkout/spec/Fly-Language-Reference.md" ]; then
         cp "$checkout/spec/Fly-Language-Reference.md" content/docs/Fly-Language-Reference.md
+        if [ -f "$checkout/spec/Fly-Diagnostics.md" ]; then
+            cp "$checkout/spec/Fly-Diagnostics.md" content/docs/Fly-Diagnostics.md
+        elif grep -q '@/docs/Fly-Diagnostics.md' content/docs/Fly-Language-Reference.md; then
+            die "the specification of v$version links to Fly-Diagnostics.md, which it does not have"
+        fi
         bash scripts/conformance-page.sh "$checkout"
     fi
     bash scripts/snapshot-docs.sh "$version"

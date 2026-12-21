@@ -474,9 +474,20 @@ A library built with `--lto` is still one file. The second form is in a section 
 it that the linker leaves out (`.llvm.lto` on Linux, `.flylto` on Windows,
 `__LLVM,__bitcode` on macOS): a program linked without `--lto` has none of it. With
 `--lto`, `fly` takes that section out of the file and gives it to the linker in
-place of the machine code. It is LLVM bitcode, which a later LLVM reads and an
-earlier one may not: a library built with a newer Fly than the one that links the
-program may have to be linked without `--lto`.
+place of the machine code.
+
+It is LLVM bitcode, which a later LLVM reads and an earlier one does not. So a
+library also says which LLVM wrote it, in a second section left out the same way
+(`.flylto.v`, `.flyltv`, `__LLVM,__flyltov`), as the text `fly-lto-llvm=22`. A
+library built by a Fly with a later LLVM than the one that links the program is
+linked as machine code, as one built without `--lto` is, and a warning names it:
+
+```
+warning[lto-library-newer]: 'lib/geo.a' was built with '--lto' by a newer Fly (LLVM 23, this one has LLVM 22): it is linked as machine code
+```
+
+The program is the same program; that library alone stays closed to the
+optimizer. Building the library again with the Fly that links opens it.
 
 The source does not change, every run-time check stays, and the program prints what
 it prints without `--lto`.

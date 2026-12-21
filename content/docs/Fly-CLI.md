@@ -857,6 +857,9 @@ A field left out keeps the built-in value of that profile name: `release` is
 `-O3` with no debug info and assertions off, any other name `-O0` with debug
 info and assertions on. Without a declared profile the built-in one applies.
 
+The profile is the project's: from 0.24.0 its dependencies are built with it too
+([Building with dependencies](#building-with-dependencies-0-16-0)).
+
 #### A program reads its own manifest: `fly.meta.package`
 
 Every executable `fly build` builds gets a generated module, `fly.meta.package`,
@@ -1123,6 +1126,15 @@ $ fly build
   its library targets (`lib = "static"`, `"dynamic"` or `"both"`), all of them,
   and none of its executables. A package with no library target stops the build:
   `error: dependency 'json' has no library target`.
+- **With the profile of the project** (from 0.24.0): `fly build --profile fast`
+  builds every dependency with the values `fast` has in the project, the
+  built-in ones when the project declares no such profile. The profiles in a
+  dependency's manifest count only when that package is built on its own.
+  One field stays with the project: under `warningsAsErrors` a warning in a
+  dependency is still printed as a warning, since the project cannot correct
+  that code. Before 0.24.0 each dependency read the profile of that name in its
+  own manifest, and without one got the built-in values of the name: `-O0`
+  with debug info for any name but `release`, whatever the project asked for.
 - **Under the project's output**: `.fly/<profile>/deps/<name>/` holds the
   headers and the archive of each dependency, per project and per profile.
   `fly clean` removes them.

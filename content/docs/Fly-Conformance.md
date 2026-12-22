@@ -17,25 +17,13 @@ sections it checks, and every example of the specification compiles and behaves 
 | | |
 |---|---|
 | Sections of the specification | 179, 129 of them normative |
-| Tests of the conformance suite | 696 (651 programs, 45 suites) |
+| Tests of the conformance suite | 741 (696 programs, 45 suites) |
 | Examples of the specification checked | 129 |
-| Divergences still open | 8 |
+| Divergences still open | 0 |
 
 ## Divergences still open {#divergences}
 
-Each is a program of the conformance suite that the compiler does not handle yet as the
-specification says. It runs on every build and must still fail; the issue fixes the compiler.
-
-| Test | Difference | Issue |
-|---|---|---|
-| `errors/raised_at_first_line` | the report of a failure lacks the line of the function that raised it when that function starts on the first line of its file | [fly-lang/fly#560](https://github.com/fly-lang/fly/issues/560), point 8 |
-| `sema/reject/alias_with_wildcard` | an alias with a wildcard only gets the unused-import warning | [fly-lang/fly#560](https://github.com/fly-lang/fly/issues/560), point 5 |
-| `sema/reject/bodiless_function` | a free function without a body compiles and its call returns 0 | [fly-lang/fly#560](https://github.com/fly-lang/fly/issues/560), point 2 |
-| `sema/reject/fail_too_many_args` | the error still names a 'cause', which fail no longer takes | [fly-lang/fly#560](https://github.com/fly-lang/fly/issues/560), point 7 |
-| `sema/reject/missing_return_type` | a function without a return type compiles as void | [fly-lang/fly#560](https://github.com/fly-lang/fly/issues/560), point 1 |
-| `sema/reject/namespace_after_import` | a namespace after an import is accepted | [fly-lang/fly#560](https://github.com/fly-lang/fly/issues/560), point 3 |
-| `sema/reject/suite_constructor` | a suite with a constructor compiles and the constructor never runs | [fly-lang/fly#560](https://github.com/fly-lang/fly/issues/560), point 6 |
-| `sema/reject/wildcard_on_class` | a wildcard on a class is accepted silently | [fly-lang/fly#560](https://github.com/fly-lang/fly/issues/560), point 4 |
+None: the compiler does what the specification says, as far as the suite checks it.
 
 ## Platforms {#platforms}
 

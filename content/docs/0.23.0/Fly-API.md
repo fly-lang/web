@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api/"]
 title = "Fly API"
 description = "Reference for the Fly standard library — fly.str, fly.unicode, fly.math, fly.mem, fly.os, fly.sync, fly.data, fly.json, fly.codec, fly.hash, fly.crypto, fly.uuid, fly.csv, fly.regex, fly.args, fly.net, fly.targz, fly.log, fly.meta, fly.error, fly.assert, fly.bridge.c — with the conventions every module follows."
 template = "docs-page.html"

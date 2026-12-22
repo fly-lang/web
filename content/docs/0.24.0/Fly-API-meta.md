@@ -1,0 +1,233 @@
++++
+aliases = ["/docs/fly-api-meta/"]
+title = "fly.meta"
+description = "The module fly.meta of the Fly standard library: its types, functions and failures."
+template = "docs-page.html"
+weight = 114
+
+[extra]
+api = true
++++
+
+# fly.meta
+
+The schema of the files that describe a project: `Manifest.fly`, `Workspace.fly` and `Lock.fly`.
+
+They are Fly sources, not another configuration format: `Manifest.fly` holds a class that extends
+`fly.meta.Manifest` and gives values to its fields. `fly build` and the other project commands
+read it with the parser of the compiler, without compiling or running it.
+
+```text
+import fly.meta.*
+
+class Manifest : fly.meta.Manifest {
+    string name = "hello"
+    string version = "0.1.0"
+    Target[] targets = { new Target("hello", "src/main.fly", "") }
+}
+```
+
+The classes are data only: fields, with no methods and no values of their own. A value is written
+as a literal: a string, a list such as `{ "a", "b" }`, `true` or `false`, a number. A field the
+schema does not have is an error, reported with its place.
+
+In `libDirs`, `flags`, `copy` and `rpaths` of a target and in `debugPrefixMap` of a profile,
+`@out` stands for the output directory, `@root` for the directory of the package and `@fly` for
+the installation of the `fly` that builds.
+
+The page of the Fly CLI tells what the commands do with each field. `fly.meta.package` is another
+module: the one `fly build` makes for an executable, with the `name()`, `version()` and
+`description()` of its manifest.
+
+### `Dependency`
+
+```fly
+public class Dependency
+```
+
+A package the project uses, written `new Dependency(name, version, registry, git, path)`; the
+last arguments may be left out. It comes from one place, and the fields say which:
+
+- a registry: `name` and `version`, and `registry` when it is not the default one
+- a git repository: `name`, `version` and `git`
+- a directory: `name` and `path`
+
+Naming more than one of `registry`, `git` and `path` is an error.
+
+```text
+Dependency[] dependencies = {
+    new Dependency("mylib", "^0.3"),
+    new Dependency("billing", "2.4.1", "corp"),
+    new Dependency("util", "v1.0.0", "", "https://github.com/acme/util"),
+    new Dependency("local", "", "", "", "../local")
+}
+```
+
+The fields:
+
+- `string name`: the name of the package, once in the list
+- `string version`: the versions accepted, such as `^1.2.0`; left out, any. For a git repository
+  the tag to take, written in full, such as `v1.2.0`
+- `string registry`: one of the `registries` of the manifest, or `local`, the registry of this
+  machine; left out, the `registry` of the manifest
+- `string git`: the address of a git repository
+- `string path`: a directory of this machine
+
+### `Target`
+
+```fly
+public class Target
+```
+
+Something to build: an executable or a library. It is written `new Target(name, path, lib)`, or
+with the names of its fields:
+
+```text
+Target[] targets = {
+    { name = "core", lib = "static", srcDirs = { "core" }, dir = "lib" },
+    { name = "app", srcDirs = { "src" }, libDirs = { "@out/lib" }, dir = "bin" }
+}
+```
+
+Paths are relative to the directory of the package. An executable gets a `fly.meta.package`
+module.
+
+- `string name`: the name of the target and of what it builds, once in the list
+- `string path`: the source file of the target, such as `src/main.fly`: its directory is
+  compiled, and for an executable the file is the one with `main()`. Not used with `srcDirs` or
+  `files`
+- `string lib`: empty for an executable, else `static`, `dynamic` or `both`
+- `string[] srcDirs`: the source directories; `main()` is looked for in the first
+- `string[] files`: compile exactly these files
+- `string entry`: the file with `main()`, when there is more than one
+- `string os`: `linux`, `windows` or `macos`: built only there
+- `string artifact`: the exact name of the output, with no `lib` prefix; the extension is added
+- `string[] libDirs`: directories of libraries: their headers resolve the imports, and they are
+  linked
+- `string[] linkLibs`: native libraries to link, for this target only
+- `string[] flags`: more arguments for the compiler, passed as they are
+- `string dir`: the directory, inside the output one, where the target goes with its headers
+- `string[] copy`: files and directories to copy there. A symbolic link is followed, and
+  `dir/prefix*suffix` takes the files that match, possibly none. A target with only copies
+  compiles nothing
+- `string[] rpaths`: where an executable finds its shared libraries when it runs. `$ORIGIN` is
+  its own directory. Windows has none
+
+### `Profile`
+
+```fly
+public class Profile
+```
+
+Build settings with a name, chosen with `fly build --profile <name>`:
+
+```text
+Profile[] profiles = {
+    { name = "dist", optLevel = 2, debugInfo = false, warningsAsErrors = true }
+}
+```
+
+A field left out keeps the value the profile has by itself: `release` is `optLevel = 3` with no
+debug information, any other name is `optLevel = 0` with it.
+
+- `string name`: the name of the profile, once in the list
+- `int optLevel`: how much the code is optimized, from 0 to 3
+- `bool debugInfo`: write debug information
+- `bool warningsAsErrors`: a warning fails the build
+- `bool errorTrace`: a failure keeps its trace; on when left out
+- `bool traceCalls`: log every call with its values through `fly.log`
+- `string debugPrefixMap`: `OLD=NEW` for the paths in the debug information, several separated by
+  `;`
+- `bool lto`: each program is optimized together with the runtime, the standard library and the
+  dependencies of the project, which takes a longer build; `optLevel` must be 1 or higher
+- `bool assertions`, `bool strip`: read, but with no effect yet
+
+### `Registry`
+
+```fly
+public class Registry
+```
+
+A server packages are fetched from, written `{ name = "central", url = "https://..." }`.
+
+- `string name`: the name a dependency, or the `registry` of the manifest, calls it by. `local`
+  is taken: it is the registry of the machine
+- `string url`: its address
+
+### `Manifest`
+
+```fly
+public class Manifest
+```
+
+A package: what `Manifest.fly` says. Any of its fields may be left out.
+
+- `string name`: the name of the package: lower-case letters, digits, `-` and `_`
+- `string version`: its version: letters, digits, `.`, `-` and `_`
+- `string description`, `string license`, `string homepage`, `string repository`,
+  `string[] authors`: information on the package
+- `string flyVersion`: the version of Fly the project is written for; it is not checked
+- `string publisher`, `string copyright`: the company and the copyright line a Windows program
+  shows in its Properties (from 0.22.0)
+- `Target[] targets`: what to build
+- `Profile[] profiles`: build settings by name
+- `Dependency[] dependencies`: the packages it uses
+- `Dependency[] devDependencies`: the packages it uses only for development
+- `Registry[] registries`: the registries dependencies are fetched from
+- `string registry`: the one of a dependency that names none; left out, `local`, the registry of
+  the machine
+- `string[] linkLibs`: native libraries to link
+- `string[] release`: the directories and files that `fly release` puts in a release, next to
+  `Manifest.fly` and `Lock.fly`; left out, `{ "src" }`
+
+### `Workspace`
+
+```fly
+public class Workspace
+```
+
+Packages that are built together. `Workspace.fly` holds a class that extends
+`fly.meta.Workspace`:
+
+```text
+import fly.meta.*
+
+class Workspace : fly.meta.Workspace {
+    string[] packages = { "libs/core", "apps/cli" }
+}
+```
+
+- `string[] packages`: directories below this one, each with its `Manifest.fly`
+
+`fly build` and `fly test` run there go through the package of the directory itself, when it has
+a `Manifest.fly`, then through each of `packages`, with one output directory for all. A package
+that writes no `version`, `flyVersion`, `publisher` or `copyright` takes the one of the
+workspace's `Manifest.fly`. All this holds when a package is built from its own directory too.
+
+### `LockedPackage`
+
+```fly
+public class LockedPackage
+```
+
+A dependency as `Lock.fly` holds it. Where it comes from is in the `Manifest.fly` that asks for
+it.
+
+- `string name`: the name of the package
+- `string version`: the version chosen
+- `string checksum`: `sha256:` and the hex digest of its files; empty for a dependency from a
+  directory
+- `string[] dependencies`: the packages it uses, each as `name version`
+
+### `Lockfile`
+
+```fly
+public class Lockfile
+```
+
+The versions a project is built with: what `Lock.fly` says. `fly build` writes it and follows it:
+it is not for editing.
+
+- `string format`: the number of the layout of the file, `2`
+- `string flyVersion`: the version of Fly that wrote it
+- `LockedPackage[] packages`: every dependency, also those of the dependencies

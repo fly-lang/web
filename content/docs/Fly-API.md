@@ -42,6 +42,7 @@ Each module has a page with everything it declares `public`. The pages are gener
 | [`fly.meta`](@/docs/Fly-API-meta.md) | the classes of `Manifest.fly` |
 | [`fly.error`](@/docs/Fly-API-error.md) | the failures the language raises |
 | [`fly.assert`](@/docs/Fly-API-assert.md) | checks for tests |
+| [`fly.fuzzer`](@/docs/Fly-API-fuzzer.md) | the fuzzer behind `fly test --fuzz`: the test runner calls it, a program does not (from 0.24.0) |
 | [`fly.bridge.c`](@/docs/Fly-API-bridge-c.md) | C functions |
 
 ---

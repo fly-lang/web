@@ -162,8 +162,8 @@ after the namespace's last segment, in the directories of the ones before it
 | `fly.str` (the std) | `lib/fly/str.fly.h` |
 
 A library directory holds those and the archive — no other textual file. Built
-with `--lto` (from 0.24.0), the archive also holds the library in the form a
-program built with `--lto` is optimized with
+with `--lto` (from 0.24.0; from 0.25.0 at `-O2` or above without asking), the
+archive also holds the library in the form a program is optimized with
 ([A program optimized with its libraries](#a-program-optimized-with-its-libraries)).
 
 - **The files of a namespace share its header**, one part each. Each part keeps
@@ -377,7 +377,8 @@ green result for suites that never ran).
 | `--fuzz` | build code that tells the fuzzer which blocks run and what is compared (from 0.24.0); with `--suite`, fuzz the suites' fuzz methods, `FLY_FUZZ_TIME` seconds each (60 by default), instead of running their tests; see [Testing](@/docs/Fly-Testing.md#fuzzing-fuzz) |
 | `--no-cf-protection` | build without the protection of the control flow the platform has, on by default ([Protections of the programs](@/docs/Fly-Conformance.md#protections)): on Windows Control Flow Guard, every indirect call (a virtual or interface method, a function pointer) checked against the table of valid targets, which costs up to +49% on a loop of virtual calls (fly-lang/fly#357); on x86-64 Linux Intel CET, an `endbr64` at the start of every function reachable through a pointer (IBT) and the hardware shadow stack (SHSTK), at no measurable cost (fly-lang/fly#358); on AArch64 Linux BTI, a `bti` at every place an indirect branch may land, and PAC, the return address signed and checked in every function that saves it (fly-lang/fly#538). Nothing on the other targets. From 0.24.0; it replaces `--no-guard-cf` and `--no-cet` (0.17.0 to 0.23.0), which are now unknown options |
 | `--no-gc-sections` | keep the functions and the data nothing in the program reaches. They are left out by default since 0.22.0 (see [Only what the program reaches](#only-what-the-program-reaches)) |
-| `--lto` | optimize the program together with the runtime, the standard library and the libraries built with `--lto` (from 0.24.0); it needs `-O1` or higher. With `--lib`, the archive holds the library in both forms (see [A program optimized with its libraries](#a-program-optimized-with-its-libraries)) |
+| `--lto` | optimize the program together with the runtime, the standard library and the libraries that hold the form for it (from 0.24.0); it needs `-O1` or higher. With `--lib`, the archive holds the library in both forms. From 0.25.0 it is on by itself at `-O2` and above, except for a suite and with `--no-gc-sections` (see [A program optimized with its libraries](#a-program-optimized-with-its-libraries)) |
+| `--no-lto` | build at `-O2` or above without `--lto` (from 0.25.0) |
 | `--no-error-trace` | build without the trace of failures (from 0.20.0). A program is built with it by default: an unhandled failure prints where it was raised and the calls it went through, and `error.trace` gives the same text (see [Where a failure comes from](@/docs/Fly-Language-Reference.md#error-trace)). Without it the program holds no origin, no call positions and none of the names of files and functions the trace needs; `error.trace` is `""`, and from 0.21.0 the lines of [`fly.log`](@/docs/Fly-API-log.md) name no file and line. It costs size only (about +6% on the compiler library), nothing at run time while nothing fails |
 | `--no-wipe-check` | build without the check that no object outlives the `wipe` call that created it. It is on by default since 0.19.0 in a program that has a `wipe` function and in every library: a store of an object reference that would outlive its call stops the program with `error 134` (fly-lang/fly#431) |
 
@@ -446,41 +447,54 @@ for i in 0..n - 1 {
 ```
 
 From 0.24.0 `--lto` builds the program together with them: the optimizer sees the
-function called, and can fuse it into the loop.
+function called, and can fuse it into the loop. From 0.25.0 a build at `-O2` or
+above does it without being asked:
 
 ```sh
-fly --src-dir app -O2 --lto -o app
+fly --src-dir app -O2 -o app            # optimized together with its libraries
+fly --src-dir app -O2 --no-lto -o app   # at -O2 without it
+fly --src-dir app -O1 --lto -o app      # at -O1 with it: the link optimizes at that level
 ```
 
-With `fly build` a profile asks for it, or `--lto` on the command line of
-`fly build`, `fly run` and `fly test`:
+In 0.24.0 it was on request only, with `--lto` or `lto = true`.
+
+With `fly build` the profile decides. Without an `lto` entry it is on from
+`optLevel` 2; `lto = false` turns it off, `lto = true` turns it on at `optLevel` 1.
+`--lto` and `--no-lto` on the command line of `fly build`, `fly run` and `fly test`
+go over the profile:
 
 ```fly
 Profile[] profiles = {
-    { name = "release", optLevel = 2, debugInfo = false, lto = true }
+    { name = "release", optLevel = 2, debugInfo = false },              // with it
+    { name = "quick", optLevel = 2, debugInfo = false, lto = false }    // without
 }
 ```
+
+A suite is built to be run once: `fly test` and `--suite` take it only with `--lto`
+or `lto = true`. So does a link with `--no-gc-sections`, which keeps the code
+nothing reaches: optimized together with its libraries, the program would lose it.
 
 What it opens:
 
 - **the runtime and the standard library**: the archives of a release hold both
   forms, the machine code and the form the optimizer reads;
-- **the dependencies `fly build` compiles from their sources**: with `lto` they are
-  built with both forms too;
-- **a library built with `--lib --lto`**. A library built without is linked as it
-  is, and stays closed.
+- **the dependencies `fly build` compiles from their sources**: in a build with it
+  they are built with both forms too;
+- **a library built with `--lib` at `-O2` or above**, or with `--lib --lto`. A
+  library built with `--no-lto`, or below `-O2`, is linked as it is, and stays
+  closed.
 
-A library built with `--lto` is still one file. The second form is in a section of
+A library with both forms is still one file. The second form is in a section of
 it that the linker leaves out (`.llvm.lto` on Linux, `.flylto` on Windows,
-`__LLVM,__bitcode` on macOS): a program linked without `--lto` has none of it. With
-`--lto`, `fly` takes that section out of the file and gives it to the linker in
+`__LLVM,__bitcode` on macOS): no program has any of it. In a link with `--lto`,
+`fly` takes that section out of the file and gives it to the linker in
 place of the machine code.
 
 It is LLVM bitcode, which a later LLVM reads and an earlier one does not. So a
 library also says which LLVM wrote it, in a second section left out the same way
 (`.flylto.v`, `.flyltv`, `__LLVM,__flyltov`), as the text `fly-lto-llvm=22`. A
 library built by a Fly with a later LLVM than the one that links the program is
-linked as machine code, as one built without `--lto` is, and a warning names it:
+linked as machine code, as one without the second form is, and a warning names it:
 
 ```
 warning[lto-library-newer]: 'lib/geo.a' was built with '--lto' by a newer Fly (LLVM 23, this one has LLVM 22): it is linked as machine code
@@ -490,10 +504,11 @@ The program is the same program; that library alone stays closed to the
 optimizer. Building the library again with the Fly that links opens it.
 
 The source does not change, every run-time check stays, and the program prints what
-it prints without `--lto`.
+it prints with `--no-lto`.
 
-It is not the default because it costs build time, for a gain that depends on the
-program. On the benchmark programs of 0.24.0, on Windows and on Linux x86-64:
+It costs build time, for a gain that depends on the program: a build that has to
+be quick is one without optimization, or with `--no-lto`. On the benchmark programs
+of 0.24.0, on Windows and on Linux x86-64:
 
 | | without | with `--lto` |
 |---|---|---|
@@ -861,7 +876,7 @@ the directory of `fly.exe` itself, which holds `lib/`).
 | `errorTrace` | `bool` | `false` is `--no-error-trace` (from 0.20.0); left out, the trace is on |
 | `traceCalls` | `bool` | `true` is [`--trace-calls`](#trace-calls-function-call-tracing) (from 0.20.0): every call of the package's code is logged at `FLY_LOG_LEVEL=trace` |
 | `debugPrefixMap` | `string` | `OLD=NEW` for `--debug-prefix-map`, or several pairs separated by `;` (the last one that matches a path wins), e.g. `"@root=.;@fly/lib=lib;@out=out"`: the objects then hold no path of the machine that built them |
-| `lto` | `bool` | `true` is [`--lto`](#a-program-optimized-with-its-libraries) (from 0.24.0; recorded and not applied before): each program is optimized together with the runtime, the standard library and the dependencies of the project. `optLevel` must be 1 or higher |
+| `lto` | `bool` | `true` is [`--lto`](#a-program-optimized-with-its-libraries) (from 0.24.0; recorded and not applied before): each program is optimized together with the runtime, the standard library and the dependencies of the project. `optLevel` must be 1 or higher. From 0.25.0, left out it is on from `optLevel` 2, and `false` is `--no-lto` |
 | `assertions`, `strip` | `bool` | recorded, not applied yet |
 
 A field left out keeps the built-in value of that profile name: `release` is
@@ -1328,7 +1343,7 @@ Run from the directory holding the manifest.
 | Command | Meaning |
 |---|---|
 | `fly init [--name N] [--version V]` | scaffold `Manifest.fly` + `src/main.fly` |
-| `fly build [--target N] [--out-dir D] [--keep-objects] [--coverage] [--lto] [-j N] [--platform P [--platform-dir R] [--sysroot S]]` | build every target, or one (a name no target has is an error); from 0.24.0 `--lto` builds as a profile with `lto = true` does, as it does for `fly run` and `fly test` ([A program optimized with its libraries](#a-program-optimized-with-its-libraries)); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, from 0.17.0, of each dynamic library next to it. From 0.19.0 `-j N` (or `--jobs N`) is how many compiler runs go at once, by default one per processor, at most 64 ([Parallel builds](#parallel-builds)). From 0.24.0 `--coverage` builds programs that mark what they run, into `.fly/coverage/<profile>` ([Testing](@/docs/Fly-Testing.md#coverage-coverage)). From 0.24.0 `--platform P` builds for another platform, `linux-x86_64`, `linux-aarch64`, `win-x64` or (on a Mac) `macos-arm64`, into `.fly/<P>/<profile>` ([Building for another platform](#building-for-another-platform-0-24-0)) |
+| `fly build [--target N] [--out-dir D] [--keep-objects] [--coverage] [--lto \| --no-lto] [-j N] [--platform P [--platform-dir R] [--sysroot S]]` | build every target, or one (a name no target has is an error); from 0.24.0 `--lto` builds as a profile with `lto = true` does, and from 0.25.0 `--no-lto` as one with `lto = false`, as they do for `fly run` and `fly test` ([A program optimized with its libraries](#a-program-optimized-with-its-libraries)); `--out-dir` writes the output to `D` instead of `.fly/<profile>`, `--keep-objects` leaves the object (`<name>.o`) of each executable and, from 0.17.0, of each dynamic library next to it. From 0.19.0 `-j N` (or `--jobs N`) is how many compiler runs go at once, by default one per processor, at most 64 ([Parallel builds](#parallel-builds)). From 0.24.0 `--coverage` builds programs that mark what they run, into `.fly/coverage/<profile>` ([Testing](@/docs/Fly-Testing.md#coverage-coverage)). From 0.24.0 `--platform P` builds for another platform, `linux-x86_64`, `linux-aarch64`, `win-x64` or (on a Mac) `macos-arm64`, into `.fly/<P>/<profile>` ([Building for another platform](#building-for-another-platform-0-24-0)) |
 | `fly run [--bin N]` | build, then run the (named) executable target. It takes no other argument: `fly run a b` is an error (up to 0.15.x `a` and `b` were dropped) |
 | `fly test [--target N] [--out-dir D] [--coverage] [--fuzz [--fuzz-time S]]` | build and run the project's suites (the `*Suite.fly` files), each on its own, into `.fly/test/<its path below the project>`; a `*Suite.fly` that declares no `suite` is left out, with a `skip` line. A case with an `expect` runs in a process of its own ([Testing](@/docs/Fly-Testing.md)). A suite is compiled like the package's program: with the `linkLibs`, `libDirs`, `flags` and `rpaths` of its first executable target built on this system, or of target `N`, `@out` being the output of the package's builds - `D` when given, the suites then going to `D/test/<package name>` (since 0.17.0, fly-lang/fly#297; before, a suite got no setting of a target). From 0.24.0 `--coverage` reports the lines and the functions of the project the suites run, and writes `.fly/coverage/lcov.info` (with `--out-dir D`, `D/test/<package name>/lcov.info`); in a workspace, one report for each package ([Testing](@/docs/Fly-Testing.md#coverage-coverage)). From 0.24.0 `--fuzz` fuzzes the fuzz methods of the suites (a method `…Fuzz(const string data)`), `S` seconds each (60 by default), builds them into `.fly/fuzz-build/test`, keeps its inputs in `.fly/fuzz` and saves the input of a finding next to the suite, in `fuzz/<suite>/<method>/`, which a plain `fly test` runs again ([Testing](@/docs/Fly-Testing.md#fuzzing-fuzz)) |
 | `fly clean [--profile P]` | remove `.fly/`, or `.fly/P` alone; `Lock.fly` stays. In a workspace, each package's too |

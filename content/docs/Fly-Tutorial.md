@@ -373,6 +373,14 @@ neither does a failure. `delete` releases the strings and arrays in the
 object's fields by itself, but not the objects they refer to: the destructor
 deletes those. Using a reference after `delete` stops on the null-reference check.
 
+Another reference to the same object (`Rect b = a`, then `delete a`) is not set
+to `null`. A **method call** through it stops the program with `error 134: use of
+a deleted 'Rect'`; a **field** read or written through it is not checked, and
+reads what the deleted object held. So do not reach the fields of an object from
+outside: declare them `private` and give the class the methods that read and
+change them. A use after `delete` then always stops, and the class keeps to
+itself how it holds its data.
+
 ```fly
 class Bag {
     List<int> items

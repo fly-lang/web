@@ -2062,8 +2062,10 @@ is searched for one that may. A call whose target is not known may. A library's 
 found not to are marked `keeps` in its header (`ASTFunction.setInferredKeeps`).
 
 The slot of a parameter that is not `const` owns its value (fly-lang/fly#502): a variable
-is passed by its own storage, anything else goes into a slot with a reference of its own
-(`CodeGenCall.passValue`), and what the slot holds after the call is released by the caller.
+is passed by its own storage, and from 0.25.0 so are a field and an array element
+(`CodeGenOutArgs`, fly-lang/fly#610), whose array is kept until the call returns; anything
+else goes into a slot with a reference of its own (`CodeGenCall.passValue`), and what the
+slot holds after the call is released by the caller.
 
 ### 19.3 The linker: LLD as a subprocess
 

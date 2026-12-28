@@ -45,6 +45,14 @@ Each module has a page with everything it declares `public`. The pages are gener
 | [`fly.fuzzer`](@/docs/Fly-API-fuzzer.md) | the fuzzer behind `fly test --fuzz`: the test runner calls it, a program does not (from 0.24.0) |
 | [`fly.bridge.c`](@/docs/Fly-API-bridge-c.md) | C functions |
 
+**The instructions of the processor (from 0.25.0).** `fly.arch.x86` and `fly.arch.aarch64` hold the
+vector and special instructions of a processor as functions, with the names Intel and ARM give
+them: `x86._mm_add_pd`, `aarch64.vaddq_s32`. Each is a module of the toolchains for that processor
+only, and they have no page here: the names, the arguments and what each function does are those
+of the makers' own references. How they are used, what `x86.has("avx2")` answers and what happens
+on a processor without the instructions is in the
+[Language Reference](@/docs/Fly-Language-Reference.md#processor-modules).
+
 ---
 
 ## Conventions and guarantees

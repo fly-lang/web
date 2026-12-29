@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-diagnostics/"]
 title = "Diagnostics"
 description = "Every diagnostic of the Fly compiler and of its tools, and the exit codes of fly."
 template = "docs-page.html"

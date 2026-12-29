@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-json/"]
 title = "fly.json"
 description = "The module fly.json of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

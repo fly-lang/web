@@ -16,9 +16,9 @@ sections it checks, and every example of the specification compiles and behaves 
 
 | | |
 |---|---|
-| Sections of the specification | 179, 129 of them normative |
-| Tests of the conformance suite | 741 (696 programs, 45 suites) |
-| Examples of the specification checked | 129 |
+| Sections of the specification | 181, 131 of them normative |
+| Tests of the conformance suite | 768 (722 programs, 46 suites) |
+| Examples of the specification checked | 133 |
 | Divergences still open | 0 |
 
 ## Divergences still open {#divergences}

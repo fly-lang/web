@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-assert/"]
 title = "fly.assert"
 description = "The module fly.assert of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

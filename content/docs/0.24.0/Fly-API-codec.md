@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-codec/"]
 title = "fly.codec"
 description = "The module fly.codec of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

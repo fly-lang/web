@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-regex/"]
 title = "fly.regex"
 description = "The module fly.regex of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

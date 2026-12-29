@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-math/"]
 title = "fly.math"
 description = "The module fly.math of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

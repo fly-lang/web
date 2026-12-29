@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-sync/"]
 title = "fly.sync"
 description = "The module fly.sync of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

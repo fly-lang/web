@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-os-signal/"]
 title = "fly.os.signal"
 description = "The module fly.os.signal of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

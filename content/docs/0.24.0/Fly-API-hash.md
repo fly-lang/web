@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-hash/"]
 title = "fly.hash"
 description = "The module fly.hash of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

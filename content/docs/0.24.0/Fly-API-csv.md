@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-csv/"]
 title = "fly.csv"
 description = "The module fly.csv of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

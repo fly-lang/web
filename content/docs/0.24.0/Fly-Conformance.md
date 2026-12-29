@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-conformance/"]
 title = "Conformance"
 description = "What this release of Fly conforms to: the conformance suite, the divergences still open, platforms and protections."
 template = "docs-page.html"

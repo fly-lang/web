@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-os-path/"]
 title = "fly.os.path"
 description = "The module fly.os.path of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

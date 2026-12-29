@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-benchmarks/"]
 title = "Benchmarks"
 description = "How fast Fly programs are: against C++, Rust, Go, Java and Python on four programs, and on the Benchmarks Game and Are We Fast Yet beside their C and Java programs and against their published results, measured on Linux and Windows at each release."
 template = "docs-page.html"

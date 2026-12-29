@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-bridge-c/"]
 title = "fly.bridge.c"
 description = "The module fly.bridge.c of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-os-proc/"]
 title = "fly.os.proc"
 description = "The module fly.os.proc of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

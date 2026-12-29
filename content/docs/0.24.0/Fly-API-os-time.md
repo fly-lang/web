@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-os-time/"]
 title = "fly.os.time"
 description = "The module fly.os.time of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

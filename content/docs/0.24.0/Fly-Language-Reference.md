@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-language-reference/"]
 title = "Language Reference"
 description = "The specification of the Fly programming language — syntax, types, expressions, statements, and grammar."
 template = "docs-page.html"

@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-meta/"]
 title = "fly.meta"
 description = "The module fly.meta of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

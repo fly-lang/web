@@ -1,5 +1,4 @@
 +++
-aliases = ["/docs/fly-api-error/"]
 title = "fly.error"
 description = "The module fly.error of the Fly standard library: its types, functions and failures."
 template = "docs-page.html"

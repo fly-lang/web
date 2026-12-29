@@ -2233,6 +2233,44 @@ copy elsewhere; a build without optimizations calls the runtime each time. The
 functions read the layout of a span directly, so that layout is part of what a
 compiler and its runtime share.
 
+**A loop checks once what it can know before it starts** (fly-lang/fly#544).
+An index out of range is a failure that leaves what the turns before
+it did, so its check cannot move before the loop. An optimized module has such a
+loop twice instead:
+
+```
+if <every index the loop can use is inside its array, every object it calls is live> {
+    the loop, without those checks
+} else {
+    the loop as it is written
+}
+```
+
+The test runs once. When it does not hold, the second copy fails where and when
+the loop always did: a program cannot tell the two apart. What the test can
+prove:
+
+| In the loop | The test asks |
+|---|---|
+| `xs[i]` in `while i < n` (a `for` too), `i` stepped up only | `i >= 0` and `n <= length` |
+| `xs[lo]`, `xs[hi]` in `while lo < hi`, `lo` stepped up and `hi` down | `lo >= 0` and `hi < length` |
+| `xs[i + 1]`, `xs[i - 1]` (`int`) | the same, moved by the literal |
+| `xs[k]`, `k` never written in the loop | `0 <= k < length` |
+| a step by a variable, `k = k + step` | also `step >= 0` |
+| `x.m()` called by name | `x` is not null and was not deleted |
+
+The index and the bound are local variables or `const` parameters, the array a
+local or a `const` parameter the loop does not assign, and the subscript comes
+before the first step of its index in the turn. The look at a deleted object is
+left out only when nothing that runs in the loop can delete an object: a
+`delete`, the end of a `wipe` call, a `for … in` that owns its iterator, a
+function of a library. The compiler knows that at the end of the module, as it
+knows which calls can fail.
+
+A loop that holds another loop, a `handle` or a function value stays as it is,
+and so does every loop of a build without optimizations. Overflow checks stay in
+both copies.
+
 **`fly.regex`.** A search first runs the expression as a table of states built
 while it reads: one lookup per character. The table holds at most 1 MB; past
 that, and for an expression with `^`, `$`, `\b` or `\B`, the search uses the
